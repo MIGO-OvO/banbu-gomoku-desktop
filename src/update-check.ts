@@ -1,10 +1,8 @@
-export const GITHUB_RELEASES_URL = "https://github.com/gugujiao953-ship-it/banbu-gomoku/releases";
-export const GITHUB_RELEASES_API = "https://api.github.com/repos/gugujiao953-ship-it/banbu-gomoku/releases?per_page=20";
-// 多源检查更新（T35）：手机网络（尤其国内）常常连不上 api.github.com，而 GitHub Pages
-// 站点是可用的（应用内引擎包就是从同一个 Pages 主机下载成功验证的）。因此把
-// 「站点上的静态 version.json」放第一优先，jsDelivr 镜像第二，GitHub API 兜底。
-export const PAGES_VERSION_URL = "https://gugujiao953-ship-it.github.io/banbu-gomoku/version.json";
-export const JSDELIVR_VERSION_URL = "https://cdn.jsdelivr.net/gh/gugujiao953-ship-it/banbu-gomoku@gh-pages/version.json";
+export const GITHUB_REPO = "MIGO-OvO/banbu-gomoku-desktop";
+export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
+export const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=20`;
+export const PAGES_VERSION_URL = "https://migo-ovo.github.io/banbu-gomoku-desktop/version.json";
+export const JSDELIVR_VERSION_URL = `https://cdn.jsdelivr.net/gh/${GITHUB_REPO}@main/version.json`;
 
 export type VersionRelation = "update-available" | "same" | "current-ahead";
 export type UpdateSourceId = "pages" | "jsdelivr" | "github";
@@ -110,7 +108,7 @@ export const versionRelation = (currentVersion: string, latestVersion: string): 
 
 interface RawRelease { version: string; tag: string; publishedAt?: string; url?: string; apkUrl?: string; apkSha256?: string; mirrors: MirrorLinks }
 
-const RELEASE_DOWNLOAD_BASE = "https://github.com/gugujiao953-ship-it/banbu-gomoku/releases/download";
+const RELEASE_DOWNLOAD_BASE = `https://github.com/${GITHUB_REPO}/releases/download`;
 
 /** CI 产出的安装包命名是固定的（.github/workflows/android-release.yml），因此
  *  即使 version.json 没写 apk 字段也能按版本号拼出直连地址。 */

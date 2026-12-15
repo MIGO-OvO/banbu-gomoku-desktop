@@ -21,23 +21,42 @@
  * 基线（第一次读到内容时的快照）存 localStorage，「恢复默认」用它还原。
  */
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
+import { isTauri } from "../../platform/runtime";
+import { tauriReadKataCfg, tauriWriteKataCfg } from "../../platform/tauri-engine-bridge";
 
 export interface KataSettings {
   /** 搜索线程数（cfg: numSearchThreads）—— 真机实测的吞吐主旋钮。 */
   threads: number;
   /** 搜索缓存规模（cfg: nnCacheSizePowerOfTwo，2 的幂）。 */
   cachePower: number;
+  /** 桌面端（Tauri）神经网络批大小（cfg: nnMaxBatchSize）。 */
+  batchSize?: number;
+  /** 桌面端（Tauri）后台思考开关（cfg: ponderingEnabled）。 */
+  pondering?: boolean;
+  /** 桌面端（Tauri）单手最大访问量预算（0 = 按时间控制，>0 = kata-set-param maxVisits）。 */
+  maxVisits?: number;
 }
 
 export const KATA_DEFAULT_SETTINGS: KataSettings = { threads: 16, cachePower: 18 };
+export const KATA_DESKTOP_DEFAULT_SETTINGS: KataSettings = {
+  threads: 16,
+  cachePower: 22,
+  batchSize: 64,
+  pondering: true,
+  maxVisits: 0,
+};
 
-/**
- * 线程档。真机实测（60s 持续分析、作者网、KZM 测试机）：
- *   4 线程 ≈ 66、8 ≈ 83、16 ≈ 93、24 ≈ 102 访问/秒；
- * 热衰减 16 档最小（-13%），24 档 -20%、32 档反而掉到 62（过载）。
- * 默认取 16：吞吐接近最优、长跑最稳。低端机可下调到 4/8 省电降温。
- */
 export const KATA_THREAD_CHOICES = [4, 8, 16, 24] as const;
+export const KATA_DESKTOP_THREAD_CHOICES = [4, 8, 16, 24, 32, 48, 64] as const;
+export const KATA_BATCH_CHOICES = [16, 32, 64, 128] as const;
+export const KATA_VISIT_CHOICES = [
+  { visits: 0, label: "按时间预算" },
+  { visits: 400, label: "400 次（轻度）" },
+  { visits: 1600, label: "1600 次（强力）" },
+  { visits: 5000, label: "5000 次（专业）" },
+  { visits: 15000, label: "1.5万次（大师）" },
+  { visits: 50000, label: "5万次（满血）" },
+] as const;
 
 /** 缓存档（nnCacheSizePowerOfTwo，约 100 字节/项）：2^16≈6MB、2^18≈26MB、2^20≈100MB、
  *  2^22≈400MB、2^24≈1.6GB。上限原为 2^20——用户 10-01 指出「rapfi 的内存滑杆都有 2G，
@@ -54,6 +73,11 @@ export const KATA_CACHE_CHOICES = [
   { power: 24, label: "超大 1.6G" },
 ] as const;
 
+export const KATA_DESKTOP_CACHE_CHOICES = [
+  ...KATA_CACHE_CHOICES,
+  { power: 25, label: "极限 3.2G" },
+] as const;
+
 const SETTINGS_KEY = "banbu-kata-settings-v1";
 const BASELINE_KEY = "banbu-kata-cfg-baseline-v1";
 /** 引擎工作目录（与 NativeKataGoPlugin 的 WORK_DIR_NAME 一致），相对 Directory.Data（= filesDir）。 */
@@ -65,25 +89,42 @@ let restartHandler: (() => void) | null = null;
 
 const clampThreads = (value: unknown): number => {
   const n = Math.round(Number(value));
-  return (KATA_THREAD_CHOICES as readonly number[]).includes(n) ? n : KATA_DEFAULT_SETTINGS.threads;
+  const allowed: readonly number[] = isTauri() ? KATA_DESKTOP_THREAD_CHOICES : KATA_THREAD_CHOICES;
+  return allowed.includes(n) ? n : KATA_DEFAULT_SETTINGS.threads;
 };
 const clampCache = (value: unknown): number => {
   const n = Math.round(Number(value));
-  return (KATA_CACHE_CHOICES as readonly { power: number }[]).some((option) => option.power === n)
+  const allowed = isTauri() ? KATA_DESKTOP_CACHE_CHOICES : KATA_CACHE_CHOICES;
+  return allowed.some((option) => option.power === n)
     ? n
-    : KATA_DEFAULT_SETTINGS.cachePower;
+    : (isTauri() ? KATA_DESKTOP_DEFAULT_SETTINGS.cachePower : KATA_DEFAULT_SETTINGS.cachePower);
+};
+const clampBatch = (value: unknown): number => {
+  const n = Math.round(Number(value));
+  return (KATA_BATCH_CHOICES as readonly number[]).includes(n) ? n : 64;
+};
+const clampVisits = (value: unknown): number => {
+  const n = Math.round(Number(value));
+  return KATA_VISIT_CHOICES.some((option) => option.visits === n) ? n : 0;
 };
 
 export const loadKataSettings = (): KataSettings => {
+  const defaults = isTauri() ? KATA_DESKTOP_DEFAULT_SETTINGS : KATA_DEFAULT_SETTINGS;
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...KATA_DEFAULT_SETTINGS };
+    if (!raw) return { ...defaults };
     const parsed = JSON.parse(raw) as Partial<KataSettings>;
-    return { threads: clampThreads(parsed.threads), cachePower: clampCache(parsed.cachePower) };
+    const base: KataSettings = { threads: clampThreads(parsed.threads), cachePower: clampCache(parsed.cachePower) };
+    if (isTauri() || parsed.batchSize !== undefined) base.batchSize = clampBatch(parsed.batchSize ?? defaults.batchSize);
+    if (isTauri() || parsed.pondering !== undefined) base.pondering = parsed.pondering ?? defaults.pondering ?? true;
+    if (isTauri() || parsed.maxVisits !== undefined) base.maxVisits = clampVisits(parsed.maxVisits ?? defaults.maxVisits);
+    return base;
   } catch {
-    return { ...KATA_DEFAULT_SETTINGS };
+    return { ...defaults };
   }
 };
+
+export const loadKataMaxVisits = (): number => loadKataSettings().maxVisits ?? 0;
 
 export const isKataDefaultSettings = (settings: KataSettings): boolean =>
   settings.threads === KATA_DEFAULT_SETTINGS.threads && settings.cachePower === KATA_DEFAULT_SETTINGS.cachePower;
@@ -109,16 +150,20 @@ export const restartKataEngine = (): void => { restartHandler?.(); };
  *  `backendNumThreads`（ORT intra-op 线程）**刻意不写**：实测固定 4 最快
  *  （95.6 vs 8 线程的 86.4 访问/秒），让滑杆去动它只会变慢。 */
 export const rewriteKataCfg = (text: string, settings: KataSettings): string => {
-  const setKey = (source: string, key: string, value: number) => (
+  const setKey = (source: string, key: string, value: string | number) => (
     new RegExp(`^${key}\\s*=.*$`, "m").test(source)
       ? source.replace(new RegExp(`^${key}\\s*=.*$`, "m"), `${key} = ${value}`)
       : `${source.trimEnd()}\n${key} = ${value}\n`
   );
-  const withThreads = setKey(text, "numSearchThreads", settings.threads);
-  return setKey(withThreads, "nnCacheSizePowerOfTwo", settings.cachePower);
+  let out = setKey(text, "numSearchThreads", settings.threads);
+  out = setKey(out, "nnCacheSizePowerOfTwo", settings.cachePower);
+  if (settings.batchSize !== undefined) out = setKey(out, "nnMaxBatchSize", settings.batchSize);
+  if (settings.pondering !== undefined) out = setKey(out, "ponderingEnabled", settings.pondering ? "true" : "false");
+  return out;
 };
 
 const writeCfg = async (content: string): Promise<boolean> => {
+  if (isTauri()) return tauriWriteKataCfg(content);
   try {
     await Filesystem.writeFile({ path: KATA_CFG_PATH, directory: Directory.Data, data: content, encoding: Encoding.UTF8 });
     return true;
@@ -128,6 +173,7 @@ const writeCfg = async (content: string): Promise<boolean> => {
 };
 
 const readCfg = async (): Promise<string | null> => {
+  if (isTauri()) return tauriReadKataCfg();
   try {
     const result = await Filesystem.readFile({ path: KATA_CFG_PATH, directory: Directory.Data, encoding: Encoding.UTF8 });
     return typeof result.data === "string" && result.data ? result.data : null;

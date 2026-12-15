@@ -1,0 +1,104 @@
+/* Desktop (Tauri Windows) ergonomics and updater banner styling.
+   Scoped under html[data-platform="tauri"] so web and Android layouts stay untouched. */
+
+.desktop-updater-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: linear-gradient(90deg, rgba(54, 94, 75, 0.14), rgba(54, 94, 75, 0.06));
+  border-bottom: 1px solid rgba(54, 94, 75, 0.22);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.desktop-updater-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.desktop-updater-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.desktop-updater-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--accent, #365e4b);
+  background: var(--accent, #365e4b);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desktop-updater-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.desktop-updater-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.desktop-updater-close:hover {
+  background: rgba(127, 127, 127, 0.15);
+}
+
+@media (prefers-color-scheme: dark) {
+  .desktop-updater-banner {
+    background: linear-gradient(90deg, rgba(72, 138, 108, 0.22), rgba(72, 138, 108, 0.08));
+    border-bottom-color: rgba(110, 185, 148, 0.26);
+  }
+}
+
+html[data-platform="tauri"] {
+  user-select: none;
+}
+
+html[data-platform="tauri"] input,
+html[data-platform="tauri"] textarea,
+html[data-platform="tauri"] pre,
+html[data-platform="tauri"] code {
+  user-select: text;
+}
+
+html[data-platform="tauri"] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html[data-platform="tauri"] ::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.35);
+  border-radius: 999px;
+}
+
+html[data-platform="tauri"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.55);
+}
+
+@media (min-width: 1100px) {
+  html[data-platform="tauri"] .workspace-shell,
+  html[data-platform="tauri"] .record-workspace {
+    max-width: 1440px;
+    margin-inline: auto;
+  }
+}

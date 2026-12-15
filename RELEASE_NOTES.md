@@ -1,3 +1,18 @@
+# 半步五子棋桌面版 v0.1.0（2026-12-15）
+
+基于上游 `banbu-gomoku` 演进的首个 **Rust + TypeScript + Tauri v2 + React 19** Windows x64 桌面正式版本：
+
+1. **Rust 原生引擎宿主与防残留守护**：通过 `tokio` 异步管道托管本地 KataGo 子进程，并使用 Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) 确保主程序退出或异常中断时无残留子进程。
+2. **内置满血 KataGo（KataGomo）与双后端加速**：
+   - 安装包内置满血连珠大网 `b28c512`（`zhizi_renju28b_s1600.bin.gz`）以及连珠 / 无禁手 / 标准三套极速小网 `b10c128`；
+   - 自动探测并优先使用 OpenCL GPU 加速（支持 AMD / NVIDIA / Intel），无独显或异常时自动回退 CPU Eigen 后端；
+   - 解锁高线程（4–64）、大评估缓存（最高 3.2 GB）、Batch 调节、后台思考（Pondering）与单手访问量上限（`maxVisits`），并支持拖放或文件对话框导入自定义 `.bin.gz` 模型。
+3. **签名热更新与桌面交互增强**：
+   - 集成 `tauri-plugin-updater`，支持启动静默检查及「设置 → 关于」一键下载 Minisign 签名校验的热更新包并重启生效；
+   - 支持窗口文件拖放（棋谱与权重）、`Space` / `Ctrl+Z` / `F11` 快捷键。
+
+---
+
 # 半步五子棋打谱 v1.1.9
 
 本版是 10-01 → 10-02 两轮会话的合集（改造表 R95–R121），主题集中在**棋钟语义、外观与字号、

@@ -46,4 +46,4 @@ export const apkDownloadSources = (release: LatestRelease): string[] => {
 
 /** 站点镜像地址（发版时可选推送到 gh-pages 根目录）。 */
 export const apkPagesMirrorUrl = (version: string) =>
-  `https://gugujiao953-ship-it.github.io/banbu-gomoku/${apkFilename(version)}`;
+  `https://migo-ovo.github.io/banbu-gomoku-desktop/${apkFilename(version)}`;

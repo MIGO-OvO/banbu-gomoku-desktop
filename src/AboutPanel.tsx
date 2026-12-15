@@ -10,6 +10,8 @@ import { downloadAndInstallUpdate, supportsNativeApkInstall } from "./features/u
 import { EngineInfoView } from "./features/about/EngineInfoView";
 import { ReleaseNotesView } from "./features/about/ReleaseNotesView";
 import { releaseNotesFor } from "./release-notes";
+import { isTauri } from "./platform/runtime";
+import { checkDesktopUpdate, type DesktopUpdateCheckResult } from "./platform/desktop-updater";
 
 interface AboutPanelProps {
   onClose: () => void;
@@ -39,6 +41,7 @@ const publishedDate = (value?: string) => {
 export function AboutPanel({ onClose, initialView }: AboutPanelProps) {
   const [view, setView] = useState<AboutView>(initialView ?? "main");
   const [checkState, setCheckState] = useState<CheckState>({ status: "idle" });
+  const [desktopUpdate, setDesktopUpdate] = useState<DesktopUpdateCheckResult | null>(null);
   const [download, setDownload] = useState<{ percent: number; text: string } | null>(null);
   // 兼容性自检（用户 2026-10-03：群友报「引擎打不开 / db 打不开」，我们摸不到他的机器）。
   const [compat, setCompat] = useState<{ text: string; delivered: "copied" | "saved" | "none" } | null>(null);
@@ -71,10 +74,47 @@ export function AboutPanel({ onClose, initialView }: AboutPanelProps) {
   const checkUpdates = async () => {
     setCheckState({ status: "checking" });
     setDownloadError("");
+    setDesktopUpdate(null);
+    if (isTauri()) {
+      try {
+        const res = await checkDesktopUpdate(APP_VERSION);
+        setDesktopUpdate(res);
+        setCheckState({
+          status: "success",
+          release: {
+            version: res.version || APP_VERSION,
+            tag: `v${res.version || APP_VERSION}`,
+            publishedAt: res.date,
+            url: GITHUB_RELEASES_URL,
+            relation: res.available ? "update-available" : "same",
+            source: "github",
+            apkUrl: "",
+            mirrors: {},
+          },
+        });
+        return;
+      } catch {
+        // Fallback to multi-source JSON/API check if Tauri updater endpoint fails
+      }
+    }
     try {
       setCheckState({ status: "success", release: await checkForLatestRelease(APP_VERSION) });
     } catch {
       setCheckState({ status: "error" });
+    }
+  };
+
+  const startDesktopHotUpdate = async () => {
+    if (!desktopUpdate?.install || download) return;
+    setDownloadError("");
+    setDownload({ percent: 0, text: "正在准备桌面热更新…" });
+    try {
+      await desktopUpdate.install(({ percent }) => {
+        setDownload({ percent, text: `正在下载并校验更新 ${percent}%` });
+      });
+    } catch (error) {
+      setDownload(null);
+      setDownloadError(`热更新失败：${error instanceof Error ? error.message : String(error)}。可前往下方 GitHub 发布页手动下载安装包。`);
     }
   };
 
@@ -154,9 +194,16 @@ export function AboutPanel({ onClose, initialView }: AboutPanelProps) {
       <div className="update-check-heading"><RefreshCw size={18}/><span><b>检查更新</b><small>联网查询官方站点的最新正式版本（多源自动切换）</small></span></div>
       {checkState.status === "success" && <div className={`update-check-result ${release?.relation === "update-available" ? "has-update" : "is-current"}`}>{release?.relation === "update-available" ? <RefreshCw size={18}/> : <CheckCircle2 size={18}/>}<span><b>{resultTitle}</b><small>{resultText}</small></span></div>}
       {checkState.status === "error" && <div className="update-check-result has-error"><CircleAlert size={18}/><span><b>检查失败</b><small>更新源暂时都不可用：多为当前网络到境外站点受限（GitHub 及其加速镜像）。可稍后重试，或直接到下方项目主页查看新版本；不影响离线使用。</small></span></div>}
-      <div className="update-check-actions"><button type="button" className="secondary-button" disabled={checkState.status === "checking"} onClick={() => { void checkUpdates(); }}>{checkState.status === "checking" ? "正在检查…" : checkState.status === "idle" ? "联网检查更新" : "重新检查"}</button></div>
+      <div className="update-check-actions">
+        <button type="button" className="secondary-button" disabled={checkState.status === "checking"} onClick={() => { void checkUpdates(); }}>{checkState.status === "checking" ? "正在检查…" : checkState.status === "idle" ? "联网检查更新" : "重新检查"}</button>
+        {isTauri() && desktopUpdate?.available && desktopUpdate.install && (
+          <button type="button" className="primary-button" disabled={Boolean(download)} onClick={() => { void startDesktopHotUpdate(); }}>
+            {download ? download.text : `立即热更新到 v${desktopUpdate.version}`}
+          </button>
+        )}
+      </div>
       {downloadError && <p className="section-note update-download-hint">{downloadError}</p>}
-      {release?.relation === "update-available" && <UpdateDownloadLinks
+      {!isTauri() && release?.relation === "update-available" && <UpdateDownloadLinks
         release={release}
         onDownload={() => { void startDownload(release); }}
         progressText={download?.text}
@@ -164,7 +211,7 @@ export function AboutPanel({ onClose, initialView }: AboutPanelProps) {
         canInstallDirectly={supportsNativeApkInstall()}
       />}
     </section>
-    <a className="github-link" href={GITHUB_RELEASES_URL.replace(/\/releases$/, "")} target="_blank" rel="noreferrer"><Code2 size={20}/><span><b>GitHub 项目主页与下载</b><small>github.com/gugujiao953-ship-it/banbu-gomoku</small></span><ChevronRight size={18}/></a>
+    <a className="github-link" href={GITHUB_RELEASES_URL.replace(/\/releases$/, "")} target="_blank" rel="noreferrer"><Code2 size={20}/><span><b>GitHub 项目主页与下载</b><small>github.com/MIGO-OvO/banbu-gomoku-desktop</small></span><ChevronRight size={18}/></a>
     <button className="primary-button" onClick={onClose}>完成</button>
   </div>;
 }

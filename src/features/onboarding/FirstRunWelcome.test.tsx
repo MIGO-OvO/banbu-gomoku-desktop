@@ -34,7 +34,7 @@ describe("FirstRunWelcome", () => {
     expect(container.textContent).toContain("1091866163");
     const githubLink = container.querySelector<HTMLAnchorElement>("a.first-run-github-link");
     expect(githubLink?.textContent).toContain("GitHub 项目仓库");
-    expect(githubLink?.href).toBe("https://github.com/gugujiao953-ship-it/banbu-gomoku");
+    expect(githubLink?.href).toBe("https://github.com/MIGO-OvO/banbu-gomoku-desktop");
     expect(githubLink?.target).toBe("_blank");
     expect(githubLink?.rel).toBe("noreferrer");
   });

@@ -140,3 +140,13 @@ marketing/v1.1.8/seq/**/*.cpuprofile
 design-lab/*.png
 design-lab/**/*.png
 
+# Desktop Tauri / KataGo build & cache artifacts (never commit binaries/keys)
+.cache/
+src-tauri/target/
+src-tauri/resources/engines/
+*.key
+*.sig
+latest.json
+release-artifacts/
+
+

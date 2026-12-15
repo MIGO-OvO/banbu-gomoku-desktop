@@ -15,6 +15,8 @@
  * 返回不可用 → worker 完全不尝试原生，照旧走 WASM（轻量档随包，强力档可下载）。
  */
 import { Capacitor } from "@capacitor/core";
+import { isCapacitor, isTauri } from "../../platform/runtime";
+import { createTauriKataApi, type KataModelInfo } from "../../platform/tauri-engine-bridge";
 
 interface NativeEngineProbe {
   available: boolean;
@@ -297,9 +299,19 @@ export interface NativeKataGoProbe {
   zzAvailable?: boolean;
   dotprodCapable?: boolean;
   zzRequiresDotprod?: boolean;
-  /** 当前规则贴纸（`renju` / `freestyle`）与无禁手网是否铺好（2026-10-12）。 */
+  /** 当前规则贴纸（`renju` / `freestyle` / `standard`）与无禁手网是否铺好（2026-10-12）。 */
   rule?: string;
   freestyleAvailable?: boolean;
+  /** 桌面端（Tauri）扩展探测字段：GPU/OpenCL 后端、内置与自定义模型清单。 */
+  backend?: "auto" | "opencl" | "cpu";
+  activeBackend?: "opencl" | "cpu" | "none";
+  openclAvailable?: boolean;
+  cpuAvailable?: boolean;
+  gpuName?: string;
+  activeModelName?: string;
+  activeModelPath?: string;
+  workDir?: string;
+  models?: KataModelInfo[];
 }
 
 interface NativeKataGoApi {
@@ -319,8 +331,13 @@ interface NativeKataGoApi {
   addListener?: (event: string, handler: (payload: Record<string, unknown>) => void) => { remove?: () => Promise<void> } | Promise<unknown>;
 }
 
+let cachedTauriKataApi: NativeKataGoApi | null = null;
 const kataPlugin = (): NativeKataGoApi | null => {
-  if (Capacitor.isNativePlatform && !Capacitor.isNativePlatform()) return null;
+  if (isTauri()) {
+    if (!cachedTauriKataApi) cachedTauriKataApi = createTauriKataApi();
+    return cachedTauriKataApi;
+  }
+  if (!isCapacitor() && !(Capacitor.isNativePlatform && Capacitor.isNativePlatform())) return null;
   const api = bridge()?.Plugins?.NativeKataGo as NativeKataGoApi | undefined;
   return api && typeof api.start === "function" ? api : null;
 };
@@ -383,22 +400,23 @@ let readySignal: KataReadySignal | null = null;
 // 到来时 start() 会早退、`GTP ready` 也不会再打一遍——所以必须记住这个状态，
 // 否则后来者会空等一轮超时。
 let kataProcessReady = false;
-/** 等 GTP ready：已就绪立即返回；否则等信号，超时返回 false。 */
-const KATA_READY_WAIT_MS = 60000;
+/** 等 GTP ready：已就绪立即返回；否则等信号，超时返回 false。
+ *  桌面端首次 OpenCL 调优可能耗时较长，放宽至 180 秒。 */
+const KATA_READY_WAIT_MS = () => (isTauri() ? 180_000 : 60_000);
 const waitForKataReady = (): Promise<boolean> => new Promise((resolve) => {
   let settled = false;
   const signal: KataReadySignal = {
     resolve: (ok) => {
       if (settled) return;
       settled = true;
-      // 旧一轮的 60 秒超时不能清掉新一轮已经登记的 signal。
+      // 旧一轮的超时不能清掉新一轮已经登记的 signal。
       if (readySignal === signal) readySignal = null;
       resolve(ok);
     },
   };
   if (kataProcessReady) { signal.resolve(true); return; }
   readySignal = signal;
-  setTimeout(() => signal.resolve(false), KATA_READY_WAIT_MS);
+  setTimeout(() => signal.resolve(false), KATA_READY_WAIT_MS());
 });
 // 标定仲裁：进程是单例，但校准必须**只有一个 worker 跑**（两个 worker 同时
 // 校准会在同一条 GTP 流上交错命令与应答，两份墙钟都不可信）。第一个到达的
@@ -450,11 +468,20 @@ export const probeNativeKataGo = (): Promise<NativeKataGoProbe | null> => {
               zzRequiresDotprod: info.zzRequiresDotprod === true,
               rule: typeof info.rule === "string" ? info.rule : undefined,
               freestyleAvailable: info.freestyleAvailable === true,
+              backend: info.backend,
+              activeBackend: info.activeBackend,
+              openclAvailable: info.openclAvailable,
+              cpuAvailable: info.cpuAvailable,
+              gpuName: typeof info.gpuName === "string" ? info.gpuName : undefined,
+              activeModelName: typeof info.activeModelName === "string" ? info.activeModelName : undefined,
+              activeModelPath: typeof info.activeModelPath === "string" ? info.activeModelPath : undefined,
+              workDir: typeof info.workDir === "string" ? info.workDir : undefined,
+              models: Array.isArray(info.models) ? info.models : undefined,
             };
             // 档位信息随探测一起取回：UI 用它把用不了的档位置灰（而不是让用户选完才发现回落）。
             if (typeof info.profile === "string" && info.profile) kataProfile = info.profile;
             kataProfileAvailability = { zz: info.zzAvailable === true };
-            if (info.rule === "renju" || info.rule === "freestyle") kataRule = info.rule;
+            if (info.rule === "renju" || info.rule === "freestyle" || info.rule === "standard") kataRule = info.rule;
             kataFreestyleAvailable = info.freestyleAvailable === true;
             (globalThis as { __banbuNativeKataGo?: unknown }).__banbuNativeKataGo = kataProbed;
             return kataProbed;
@@ -473,6 +500,12 @@ export const probeNativeKataGo = (): Promise<NativeKataGoProbe | null> => {
 
 /** 同步读取 KataGo 探测结果：UI 的旗舰引擎开关用它。 */
 export const nativeKataGoInfo = () => kataProbed;
+
+/** 桌面端设置变化（后端/模型导入）后刷新探测缓存。 */
+export const refreshNativeKataGoProbe = async (): Promise<NativeKataGoProbe | null> => {
+  kataProbePromise = null;
+  return probeNativeKataGo();
+};
 
 /** 同步读取引擎档位与各档可用性（UI 的档位选择器用它）。 */
 export const nativeKataProfile = () => ({
@@ -493,7 +526,7 @@ const refreshKataProfileAvailability = async (): Promise<void> => {
     const info = await api.check();
     if (typeof info.profile === "string" && info.profile) kataProfile = info.profile;
     kataProfileAvailability = { zz: info.zzAvailable === true };
-    if (info.rule === "renju" || info.rule === "freestyle") kataRule = info.rule;
+    if (info.rule === "renju" || info.rule === "freestyle" || info.rule === "standard") kataRule = info.rule;
     kataFreestyleAvailable = info.freestyleAvailable === true;
   } catch { /* 刷新失败就沿用旧值，不影响引擎本身 */ }
 };
@@ -519,12 +552,12 @@ export const setNativeKataProfile = async (profile: string): Promise<boolean> =>
  *  只有 renju / freestyle 两个取值，决定自带档用 r15 还是 f15 那张网；
  *  改完只影响下一次 spawn，调用方必须接着重启引擎。
  *  返回 false = 本环境没有原生插件（网页版）或原生侧拒绝。 */
-export const setNativeKataRule = async (rule: "renju" | "freestyle"): Promise<boolean> => {
+export const setNativeKataRule = async (rule: "renju" | "freestyle" | "standard"): Promise<boolean> => {
   const api = kataPlugin();
   if (!api?.setRule) return false;
   try {
     const result = await api.setRule({ rule });
-    kataRule = result?.rule === "freestyle" ? "freestyle" : "renju";
+    kataRule = result?.rule === "freestyle" ? "freestyle" : result?.rule === "standard" ? "standard" : "renju";
     kataDiag("setRule -> " + kataRule);
     return true;
   } catch (error) {

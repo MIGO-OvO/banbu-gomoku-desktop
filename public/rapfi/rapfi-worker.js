@@ -1321,10 +1321,15 @@ function runKata(request) {
   // 条数 = 打断旧搜索留下的 1 条旧收尾行（若有）+ 每条 setup 命令各一个 `=` 应答
   // + 搜索命令自己的前导 `=`（gtp.cpp 在 analyze/genmove_analyze 开搜前先打一个
   // 裸 "="，真机日志可见）。
-  const setupCount = (canIncrement ? 0 : 3) + newPoints.length + 1 + 1;   // +1 maxTime，+1 搜索前导 =
+  const hasVisitsParam = typeof request.maxVisits === "number" && Number.isFinite(request.maxVisits);
+  const setupCount = (canIncrement ? 0 : 3) + newPoints.length + (hasVisitsParam ? 1 : 0) + 1 + 1;   // +1 maxVisits(可选), +1 maxTime，+1 搜索前导 =
   kataSetupAcks = (request.pendingInterruptTail === true ? 1 : 0) + setupCount;
   kataRoundCommandsAt = performance.now();   // 旧搜索残行丢弃判定的兜底时钟（见 parseKataOutput）
   kataSeenRoundAck = false;                  // 首个裸 "=" 前的 info 一律是旧残行（见 parseKataOutput）
+  if (hasVisitsParam) {
+    const visitsLimit = request.maxVisits > 0 ? Math.round(request.maxVisits) : 100000000;
+    send(`kata-set-param maxVisits ${visitsLimit}`);
+  }
   // **持续分析（A 项核心，学弈境）**：maxTime 预算制下才是「本手时限」；持续分析
   // 下发一个极大的安全上限（弈境同款 maxTime 1e10 的等价物）——引擎持续搜索、
   // 每 0.4s 出一条 info，换手时新局面的 play 命令经 any-input-line 机制自动打断

@@ -5,7 +5,7 @@
  * 这里只收集**已经在用的**探测结果，不新增任何原生调用；产出一段能直接粘进 QQ 的纯文本，
  * 关键字段的含义都写进行里，让对方一眼能看出哪一条是自己的问题。
  */
-import { Capacitor } from "@capacitor/core";
+import { isTauri, platformLabel } from "../../platform/runtime";
 
 import { APP_VERSION, recentActions } from "../../diagnostics";
 import { enginePackSnapshot, type EnginePackSnapshot } from "../ai/engine-pack";
@@ -76,7 +76,7 @@ export const formatCompatibilityReport = (input: CompatibilityReportInput): stri
   } else {
     lines.push("原生 Rapfi：未探测到（不是安卓原生环境，或插件没就绪）");
   }
-  // 原生 KataGo 只存在于安卓包里；在网页版打这一行会让人以为"我的引擎坏了"。
+  // 原生 KataGo 存在于安卓包与桌面端（Tauri）；网页版不打这一段。
   const nativeKata = input.nativeKataGo ?? null;
   if ((kata || nativeKata) && input.platform.startsWith("安卓")) {
     const profile = kata?.profile || nativeKata?.profile || "未知";
@@ -88,6 +88,16 @@ export const formatCompatibilityReport = (input: CompatibilityReportInput): stri
     }
     lines.push(`  大网(b24c256)本机可用 ${yesNo(zzAvailable)}`);
     if (zzAvailable === false) lines.push("  说明：大网档需要 CPU 支持 DotProd 且模型已铺开；置灰是如实标记，不是切换失败");
+  } else if ((kata || nativeKata) && input.platform.includes("Windows")) {
+    const profile = kata?.profile || nativeKata?.profile || "未知";
+    const zzAvailable = kata?.zzAvailable ?? nativeKata?.zzAvailable;
+    lines.push(`原生 KataGo：当前档 ${profile}`);
+    if (nativeKata) {
+      lines.push(`  可用 ${yesNo(nativeKata.available)}｜ABI ${nativeKata.abi || "无"}｜核 ${nativeKata.cores}｜资产已铺开 ${yesNo(nativeKata.payloadReady)}`);
+      lines.push(`  当前档 ${profile}｜活动二进制 ${nativeKata.activeBinary || "未启动"}｜后端 ${nativeKata.activeBackend || "默认"}${nativeKata.gpuName ? ` (${nativeKata.gpuName})` : ""}｜路径 ${nativeKata.binaryPath || "无"}`);
+    }
+    lines.push(`  满血大网本机可用 ${yesNo(zzAvailable)}`);
+    if (zzAvailable === false) lines.push("  说明：大网档模型缺失或未就绪，置灰是如实标记，不是切换失败");
   }
   const pack = input.pack;
   lines.push(`可下载引擎包：${pack?.state ? `已装 v${pack.state.version}（${mb(pack.state.size)}，${new Date(pack.state.downloadedAt).toLocaleString()}）` : "未下载（用随包轻量档）"}`);
@@ -127,7 +137,11 @@ export const collectCompatibilityReport = async (): Promise<string> => {
   return formatCompatibilityReport({
     version: APP_VERSION,
     buildMode: import.meta.env.MODE,
-    platform: Capacitor.isNativePlatform?.() ? `安卓 ${navigator.userAgent.includes("Android") ? navigator.userAgent.match(/Android [\d.]+/)?.[0] || "" : ""}` : "网页",
+    platform: isTauri()
+      ? platformLabel()
+      : navigator.userAgent.includes("Android") && (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+        ? `安卓 ${navigator.userAgent.match(/Android [\d.]+/)?.[0] || ""}`
+        : "网页",
     userAgent: navigator.userAgent,
     language: navigator.language,
     crossOriginIsolated: (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true,

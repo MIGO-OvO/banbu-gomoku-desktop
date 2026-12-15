@@ -14,8 +14,12 @@
  */
 import { useEffect, useState } from "react";
 import {
+  KATA_BATCH_CHOICES,
   KATA_CACHE_CHOICES,
+  KATA_DESKTOP_CACHE_CHOICES,
+  KATA_DESKTOP_THREAD_CHOICES,
   KATA_THREAD_CHOICES,
+  KATA_VISIT_CHOICES,
   applyKataSettings,
   loadKataSettings,
   resetKataSettings,
@@ -23,36 +27,36 @@ import {
   subscribeKataSettings,
   type KataSettings,
 } from "./kata-settings";
-import { nativeKataProfile, setNativeKataProfile } from "./native-engine";
+import {
+  nativeKataGoInfo,
+  nativeKataProfile,
+  refreshNativeKataGoProbe,
+  setNativeKataProfile,
+} from "./native-engine";
+import { isTauri } from "../../platform/runtime";
+import { tauriImportKataModel, tauriSetKataBackend } from "../../platform/tauri-engine-bridge";
 
-/** 引擎档位文案：值必须与 NativeKataGoPlugin 的 PROFILE_* 常量一致。
- *
- * 名字如实标出**网络身份**。格式经历三轮用户要求：10-01 先要「规格 + 小网/大网 +
- * 快/慢」，同日嫌太长（把面板里的内存格挤出屏幕）改成现在的极简版——规格 + 小网/大网，
- * 快慢/默认/最强这些修饰词全部去掉（默认档本来就预选着，快慢差 19 倍写在注释里即可）：
- *   b10c128 = 随引擎发布的蒸馏小网 gom_distill-b10c128nbt（10 块 × 128 通道，3.4MB）
- *             真机平衡局面实测 **106.9 访问/秒**（快）
- *   b24c256 = 大网（24 块 × 256 通道）—— 2026-10-01 换成 int8 量化那份：
- *             文件从 fp16 的 42MB 降到 **21.9MB**，同机实测从 5.6 提到 **10.9 访问/秒**
- *             （比小网仍慢约 10 倍），棋力更强但要等，只在带 NPU 的新机上划算
- * 原来的「智子迷你网（6b64，Eigen）」已按用户要求移除：棋力最弱（等时对抗 0:5 输给自带小网），
- * 留着只会让人选错，还白占包体。 */
 const KATA_PROFILE_CHOICES: ReadonlyArray<readonly [string, string]> = [
   ["own", "b10c128 小网"],
   ["zz", "b24c256 大网"],
 ];
 
+const KATA_DESKTOP_PROFILE_CHOICES: ReadonlyArray<readonly [string, string]> = [
+  ["zz", "b28c512 满血大网"],
+  ["own", "b10c128 极速小网"],
+];
+
 /** rows 变体的标题行：一眼看到当前跑的是哪个网、多大。 */
 const KATA_PROFILE_NET: Record<string, string> = {
-  own: "蒸馏小网 b10c128 · 3.4MB",
-  zz: "大网 b24c256 · 21.9MB",
+  own: isTauri() ? "极速小网 b10c128 · 6.2MB" : "蒸馏小网 b10c128 · 3.4MB",
+  zz: isTauri() ? "满血大网 b28c512 · 270MB" : "大网 b24c256 · 21.9MB",
 };
 
 export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" | "rows"; onNotice?: (message: string) => void }) {
+  const desktop = isTauri();
   const [settings, setSettings] = useState<KataSettings>(loadKataSettings);
-  // 只把「当前档位」放进 state；**可用性每次渲染现取**——它来自原生 check()，而 check() 跑在
-  // prepare() 之前，装机后首启会误报「本机不可用」（真机实测到过），铺完才准，所以不能钉死。
   const [profile, setProfile] = useState(() => nativeKataProfile().profile);
+  const [probe, setProbe] = useState(() => nativeKataGoInfo());
   const availability = nativeKataProfile();
   const [busy, setBusy] = useState(false);
   useEffect(() => subscribeKataSettings(() => setSettings(loadKataSettings())), []);
@@ -63,7 +67,7 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
     const ok = await applyKataSettings(next);
     setBusy(false);
     onNotice?.(ok
-      ? `KataGo 已重启：${next.threads} 线程 · 缓存 2^${next.cachePower}`
+      ? `KataGo 设置已保存（${next.threads} 线程 · 缓存 2^${next.cachePower}）`
       : "KataGo 设置只在本机原生引擎就绪后生效");
   };
 
@@ -75,24 +79,65 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
     onNotice?.(ok ? "KataGo 设置已恢复默认" : "KataGo 设置只在本机原生引擎就绪后生效");
   };
 
-  /** 切换档位：先写 engine.choice，再走与线程/缓存相同的重启链路。
-   *  档位二进制在本机不可用时，原生侧会**整对**回落自带档（引擎+模型一起换回去），
-   *  所以这里按探测结果给出如实提示，而不是让用户以为切成功了。 */
   const switchProfile = async (next: string) => {
     if (busy || next === profile) return;
     setBusy(true);
     const ok = await setNativeKataProfile(next);
+    if (ok && desktop) setProbe(await refreshNativeKataGoProbe());
     setBusy(false);
     if (!ok) {
       onNotice?.("引擎档位只在本机原生引擎就绪后才能切换");
       return;
     }
-    const available = next === "own" || availability.zzAvailable;
+    const available = next === "own" || next.startsWith("custom:") || availability.zzAvailable;
     setProfile(nativeKataProfile().profile);
     restartKataEngine();
-    const label = KATA_PROFILE_CHOICES.find(([value]) => value === next)?.[1] || next;
+    const choices = desktop ? KATA_DESKTOP_PROFILE_CHOICES : KATA_PROFILE_CHOICES;
+    const label = choices.find(([value]) => value === next)?.[1]
+      || probe?.models?.find((m) => m.id === next)?.name
+      || next;
     onNotice?.(available ? `已切到「${label}」，引擎重启中` : `本机用不了「${label}」，已回落自带引擎`);
   };
+
+  const switchBackend = async (next: "auto" | "opencl" | "cpu") => {
+    if (busy || !desktop) return;
+    setBusy(true);
+    await tauriSetKataBackend(next);
+    const refreshed = await refreshNativeKataGoProbe();
+    setProbe(refreshed);
+    setBusy(false);
+    restartKataEngine();
+    onNotice?.(`计算后端已切至「${next === "auto" ? "自动探测" : next === "opencl" ? "OpenCL GPU" : "CPU Eigen"}」，引擎重启中`);
+  };
+
+  const importCustomModel = async () => {
+    if (busy || !desktop) return;
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const selected = await open({
+      title: "选择 KataGo 权重文件（.bin.gz / .bin）",
+      multiple: false,
+      filters: [{ name: "KataGo 权重", extensions: ["gz", "bin"] }],
+    });
+    if (!selected || Array.isArray(selected)) return;
+    setBusy(true);
+    try {
+      const entry = await tauriImportKataModel(selected);
+      const refreshed = await refreshNativeKataGoProbe();
+      setProbe(refreshed);
+      setProfile(`custom:${entry.id}`);
+      restartKataEngine();
+      onNotice?.(`已导入自定义权重「${entry.name}」，引擎重启中`);
+    } catch (error) {
+      onNotice?.(`导入失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const baseChoices = desktop ? KATA_DESKTOP_PROFILE_CHOICES : KATA_PROFILE_CHOICES;
+  const customModels = desktop ? (probe?.models?.filter((m) => m.tier === "custom" && m.exists) ?? []) : [];
+  const threadChoices = desktop ? KATA_DESKTOP_THREAD_CHOICES : KATA_THREAD_CHOICES;
+  const cacheChoices = desktop ? KATA_DESKTOP_CACHE_CHOICES : KATA_CACHE_CHOICES;
 
   const profileSelect = (
     <select
@@ -101,10 +146,13 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
       disabled={busy}
       onChange={(event) => { void switchProfile(event.target.value); }}
     >
-      {KATA_PROFILE_CHOICES.map(([value, label]) => {
+      {baseChoices.map(([value, label]) => {
         const unavailable = value === "zz" && !availability.zzAvailable;
         return <option key={value} value={value}>{unavailable ? `${label}·本机不可用` : label}</option>;
       })}
+      {customModels.map((model) => (
+        <option key={model.id} value={model.id}>{`自定义 · ${model.name}`}</option>
+      ))}
     </select>
   );
   const threadSelect = (
@@ -114,7 +162,7 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
       disabled={busy}
       onChange={(event) => { void change({ ...settings, threads: Number(event.target.value) }); }}
     >
-      {KATA_THREAD_CHOICES.map((count) => <option key={count} value={count}>{String(count)}</option>)}
+      {threadChoices.map((count) => <option key={count} value={count}>{String(count)}</option>)}
     </select>
   );
   const cacheSelect = (
@@ -124,31 +172,99 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
       disabled={busy}
       onChange={(event) => { void change({ ...settings, cachePower: Number(event.target.value) }); }}
     >
-      {KATA_CACHE_CHOICES.map((option) => <option key={option.power} value={option.power}>{option.label}</option>)}
+      {cacheChoices.map((option) => <option key={option.power} value={option.power}>{option.label}</option>)}
     </select>
   );
+
+  const backendSelect = desktop ? (
+    <select
+      aria-label="KataGo 计算后端"
+      value={probe?.backend ?? "auto"}
+      disabled={busy}
+      onChange={(event) => { void switchBackend(event.target.value as "auto" | "opencl" | "cpu"); }}
+    >
+      <option value="auto">自动（优先 GPU）</option>
+      <option value="opencl" disabled={probe?.openclAvailable === false}>
+        {probe?.openclAvailable === false ? "OpenCL GPU（未就绪）" : `OpenCL GPU${probe?.gpuName ? ` · ${probe.gpuName}` : ""}`}
+      </option>
+      <option value="cpu" disabled={probe?.cpuAvailable === false}>CPU (AVX2/Eigen)</option>
+    </select>
+  ) : null;
+
+  const visitsSelect = desktop ? (
+    <select
+      aria-label="KataGo 访问量上限"
+      value={String(settings.maxVisits ?? 0)}
+      disabled={busy}
+      onChange={(event) => { void change({ ...settings, maxVisits: Number(event.target.value) }); }}
+    >
+      {KATA_VISIT_CHOICES.map((opt) => <option key={opt.visits} value={opt.visits}>{opt.label}</option>)}
+    </select>
+  ) : null;
+
+  const batchSelect = desktop ? (
+    <select
+      aria-label="KataGo 批大小"
+      value={String(settings.batchSize ?? 64)}
+      disabled={busy}
+      onChange={(event) => { void change({ ...settings, batchSize: Number(event.target.value) }); }}
+    >
+      {KATA_BATCH_CHOICES.map((b) => <option key={b} value={b}>{String(b)}</option>)}
+    </select>
+  ) : null;
 
   if (variant === "panel") {
     return (
       <div className="kata-tuning">
-        <label className="kata-tuning-cell"><span>档位</span>{profileSelect}</label>
+        <label className="kata-tuning-cell"><span>模型</span>{profileSelect}</label>
+        {desktop && <label className="kata-tuning-cell"><span>算力</span>{visitsSelect}</label>}
         <label className="kata-tuning-cell"><span>线程</span>{threadSelect}</label>
         <label className="kata-tuning-cell"><span>缓存</span>{cacheSelect}</label>
+        {desktop && (
+          <button
+            type="button"
+            className="kata-tuning-reset"
+            disabled={busy}
+            onClick={() => { void change({ ...settings, pondering: !(settings.pondering ?? true) }); }}
+            title="人类思考时引擎后台持续搜索"
+          >
+            {settings.pondering ?? true ? "后台思考:开" : "后台思考:关"}
+          </button>
+        )}
         <button type="button" className="kata-tuning-reset" disabled={busy} onClick={() => { void reset(); }}>恢复默认</button>
       </div>
     );
   }
 
+  const netLabel = desktop
+    ? `${probe?.activeBackend === "opencl" ? "GPU OpenCL" : probe?.activeBackend === "cpu" ? "CPU" : "待机"} · ${probe?.activeModelName || KATA_PROFILE_NET[profile] || "自定义模型"}`
+    : (KATA_PROFILE_NET[profile] || "未知档位");
+
   return (
     <div className="tuned-engine-block kata-tuning-rows">
       <div className="tuned-engine-head">
         <span className="tuned-engine-label">KataGo</span>
-        <output className="tuned-engine-value">{KATA_PROFILE_NET[profile] || "未知档位"}</output>
+        <output className="tuned-engine-value">{netLabel}</output>
+        {desktop && <button type="button" className="tuned-mini-toggle" disabled={busy} onClick={() => { void importCustomModel(); }}>导入权重</button>}
         <button type="button" className="tuned-mini-toggle" disabled={busy} onClick={() => { void reset(); }}>恢复默认</button>
       </div>
-      <label className="tuned-engine-threads"><span>档位</span>{profileSelect}</label>
-      <label className="tuned-engine-threads"><span>线程</span>{threadSelect}</label>
-      <label className="tuned-engine-threads"><span>缓存</span>{cacheSelect}</label>
+      {desktop && <label className="tuned-engine-threads"><span>计算后端</span>{backendSelect}</label>}
+      <label className="tuned-engine-threads"><span>模型档位</span>{profileSelect}</label>
+      {desktop && <label className="tuned-engine-threads"><span>计算预算</span>{visitsSelect}</label>}
+      <label className="tuned-engine-threads"><span>搜索线程</span>{threadSelect}</label>
+      {desktop && <label className="tuned-engine-threads"><span>推理批大小</span>{batchSelect}</label>}
+      <label className="tuned-engine-threads"><span>评估缓存</span>{cacheSelect}</label>
+      {desktop && (
+        <label className="tuned-engine-threads">
+          <span>后台思考</span>
+          <input
+            type="checkbox"
+            checked={settings.pondering ?? true}
+            disabled={busy}
+            onChange={(event) => { void change({ ...settings, pondering: event.target.checked }); }}
+          />
+        </label>
+      )}
     </div>
   );
 }

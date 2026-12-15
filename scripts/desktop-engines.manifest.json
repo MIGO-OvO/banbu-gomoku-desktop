@@ -1,0 +1,121 @@
+{
+  "version": "0.1.0",
+  "targetDir": "src-tauri/resources/engines/katago",
+  "cacheDir": ".cache/desktop-engines",
+  "sources": {
+    "openclPack": {
+      "filename": "KataGomo20250206.CompatRTX50.7z",
+      "url": "https://github.com/hzyhhzy/KataGomo/releases/download/Gomoku_20250206/KataGomo20250206.CompatRTX50.7z",
+      "sha256": "2ebd7cbef5b0e26e3f9da6501ad15ff85487ee64a8b09653d0fd913019cb0c5c",
+      "size": 1867363279
+    },
+    "cpuPack": {
+      "filename": "pbrain-katagomo_r15.zip",
+      "url": "https://github.com/hzyhhzy/KataGomo/releases/download/gomocup2025/pbrain-katagomo_r15.zip",
+      "sha256": "aaa7c8f65c8211b3df4aeda0331f8bc2898061a4a00eea443992f457c09bee33",
+      "size": 12551882
+    }
+  },
+  "directModels": [
+    {
+      "target": "models/zhizi_renju28b_s1600.bin.gz",
+      "filename": "zhizi_renju28b_s1600.bin.gz",
+      "url": "https://github.com/hzyhhzy/KataGomo/releases/download/Gomoku_20250206/zhizi_renju28b_s1600.bin.gz",
+      "sha256": "5aa1381aa37ba1b724469c5c8df3b59177079f5c57b355856e144b8146581f6f",
+      "size": 269873929
+    },
+    {
+      "target": "models/b10_renju15x.bin.gz",
+      "filename": "b10_renju15x.bin.gz",
+      "url": "https://github.com/hzyhhzy/KataGomo/releases/download/gomocup2025/b10_renju15x.bin.gz",
+      "sha256": "25780225638b89b16bd9889cf6089da057aca73957d6374fe4abef3ea2cb53a3",
+      "size": 6185487
+    },
+    {
+      "target": "models/b10_freestyle15x.bin.gz",
+      "filename": "b10_freestyle15x.bin.gz",
+      "url": "https://github.com/hzyhhzy/KataGomo/releases/download/gomocup2025/b10_freestyle15x.bin.gz",
+      "sha256": "4fab5d142f9951b6d27bc0763779d2045c06e69e63cced8ed27cb25b4018e700",
+      "size": 6185764
+    },
+    {
+      "target": "models/b10_standard15x.bin.gz",
+      "filename": "b10_standard15x.bin.gz",
+      "url": "https://github.com/hzyhhzy/KataGomo/releases/download/gomocup2025/b10_standard15x.bin.gz",
+      "sha256": "824a7d212edd260360282932a4385f3da4df5ae558fc60ac6e7114d315d15f4c",
+      "size": 6187374
+    },
+    {
+      "target": "models/LICENSE-models.txt",
+      "filename": "LICENSE-models.txt",
+      "url": "https://github.com/hzyhhzy/KataGomo/releases/download/gomocup2025/LICENSE-models.txt",
+      "sha256": "a0037b430459cee7596ae1f20e89b493d74f9cafe1940fda67c3a9799e9a5593",
+      "size": 1574
+    }
+  ],
+  "archiveExtracts": [
+    {
+      "source": "openclPack",
+      "outDir": "opencl",
+      "rename": {
+        "gom20x_opencl.exe": "katago-opencl.exe"
+      },
+      "members": [
+        "KataGomo20250206\\engine\\gom20x_opencl.exe",
+        "KataGomo20250206\\engine\\libz.dll",
+        "KataGomo20250206\\engine\\libzip.dll",
+        "KataGomo20250206\\engine\\msvcp140*.dll",
+        "KataGomo20250206\\engine\\msvcr110.dll",
+        "KataGomo20250206\\engine\\OpenCL.dll",
+        "KataGomo20250206\\engine\\vcruntime140*.dll",
+        "KataGomo20250206\\engine\\zip.dll",
+        "KataGomo20250206\\engine\\zlib.dll",
+        "KataGomo20250206\\engine\\zlibwapi.dll"
+      ]
+    },
+    {
+      "source": "openclPack",
+      "outDir": "models",
+      "members": [
+        "KataGomo20250206\\weights\\tworule_20x_b18.bin.gz"
+      ]
+    },
+    {
+      "source": "cpuPack",
+      "outDir": "cpu",
+      "rename": {
+        "pbrain-katagomo_r15.exe": "katago-cpu.exe"
+      },
+      "members": [
+        "renju15x\\pbrain-katagomo_r15.exe",
+        "renju15x\\default_gtp.cfg",
+        "renju15x\\libz.dll",
+        "renju15x\\libzip.dll",
+        "renju15x\\msvcp140*.dll",
+        "renju15x\\msvcr110.dll",
+        "renju15x\\vcruntime140*.dll",
+        "renju15x\\zip.dll",
+        "renju15x\\zlib.dll",
+        "renju15x\\zlibwapi.dll"
+      ]
+    }
+  ],
+  "outputs": {
+    "opencl/katago-opencl.exe": "9f32b5f712cec632b2a08b635a98f7ecc032bc0021f9ea86c4232f20e2c057b2",
+    "opencl/OpenCL.dll": "0c835106eafe5b4816b90a73b613c34b9542d076813df541d65f04f03b012033",
+    "opencl/msvcr110.dll": "ae996edb9b050677c4f82d56092efdc75f0addc97a14e2c46753e2db3f6bd732",
+    "opencl/zip.dll": "a4bfe3b7e4406ab75be2683d675c38eda7384a60f2a3a8895efc21611010172d",
+    "opencl/zlib.dll": "d1d55c35f5b6ab333f1f09f908cdb5745f6e7d8d47259a84ca9eb302fffb3fcd",
+    "cpu/katago-cpu.exe": "76573508084375b2bc56b02f46156a0f685c96f39367990e8015ffcac7b2c1f1",
+    "cpu/default_gtp.cfg": "c2113328a3897b70083512a9112e5b826680fbaa14d9a230d3abd5d4af25a034",
+    "cpu/msvcr110.dll": "ae996edb9b050677c4f82d56092efdc75f0addc97a14e2c46753e2db3f6bd732",
+    "cpu/zip.dll": "a4bfe3b7e4406ab75be2683d675c38eda7384a60f2a3a8895efc21611010172d",
+    "cpu/zlib.dll": "d1d55c35f5b6ab333f1f09f908cdb5745f6e7d8d47259a84ca9eb302fffb3fcd",
+    "models/tworule_20x_b18.bin.gz": "a20ebf328edcd1dcdfdc6c2ff7749730ff340b2df97f7b6d7658a2e216bef8c7",
+    "models/zhizi_renju28b_s1600.bin.gz": "5aa1381aa37ba1b724469c5c8df3b59177079f5c57b355856e144b8146581f6f",
+    "models/b10_renju15x.bin.gz": "25780225638b89b16bd9889cf6089da057aca73957d6374fe4abef3ea2cb53a3",
+    "models/b10_freestyle15x.bin.gz": "4fab5d142f9951b6d27bc0763779d2045c06e69e63cced8ed27cb25b4018e700",
+    "models/b10_standard15x.bin.gz": "824a7d212edd260360282932a4385f3da4df5ae558fc60ac6e7114d315d15f4c",
+    "models/LICENSE-models.txt": "a0037b430459cee7596ae1f20e89b493d74f9cafe1940fda67c3a9799e9a5593"
+  }
+}

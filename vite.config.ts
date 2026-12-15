@@ -265,15 +265,19 @@ self.addEventListener("activate", (event) => {
   },
 });
 
+const isDesktopBuild = Boolean(process.env.TAURI_ENV_PLATFORM || process.env.BUILD_TARGET === "desktop");
+
 export default defineConfig({
-  css: { postcss: { plugins: [legacyWebViewCss()] } },
+  css: isDesktopBuild ? undefined : { postcss: { plugins: [legacyWebViewCss()] } },
   // 版本号单一来源（用户 09-13：快捷中心图标下要显示版本）：构建时从
   // package.json 注入 __APP_VERSION__，代码侧只读该常量——避免再出现
   // diagnostics.ts 里手写 "1.1.7.5" 与实际版本漂移（曾导致门禁与关于页不一致）。
   define: {
     __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf8")).version),
   },
+  clearScreen: false,
   server: {
+    strictPort: isDesktopBuild,
     // WASM 多线程（pthread/SharedArrayBuffer）要求 crossOriginIsolated。
     // 用 require-corp 而不是 credentialless：Safari 不支持 credentialless，
     // Chromium 96 以下把它当未知值（等同不隔离），而本应用没有任何跨源子资源
@@ -301,91 +305,57 @@ export default defineConfig({
   // **都**是 classic，格式一致，且从 Chrome 4x 起都能跑。配合下面的
   // build.target:"chrome79"，chunk 语法本身也不会超出 79 的能力。
   worker: { format: "iife" },
-  build: {
-    // 兼容下限：Chrome 79（2026-10-08，群友 HLTE203T / WebView 79）。
-    // ⚠ 实测 vite 8（rolldown）**不会**按这个值降级产物语法（设成 chrome79 后现代包
-    // 与 worker chunk 里仍有上千处 ?. / ??）——这里保留它只为表达下限意图、并在
-    // vite 将来接通这条链路时自动受益；**真正生效的降级**是下面的
-    // lowerWorkerSyntaxToChrome79 插件（worker chunk 用 babel 降到 chrome79），
-    // 主页面在这些老机型上本就由 plugin-legacy 走 legacy 包（已按 targets 降过）。
-    target: "chrome79",
-    // Keep generated CSS parseable by the oldest supported Android WebView.
-    // Runtime fallbacks in legacy-webview.css cover features that cannot be
-    // losslessly lowered (notably :has() and variable-based color-mix()).
-    cssTarget: "chrome79",
-  },
+  build: isDesktopBuild
+    ? {
+        target: "es2021",
+        cssTarget: "chrome105",
+      }
+    : {
+        target: "chrome79",
+        cssTarget: "chrome79",
+      },
   plugins: [
     devServiceWorkerReset(),
     renLibWebAssets(),
     enginePackDevServer(),
-    legacyRapfiSyntax(),
-    lowerWorkerSyntaxToChrome79(),
-    lowerLegacyChunksToChrome79(),
     scalableUiFonts(),
     react(),
-    legacy({
-      // Redmi K20 ships with Chromium 83 in the current test environment.
-      // Keep a module build for modern WebViews and emit a nomodule fallback
-      // for older Android WebViews that cannot parse module scripts.
-      // 2026-10-08：下限从 83 降到 79（群友 HLTE203T 是 Chrome 79），polyfills
-      // 与 build.target:"chrome79" 对齐。
-      targets: ["Chrome >= 79", "Android >= 8"],
-      modernPolyfills: true,
-      renderLegacyChunks: true,
-    }),
-    VitePWA({
-      injectRegister: false,
-      registerType: "autoUpdate",
-      // injectManifest：自己写 SW（src/sw.js）。除了 Workbox 预缓存，还要给同源响应
-      // 补 COOP/COEP——网页版的跨源隔离只能这么做（GitHub Pages 不能下发响应头），
-      // 而跨源隔离是 WASM 多线程（SharedArrayBuffer）的唯一前提。generateSW 模式下
-      // 没法在预缓存路由之前插入自己的路由（先注册者优先），只能换模式。
-      strategies: "injectManifest",
-      srcDir: "src",
-      filename: "sw.js",
-      includeAssets: ["icon.svg", "icon-maskable.svg"],
-      manifest: {
-        name: "半步五子棋打谱",
-        short_name: "半步五子棋打谱",
-        description: "移动优先的五子棋打谱与做题工具",
-        theme_color: "#365e4b",
-        background_color: "#f8f6f1",
-        display: "standalone",
-        orientation: "portrait-primary",
-        start_url: ".",
-        icons: [
-          { src: "icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
-          { src: "icon-maskable.svg", sizes: "any", type: "image/svg+xml", purpose: "maskable" },
-        ],
-      },
-      // engine-packs/** 是 40MB 级引擎档位包：随 APK 分发（见下方 closeBundle 说明），
-      // 但绝不能进 Workbox 预缓存——超过 2MiB 上限会让 SW 生成直接报错挂构建，
-      // 且 40MB 预缓存对首启是灾难。运行时从同源 /engine-packs/ 直接取用。
-      //
-      // version.json 必须一起排掉（2026-09-18）：它是构建产物里唯一一个**部署侧故意
-      // 不放**的文件（gh-pages 只把版本文件放在站点根，`app/` 不带）。Workbox 的预缓存
-      // 是全有或全无——安装期只要有一条 404，整个 install 就 reject、注册被丢弃，于是
-      // 页面永远拿不到 SW 补的 COOP/COEP：crossOriginIsolated 恒为 false，网页版唯一
-      // 能跑到百万 nps 的 WASM 多线程档永远加载不了，离线预缓存也一并消失。线上 /app/
-      // 实测：91 条预缓存里只有 version.json 是 404，就是它把整条链子掐死的。
-      // 应用内「检查更新」读的是站点根的绝对地址（src/update-check.ts 的
-      // PAGES_VERSION_URL），不依赖预缓存里这份，所以排掉它没有副作用。
-      // maximumFileSizeToCacheInBytes：workbox 默认单文件 2MiB，超限直接构建报错。
-      // index-legacy（旧浏览器降级包）随功能累积已长到 2.6MB——它本来就该被预缓存
-      // （离线可用正是 APK 的意义），提额到 4MiB；这个包别再无节制地长。
-      //
-      // ort/** 与 models/** 是**识谱增强包**（2026-10-07 改为内置，用户明确要「不要下载」）：
-      // onnxruntime wasm 14.2MB + 两个模型（1.9MB / 5.3MB）。它们都超过 4MiB 上限，
-      // 进预缓存既会挂构建、又会让「装 PWA/首启」平白多下 20MB。已排除：首次点
-      // 「复原手序-本地」时同源 fetch，之后交给浏览器 HTTP 缓存（离线二次可用）。
-      injectManifest: { globPatterns: ["**/*.{js,css,html,svg,json,gz,wasm,data,sgf,db,wav}"], globIgnores: ["**/engine-packs/**", "**/version.json", "**/models/**", "**/ort/**"], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
-    }),
-    lowerServiceWorkerSyntaxToChrome79(),
-    // 引擎包随 APK 分发（用户 09-13：装完即用，不再依赖应用内下载）。
-    // 40MB 的 v3 数据包留在 dist/ 里由 Capacitor 拷进 APK 的 assets，运行时
-    // 通过同源 /engine-packs/ 路径读取（engine-pack.ts 的 DEV 分支已覆盖同源
-    // 候选，生产侧见 enginePackUrls 的同源优先改造）。
-    // 注意：Web 部署（GitHub Pages）不含该目录，走远端下载兜底。
+    ...(isDesktopBuild
+      ? []
+      : [
+          legacyRapfiSyntax(),
+          lowerWorkerSyntaxToChrome79(),
+          lowerLegacyChunksToChrome79(),
+          legacy({
+            targets: ["Chrome >= 79", "Android >= 8"],
+            modernPolyfills: true,
+            renderLegacyChunks: true,
+          }),
+          VitePWA({
+            injectRegister: false,
+            registerType: "autoUpdate",
+            strategies: "injectManifest",
+            srcDir: "src",
+            filename: "sw.js",
+            includeAssets: ["icon.svg", "icon-maskable.svg"],
+            manifest: {
+              name: "半步五子棋打谱",
+              short_name: "半步五子棋打谱",
+              description: "移动优先的五子棋打谱与做题工具",
+              theme_color: "#365e4b",
+              background_color: "#f8f6f1",
+              display: "standalone",
+              orientation: "portrait-primary",
+              start_url: ".",
+              icons: [
+                { src: "icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+                { src: "icon-maskable.svg", sizes: "any", type: "image/svg+xml", purpose: "maskable" },
+              ],
+            },
+            injectManifest: { globPatterns: ["**/*.{js,css,html,svg,json,gz,wasm,data,sgf,db,wav}"], globIgnores: ["**/engine-packs/**", "**/version.json", "**/models/**", "**/ort/**"], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
+          }),
+          lowerServiceWorkerSyntaxToChrome79(),
+        ]),
   ],
   base: "./",
 });

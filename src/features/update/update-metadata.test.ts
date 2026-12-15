@@ -20,7 +20,7 @@ describe("update metadata", () => {
   it("builds the release asset url from the fixed CI naming", () => {
     expect(apkFilename("1.1.9")).toBe("banbu-gomoku-1.1.9-android-release.apk");
     expect(apkFilename("v1.1.9")).toBe("banbu-gomoku-1.1.9-android-release.apk");
-    expect(apkAssetUrl("1.1.9")).toBe("https://github.com/gugujiao953-ship-it/banbu-gomoku/releases/download/v1.1.9/banbu-gomoku-1.1.9-android-release.apk");
+    expect(apkAssetUrl("1.1.9")).toBe("https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/download/v1.1.9/banbu-gomoku-1.1.9-android-release.apk");
   });
 
   it("falls back to the derived asset url when version.json omits apk", async () => {

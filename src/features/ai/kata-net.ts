@@ -34,15 +34,20 @@
  * 东西**（`appliedRule` 没变就直接返回）。
  */
 import type { RuleSet } from "../../types";
+import { isTauri } from "../../platform/runtime";
 import { nativeKataRule, probeNativeKataGo, setNativeKataRule } from "./native-engine";
 import { restartKataEngine } from "./kata-settings";
 
-/** 网的两个类别（与原生 `engine.rule` 贴纸的两个取值一一对应）。 */
-export type KataNetRule = "renju" | "freestyle";
+/** 网的两个/三个类别（与原生 `engine.rule` 贴纸对应）。 */
+export type KataNetRule = "renju" | "freestyle" | "standard";
 
 /** 规则 → 该用哪张网（**纯函数，可测**）。
- *  只有连珠要 r15；freestyle 与 standard 都落 f15（理由见文件头那段）。 */
-export const kataNetRuleForRule = (rule: RuleSet): KataNetRule => (rule === "renju" ? "renju" : "freestyle");
+ *  安卓仅内置 r15 与 f15，standard 归入 freestyle；桌面端（Tauri）同时内置 standard 小网与自定义模型，精确区分。 */
+export const kataNetRuleForRule = (rule: RuleSet): KataNetRule => {
+  if (rule === "renju") return "renju";
+  if (rule === "standard" && isTauri()) return "standard";
+  return "freestyle";
+};
 
 /** 本次会话里**当前已生效**的网类别（原生侧贴纸的镜像）。
  *  `null` = 还没问过原生侧（首次用到时才去探测，避免每次分析都多一次 bridge 往返）。 */
@@ -67,7 +72,8 @@ export const ensureKataNetForRule = async (rule: RuleSet): Promise<boolean> => {
     const probe = await probeNativeKataGo();
     if (!probe) return false;
     // 以原生 check() 报回的贴纸为准；探到的值顺手同步给 native-engine 的同步读法。
-    appliedRule = nativeKataRule().rule === "freestyle" ? "freestyle" : "renju";
+    const reported = nativeKataRule().rule;
+    appliedRule = reported === "freestyle" ? "freestyle" : reported === "standard" ? "standard" : "renju";
   }
   if (appliedRule === want) return false;
   if (!(await setNativeKataRule(want))) return false;

@@ -37,6 +37,7 @@ import { needsOnlineProxySetting } from "../online/online-http";
 
 import { nativeEngineInfo, setNativeDotprod } from "../ai/native-engine";
 import { KataTuning } from "../ai/KataTuning";
+import { isTauri } from "../../platform/runtime";
 import { isAiVisionConfigured, normalizeAiVisionConfig, testAiVisionConnection, type AiVisionConfig, type AiVisionFormat } from "../record/move-order-ai";
 
 /** 让用户能直接看到用的是哪份原生二进制——arm64 的 DotProd 加速只能在真机上验证。 */
@@ -374,7 +375,7 @@ export function SettingsPage(props: SettingsPageProps) {
       </SettingsSection>}
 
       {searchable("分析", "持续分析、引擎和棋盘候选点", analysisSectionKeywords) && <SettingsSection icon={<Bot/>} order={65} search={normalizedQuery} title="分析" summary={props.enhancementSettings.analysisSelfPlay ? "自对弈进行中" : props.enhancementSettings.analysisHintMode ? "提示 · 点击分析直接落子" : props.enhancementSettings.analysisAuto ? `持续 · ${props.enhancementSettings.analysisCandidateCount} 个选点` : "持续已关闭"}>
-        <SettingChoiceRow title="分析引擎" text={props.aiEngineChoice === "kata" && props.kataEngineReady ? "katago（作者网）已就绪：分析更快更强、也更耗电；线程与缓存在下方调，设置对所有页面生效" : props.aiEngineChoice === "kata" ? "已选 katago，但网络包还没加载好（手机上冷加载 10~30 秒）——这段时间分析与做题提示先用 rapfi 顶上，就绪后自动回到 katago，不用再回来点一次" : props.nativeEngineReady ? `本机原生引擎已就绪${nativeEngineVariantLabel()}：速度约为网页版的数倍，内存与线程在下方调` : props.enginePackReady ? "rapfi 已就绪：内存自调与线程数在下方调" : "内置引擎（自带轻量网络）：分析与对弈都能用，下载冠军网络包可提升棋力"} value={props.aiEngineChoice === "kata" ? "katago" : "rapfi"} options={(props.kataEngineReady || props.aiEngineChoice === "kata" ? [["rapfi", "rapfi"], ["katago", "katago"]] : [["rapfi", "rapfi"]]) as readonly (readonly [string, string])[]} onChange={(value) => props.onAiEngineChoiceChange((value === "katago" ? "kata" : "strong") as "kata" | "strong")}/>
+        <SettingChoiceRow title="分析引擎" text={props.aiEngineChoice === "kata" && props.kataEngineReady ? (isTauri() ? "KataGo 满血桌面引擎已就绪（OpenCL GPU / CPU 双后端）；可在下方切换模型档位、后台思考、访问量上限与线程缓存" : "katago（作者网）已就绪：分析更快更强、也更耗电；线程与缓存在下方调，设置对所有页面生效") : props.aiEngineChoice === "kata" ? "已选 katago，正在探测并加载桌面/本机引擎——就绪后自动切换到 katago" : props.nativeEngineReady ? `本机原生引擎已就绪${nativeEngineVariantLabel()}：速度约为网页版的数倍，内存与线程在下方调` : props.enginePackReady ? "rapfi 已就绪：内存自调与线程数在下方调" : "内置引擎（自带轻量网络）：分析与对弈都能用，下载冠军网络包可提升棋力"} value={props.aiEngineChoice === "kata" ? "katago" : "rapfi"} options={(isTauri() || props.kataEngineReady || props.aiEngineChoice === "kata" ? [["rapfi", "rapfi"], ["katago", "katago"]] : [["rapfi", "rapfi"]]) as readonly (readonly [string, string])[]} onChange={(value) => props.onAiEngineChoiceChange((value === "katago" ? "kata" : "strong") as "kata" | "strong")}/>
         {props.aiEngineChoice === "kata" && props.kataEngineReady ? (
           <KataTuning onNotice={props.onNotice}/>
         ) : <>

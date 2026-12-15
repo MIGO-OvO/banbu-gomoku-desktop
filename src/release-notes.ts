@@ -35,6 +35,25 @@ export interface ReleaseNotes {
 }
 
 export const RELEASE_NOTES: Record<string, ReleaseNotes> = {
+  "0.1.0": {
+    version: "0.1.0",
+    date: "12-15",
+    summary: "半步五子棋 Windows 桌面端首版上线：基于 Rust + TypeScript + Tauri v2 + React 构建，内置满血 KataGo 模型与双后端加速，支持签名热更新。",
+    items: [
+      {
+        title: "内置满血 KataGo 与双后端加速",
+        text: "随包内置 KataGomo 满血连珠大网 **b28c512** 与极速小网 **b10c128**，自动优先调用 OpenCL GPU 加速并支持 CPU Eigen 兜底，支持导入自定义 .bin.gz 权重。",
+      },
+      {
+        title: "解锁桌面端满血对战能力",
+        text: "支持高线程（最高 64）、大缓存（最高 3.2G）、Batch 调节、后台思考（Pondering）与单手访问量（maxVisits）预算控制，完整兼容连珠、无禁手与标准规则。",
+      },
+      {
+        title: "桌面交互与一键签名热更新",
+        text: "支持直接拖放棋谱（SGF/LIB/RENJU）与模型权重到窗口打开，提供 F11 全屏、空格分析、Ctrl+Z 悔棋快捷键，以及内置检查更新与自动校验热更新。",
+      },
+    ],
+  },
   "1.2.0": {
     version: "1.2.0",
     date: "10-15",

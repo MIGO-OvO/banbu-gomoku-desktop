@@ -18,6 +18,8 @@ import './ui/overlays/native-overlays.css';
 import './action-opacity.css';
 import { applyWebViewCompatibilityClass, applyFlexGapCompatibilityClass } from './webview-compat';
 import { installDebugBridge, shouldInstallDebugBridge, installDiagOverlay } from './debug-bridge';
+import { isTauri } from './platform/runtime';
+import './desktop/desktop.css';
 
 const themePreview = new URLSearchParams(window.location.search).has('theme-preview');
 applyWebViewCompatibilityClass(document.documentElement);
@@ -45,7 +47,12 @@ if (!themePreview && shouldInstallDebugBridge()) {
    第一处用途（用户 10-06 报）：sticky 顶栏 / 固定底栏上的 `backdrop-filter` 毛玻璃，
    在安卓 WebView 快速滚动时会出现整块不重绘——用户看到的就是「靠下面的地方被截断了，
    重新点进来才恢复」。原生端把毛玻璃换成不透明底（见 styles.css 的 html[data-native] 段）。 */
-if (Capacitor.isNativePlatform()) document.documentElement.dataset.native = "true";
+if (isTauri()) {
+  document.documentElement.dataset.platform = "tauri";
+  document.documentElement.dataset.native = "true";
+} else if (Capacitor.isNativePlatform()) {
+  document.documentElement.dataset.native = "true";
+}
 
 // 首屏之后装 SW：它会给同源响应补 COOP/COEP（网页版的跨源隔离只能这么做），
 // 而隔离只对「被 SW 接管之后」的文档响应生效，所以第一次装完要刷新一次。
@@ -62,7 +69,7 @@ if (Capacitor.isNativePlatform()) document.documentElement.dataset.native = "tru
 // 哪条先生效都能拿到隔离；都拿不到时行为与现在完全一致（单线程），不会更坏。
 const COI_RELOAD_KEY = "banbu-coi-reload-v1";
 
-if (!themePreview && 'serviceWorker' in navigator) {
+if (!themePreview && !isTauri() && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register(new URL('./sw.js', window.location.href)).then(async () => {
       await navigator.serviceWorker.ready.catch(() => undefined);

@@ -6,10 +6,10 @@ import { acceleratedApkUrl, apkDownloadSources, ACCEL_PROXY_PREFIX } from "./apk
 const release = (over: Partial<LatestRelease> = {}): LatestRelease => ({
   version: "1.1.9.2",
   tag: "v1.1.9.2",
-  url: "https://github.com/gugujiao953-ship-it/banbu-gomoku/releases/tag/v1.1.9.2",
+  url: "https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/tag/v1.1.9.2",
   relation: "update-available",
   source: "pages",
-  apkUrl: "https://github.com/gugujiao953-ship-it/banbu-gomoku/releases/download/v1.1.9.2/banbu-gomoku-1.1.9.2-android-release.apk",
+  apkUrl: "https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/download/v1.1.9.2/banbu-gomoku-1.1.9.2-android-release.apk",
   mirrors: {},
   ...over,
 });
@@ -19,7 +19,7 @@ describe("安装包候选源（加速直链放最前，代理可被 version.json
     const sources = apkDownloadSources(release());
     expect(sources[0]).toBe(`${ACCEL_PROXY_PREFIX}${release().apkUrl}`);
     expect(sources[1]).toBe(release().apkUrl);
-    expect(sources[2]).toContain("gugujiao953-ship-it.github.io");
+    expect(sources[2]).toContain("migo-ovo.github.io");
     expect(new Set(sources).size).toBe(sources.length);
   });
 
