@@ -185,7 +185,10 @@ const readCfg = async (): Promise<string | null> => {
 /** 应用设置：改写 cfg → 通知重启。返回 false 表示本环境写不了（网页版等）。
  *  cfg 内容没变的调用（重复点同一档、恢复成当前值）不触发重启——旗舰重启要
  *  重新加载模型，用户 09-26 反馈「每次切线程/缓存都重新加载」，空变化跳过。 */
-export const applyKataSettings = async (settings: KataSettings): Promise<boolean> => {
+export const applyKataSettings = async (
+  settings: KataSettings,
+  options?: { deferRestart?: boolean },
+): Promise<boolean> => {
   let current = await readCfg();
   if (current === null) {
     // 刚启用旗舰就进设置改参数时，目录可能还没铺好：先催一次 prepare 再读。
@@ -202,24 +205,27 @@ export const applyKataSettings = async (settings: KataSettings): Promise<boolean
   if (!ok) return false;
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* best-effort */ }
   for (const listener of listeners) listener();
-  if (changed) restartHandler?.();
+  if (changed && !options?.deferRestart) restartHandler?.();
   return true;
 };
 
 /** 恢复默认：把基线 cfg 写回去（首次读取时快照；没有基线就按默认值改写）。
  *  内容没变（本来就是默认）就不重启，逻辑与 applyKataSettings 一致。 */
 export const resetKataSettings = async (): Promise<boolean> => {
+  // 与 loadKataSettings 同一套默认值：桌面端默认带缓存 2^22 / 批大小 64 / 后台思考开，
+  // 之前这里一律写手机默认（2^18、无批大小），恢复默认后设置反而被降级、界面读数跳变。
+  const defaults: KataSettings = isTauri() ? { ...KATA_DESKTOP_DEFAULT_SETTINGS } : { ...KATA_DEFAULT_SETTINGS };
   let baseline: string | null = null;
   try { baseline = localStorage.getItem(BASELINE_KEY); } catch { /* best-effort */ }
   if (!baseline) {
     // 没有基线快照：按默认值改写（applyKataSettings 内部自带「没变不重启」）
-    return applyKataSettings({ ...KATA_DEFAULT_SETTINGS });
+    return applyKataSettings(defaults);
   }
   const current = await readCfg();
   const changed = current !== baseline;
   const ok = await writeCfg(baseline);
   if (!ok) return false;
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(KATA_DEFAULT_SETTINGS)); } catch { /* best-effort */ }
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(defaults)); } catch { /* best-effort */ }
   for (const listener of listeners) listener();
   if (changed) restartHandler?.();
   return true;

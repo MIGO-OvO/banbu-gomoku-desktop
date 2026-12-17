@@ -1,7 +1,7 @@
 use serde::Serialize;
 use std::path::Path;
 use std::sync::OnceLock;
-use sysinfo::System;
+use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,29 +23,30 @@ static CACHED_HW: OnceLock<HardwareCapabilities> = OnceLock::new();
 
 #[cfg(windows)]
 fn detect_gpu_names_windows() -> Vec<String> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let output = std::process::Command::new("powershell")
-        .creation_flags(CREATE_NO_WINDOW)
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join \"`n\"",
-        ])
-        .output();
-    let Ok(out) = output else {
-        return Vec::new();
-    };
-    if !out.status.success() {
-        return Vec::new();
+    use windows_sys::Win32::Graphics::Gdi::{EnumDisplayDevicesW, DISPLAY_DEVICEW};
+
+    let mut names: Vec<String> = Vec::new();
+    let mut index = 0u32;
+    while index < 64 {
+        let mut dd: DISPLAY_DEVICEW = unsafe { std::mem::zeroed() };
+        dd.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
+        let ok = unsafe { EnumDisplayDevicesW(std::ptr::null(), index, &mut dd, 0) };
+        if ok == 0 {
+            break;
+        }
+        index += 1;
+        let len = dd.DeviceString.iter().position(|&c| c == 0).unwrap_or(dd.DeviceString.len());
+        let name = String::from_utf16_lossy(&dd.DeviceString[..len]).trim().to_string();
+        if name.is_empty()
+            || name.contains("Virtual Display")
+            || name.contains("Microsoft Basic Display")
+            || names.iter().any(|existing| existing == &name)
+        {
+            continue;
+        }
+        names.push(name);
     }
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.contains("Virtual Display"))
-        .map(ToString::to_string)
-        .collect()
+    names
 }
 
 #[cfg(not(windows))]
@@ -77,9 +78,13 @@ fn has_opencl_runtime() -> bool {
 
 pub fn probe_hardware() -> &'static HardwareCapabilities {
     CACHED_HW.get_or_init(|| {
-        let mut sys = System::new_all();
-        sys.refresh_cpu_all();
-        sys.refresh_memory();
+        let mut sys = System::new_with_specifics(
+            RefreshKind::nothing()
+                .with_cpu(CpuRefreshKind::everything())
+                .with_memory(MemoryRefreshKind::nothing().with_ram()),
+        );
+        sys.refresh_cpu_list(CpuRefreshKind::everything());
+        sys.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
 
         let logical_cores = std::thread::available_parallelism()
             .map(|n| n.get())
@@ -138,5 +143,13 @@ mod tests {
         assert!(hw.physical_cores >= 1);
         assert!(hw.recommended_threads >= 4);
         assert!(hw.recommended_cache_power >= 18);
+    }
+
+    #[test]
+    fn hardware_probe_is_cached_and_consistent() {
+        let first = probe_hardware();
+        let second = probe_hardware();
+        assert!(std::ptr::eq(first, second));
+        assert_eq!(first.recommended_threads, second.recommended_threads);
     }
 }

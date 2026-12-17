@@ -82,7 +82,7 @@ export function ActionRailBar({ zone, label, enabled, children }: { zone: RailZo
     setState((prev) => (prev.overflow === next.overflow && prev.atStart === next.atStart && prev.atEnd === next.atEnd ? prev : next));
   }, []);
 
-  // 首帧测量太早（字体/文字还在落定），布局稳定后补测几次。
+  // 布局稳定后测一次，避免每次 App 状态微调都触发 3× 同步强制回流
   useLayoutEffect(() => {
     rowRef.current = findRow(trackRef.current);
     measure();
@@ -91,7 +91,7 @@ export function ActionRailBar({ zone, label, enabled, children }: { zone: RailZo
     const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
     fonts?.ready?.then?.(() => measure()).catch?.(() => {});
     return () => { window.cancelAnimationFrame(frame); window.clearTimeout(settle); };
-  });
+  }, [enabled, zone, measure]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -112,7 +112,10 @@ export function ActionRailBar({ zone, label, enabled, children }: { zone: RailZo
     };
   }, [enabled, measure]);
 
-  useEffect(() => () => { if (holdRef.current !== null) window.clearInterval(holdRef.current); }, []);
+  useEffect(() => () => {
+    if (holdDelayRef.current !== null) window.clearTimeout(holdDelayRef.current);
+    if (holdRef.current !== null) window.clearInterval(holdRef.current);
+  }, []);
 
   /** 一格 = 第一个可见按钮的宽度 + 行间距（拿不到就退回 52px）。 */
   const step = useCallback(() => {
@@ -129,13 +132,23 @@ export function ActionRailBar({ zone, label, enabled, children }: { zone: RailZo
     rowRef.current?.scrollBy({ left: direction * step(), behavior: "smooth" });
   }, [step]);
 
+  const holdDelayRef = useRef<number | null>(null);
+  const heldArrowRef = useRef(false);
+
   const stopHold = useCallback(() => {
+    if (holdDelayRef.current !== null) { window.clearTimeout(holdDelayRef.current); holdDelayRef.current = null; }
     if (holdRef.current !== null) { window.clearInterval(holdRef.current); holdRef.current = null; }
   }, []);
 
   const startHold = useCallback((direction: -1 | 1) => {
     stopHold();
-    holdRef.current = window.setInterval(() => nudge(direction), 320);
+    heldArrowRef.current = false;
+    holdDelayRef.current = window.setTimeout(() => {
+      holdDelayRef.current = null;
+      heldArrowRef.current = true;
+      nudge(direction);
+      holdRef.current = window.setInterval(() => nudge(direction), 320);
+    }, 280);
   }, [nudge, stopHold]);
 
   // ── 行本身可拖滑（鼠标/触控笔）──────────────────────────────────────────
@@ -194,16 +207,17 @@ export function ActionRailBar({ zone, label, enabled, children }: { zone: RailZo
         data-rail-dir={direction === -1 ? "left" : "right"}
         data-rail-active={active ? "true" : "false"}
         onPointerDown={(event) => {
-          if (!active || event.pointerType === "touch") return;
-          nudge(direction);
+          if (!active) return;
+          if (event.pointerType === "mouse" && event.button !== 0) return;
           startHold(direction);
         }}
         onPointerUp={stopHold}
         onPointerLeave={stopHold}
         onPointerCancel={stopHold}
-        onClick={(event) => {
-          // 键盘激活（Enter/Space）时 detail === 0：指针路径已经挪过，别重复。
-          if (event.detail === 0 && active) nudge(direction);
+        onClick={() => {
+          const wasHeld = heldArrowRef.current;
+          heldArrowRef.current = false;
+          if (!wasHeld && active) nudge(direction);
         }}
       >
         <Icon aria-hidden="true"/>

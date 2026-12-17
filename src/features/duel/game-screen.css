@@ -317,26 +317,32 @@ body:has([data-duel-screen]) .app-main{min-height:calc(100dvh - 78px - var(--saf
 @keyframes duel-end-char{from{opacity:0;transform:translateY(8px) scale(.88);filter:blur(3px)}}
 /* ⚠ 基态必须是 scaleX(1)（看得见），把 scaleX(0) 放进 keyframes 的 from ——
    反面教材就是这里：原先基态写 scaleX(0) + forwards，动效一关，墨线永远停在 0 宽，
-   整条线消失。fill 用 both，才能让延迟那 0.8s 也保持"从 0 长出来"。 */
+   整条线消失。fill 用 both，才能让延迟那 0.16s 也保持"从 0 长出来"。 */
 .duel-end-stroke{display:block;height:3px;margin:9px auto 6px;width:min(76%,200px);border-radius:3px;opacity:.55;
   background:linear-gradient(90deg,transparent,var(--ink) 8%,var(--ink) 92%,transparent);
   transform:scaleX(1);transform-origin:center;
-  animation:duel-end-stroke .66s .8s cubic-bezier(.3,.8,.3,1) both}
+  animation:duel-end-stroke .4s .16s cubic-bezier(.3,.8,.3,1) both}
 @keyframes duel-end-stroke{from{transform:scaleX(0)}}
-.duel-end-sub{display:block;font-size:11px;color:var(--muted);animation:duel-end-fade .5s .92s ease-out backwards}
+/* ── 错峰入场的时间预算（2026-12-17 修）───────────────────────────────────
+   ⚠ 原来这组延迟是 .8s → 1.28s，且全部 `backwards` + `from{opacity:0}` ——
+   `backwards` 的语义是「delay 期间套用 from 关键帧」，也就是**整段延迟里都透明**。
+   卡片本体 .5s 就已可见、印章 .62s 可见，于是从 0.62s 到 1.73s 这整整 1.1 秒里
+   用户看到的是一张**撑满却一个字都没有的白卡**（VCF 挑战页同一套错峰，用户截图正是这一帧）。
+   现在整条错峰压进 0.16s ~ 0.46s：层次还在，但不会再出现空白卡。 */
+.duel-end-sub{display:block;font-size:11px;color:var(--muted);animation:duel-end-fade .32s .2s ease-out backwards}
 .duel-end-stats{display:flex;gap:6px;margin:11px 0 12px}
 .duel-end-stats>div{flex:1 1 0;min-width:0;display:flex;align-items:baseline;justify-content:center;gap:3px;
   padding:8px 6px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2,var(--paper));
   font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;
-  animation:duel-end-fade .45s ease-out backwards}
-.duel-end-stats>div:nth-child(1){animation-delay:.98s}
-.duel-end-stats>div:nth-child(2){animation-delay:1.06s}
-.duel-end-stats>div:nth-child(3){animation-delay:1.14s}
+  animation:duel-end-fade .32s ease-out backwards}
+.duel-end-stats>div:nth-child(1){animation-delay:.26s}
+.duel-end-stats>div:nth-child(2){animation-delay:.31s}
+.duel-end-stats>div:nth-child(3){animation-delay:.36s}
 .duel-end-stats b{font-size:12px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .duel-end--lost .duel-end-card{box-shadow:0 20px 46px #2c2a2340, inset 0 1px 0 #ffffff4a}
 .duel-end--won .duel-end-card{box-shadow:0 24px 56px #2c2a2340, 0 0 46px color-mix(in srgb,var(--gold) 22%,transparent), inset 0 1px 0 #ffffff5c}
-.duel-result-actions{animation:duel-end-fade .45s 1.2s ease-out backwards}
-.duel-result-hint{animation:duel-end-fade .45s 1.28s ease-out backwards}
+.duel-result-actions{animation:duel-end-fade .32s .4s ease-out backwards}
+.duel-result-hint{animation:duel-end-fade .32s .46s ease-out backwards}
 
 /* 旧 WebView（Chromium 83 一带）不支持 clip-path:path()：波浪边会退化成直边。
    这里显式给一个不含 path() 的平替，至少保住"色带压上来"的层次。 */
@@ -479,4 +485,25 @@ html[data-theme="dark"] .duel-confirm-actions .danger{background:#3a2a28;border-
   .duel-meta, .duel-sides, .duel-recent { display: none }
   .duel-board { width: min(100%, calc(100dvh - 130px)); margin-inline: auto }
   .duel-actions { margin-top: 0; grid-template-columns: repeat(2, 44px) repeat(4, minmax(0, 1fr)) }
+}
+
+.duel-result-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(82px + var(--safe-area-bottom, env(safe-area-inset-bottom)));
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--green);
+  border-radius: 999px;
+  background: var(--surface, var(--paper));
+  color: var(--green-2, var(--green));
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 10px 26px #00000024;
+  cursor: pointer;
 }

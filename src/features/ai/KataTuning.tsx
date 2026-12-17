@@ -12,7 +12,8 @@
  * 而是让原生侧换一组「可执行文件 + 模型」（自带 ORT 蒸馏网 / 智子 Eigen 小网 /
  * 智子 ORT b24c256），写的是 engine.choice，同样靠重启进程生效。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { RotateCcw, Sparkles, Upload } from "lucide-react";
 import {
   KATA_BATCH_CHOICES,
   KATA_CACHE_CHOICES,
@@ -59,16 +60,40 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
   const [probe, setProbe] = useState(() => nativeKataGoInfo());
   const availability = nativeKataProfile();
   const [busy, setBusy] = useState(false);
+  const restartTimerRef = useRef<number | null>(null);
   useEffect(() => subscribeKataSettings(() => setSettings(loadKataSettings())), []);
+  useEffect(() => () => {
+    if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
+  }, []);
+
+  const scheduleDeferredRestart = () => {
+    if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
+    restartTimerRef.current = window.setTimeout(() => {
+      restartTimerRef.current = null;
+      restartKataEngine();
+    }, 800);
+  };
 
   const change = async (next: KataSettings) => {
     if (busy) return;
+    const onlyVisitsChanged = next.maxVisits !== settings.maxVisits
+      && next.threads === settings.threads
+      && next.cachePower === settings.cachePower
+      && next.batchSize === settings.batchSize
+      && next.pondering === settings.pondering;
     setBusy(true);
-    const ok = await applyKataSettings(next);
+    const ok = await applyKataSettings(next, { deferRestart: !onlyVisitsChanged });
     setBusy(false);
-    onNotice?.(ok
-      ? `KataGo 设置已保存（${next.threads} 线程 · 缓存 2^${next.cachePower}）`
-      : "KataGo 设置只在本机原生引擎就绪后生效");
+    if (!ok) {
+      onNotice?.("KataGo 设置只在本机原生引擎就绪后生效");
+      return;
+    }
+    if (onlyVisitsChanged) {
+      onNotice?.("访问量上限已更新（下一手生效，无需重启引擎）");
+      return;
+    }
+    scheduleDeferredRestart();
+    onNotice?.(`KataGo 设置已保存（${next.threads} 线程 · 缓存 2^${next.cachePower}），即将自动应用`);
   };
 
   const reset = async () => {
@@ -142,6 +167,7 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
   const profileSelect = (
     <select
       aria-label="引擎档位"
+      title={baseChoices.find(([value]) => value === profile)?.[1] || probe?.models?.find((m) => m.id === profile)?.name || profile}
       value={profile}
       disabled={busy}
       onChange={(event) => { void switchProfile(event.target.value); }}
@@ -158,6 +184,7 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
   const threadSelect = (
     <select
       aria-label="KataGo 线程数"
+      title={`搜索线程 ${settings.threads}`}
       value={String(settings.threads)}
       disabled={busy}
       onChange={(event) => { void change({ ...settings, threads: Number(event.target.value) }); }}
@@ -168,6 +195,7 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
   const cacheSelect = (
     <select
       aria-label="KataGo 缓存"
+      title={cacheChoices.find((option) => option.power === settings.cachePower)?.label}
       value={String(settings.cachePower)}
       disabled={busy}
       onChange={(event) => { void change({ ...settings, cachePower: Number(event.target.value) }); }}
@@ -179,6 +207,7 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
   const backendSelect = desktop ? (
     <select
       aria-label="KataGo 计算后端"
+      title={probe?.activeBackend === "opencl" ? `OpenCL GPU${probe?.gpuName ? ` · ${probe.gpuName}` : ""}` : probe?.activeBackend === "cpu" ? "CPU (AVX2/Eigen)" : "自动（优先 GPU）"}
       value={probe?.backend ?? "auto"}
       disabled={busy}
       onChange={(event) => { void switchBackend(event.target.value as "auto" | "opencl" | "cpu"); }}
@@ -194,6 +223,7 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
   const visitsSelect = desktop ? (
     <select
       aria-label="KataGo 访问量上限"
+      title={KATA_VISIT_CHOICES.find((opt) => opt.visits === (settings.maxVisits ?? 0))?.label}
       value={String(settings.maxVisits ?? 0)}
       disabled={busy}
       onChange={(event) => { void change({ ...settings, maxVisits: Number(event.target.value) }); }}
@@ -205,6 +235,7 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
   const batchSelect = desktop ? (
     <select
       aria-label="KataGo 批大小"
+      title={`推理批大小 ${settings.batchSize ?? 64}`}
       value={String(settings.batchSize ?? 64)}
       disabled={busy}
       onChange={(event) => { void change({ ...settings, batchSize: Number(event.target.value) }); }}
@@ -214,24 +245,62 @@ export function KataTuning({ variant = "rows", onNotice }: { variant?: "panel" |
   ) : null;
 
   if (variant === "panel") {
+    if (!desktop) {
+      return (
+        <div className="kata-tuning">
+          <label className="kata-tuning-cell"><span>模型</span>{profileSelect}</label>
+          <label className="kata-tuning-cell"><span>线程</span>{threadSelect}</label>
+          <label className="kata-tuning-cell"><span>缓存</span>{cacheSelect}</label>
+          <button type="button" className="kata-tuning-reset" disabled={busy} onClick={() => { void reset(); }}>恢复默认</button>
+        </div>
+      );
+    }
+    const pondering = settings.pondering ?? true;
+    const backendLabel = probe?.activeBackend === "opencl" ? "GPU OpenCL" : probe?.activeBackend === "cpu" ? "CPU" : "探测中";
+    const modelLabel = probe?.activeModelName || KATA_PROFILE_NET[profile] || "自定义权重";
+    const hardwareNote = `${backendLabel} · ${modelLabel}${probe?.gpuName ? ` · ${probe.gpuName}` : ""}${
+      probe?.activeBackend === "opencl" ? (probe.openclTuned ? " · 已调优" : " · 首次启动自动调优") : ""
+    }`;
     return (
-      <div className="kata-tuning">
-        <label className="kata-tuning-cell"><span>模型</span>{profileSelect}</label>
-        {desktop && <label className="kata-tuning-cell"><span>算力</span>{visitsSelect}</label>}
-        <label className="kata-tuning-cell"><span>线程</span>{threadSelect}</label>
-        <label className="kata-tuning-cell"><span>缓存</span>{cacheSelect}</label>
-        {desktop && (
+      <div className="kata-tuning kata-tuning--desk">
+        <div className="kata-desk-head">
+          <div className="kata-desk-title">
+            <span className="kata-desk-badge" aria-hidden="true"><Sparkles size={13} /></span>
+            <div>
+              <b>KataGo 引擎设置</b>
+              <small title={hardwareNote}>{hardwareNote}</small>
+            </div>
+          </div>
+        </div>
+        <div className="kata-desk-grid">
+          <label className="kata-desk-field"><span>模型</span>{profileSelect}</label>
+          <label className="kata-desk-field"><span>算力</span>{visitsSelect}</label>
+          <label className="kata-desk-field"><span>搜索线程</span>{threadSelect}</label>
+          <label className="kata-desk-field"><span>评估缓存</span>{cacheSelect}</label>
+          <label className="kata-desk-field"><span>计算后端</span>{backendSelect}</label>
+          <label className="kata-desk-field"><span>推理批大小</span>{batchSelect}</label>
+        </div>
+        <div className="kata-desk-actions">
           <button
             type="button"
-            className="kata-tuning-reset"
+            role="switch"
+            aria-checked={pondering}
+            className={`kata-desk-switch${pondering ? " on" : ""}`}
             disabled={busy}
-            onClick={() => { void change({ ...settings, pondering: !(settings.pondering ?? true) }); }}
+            onClick={() => { void change({ ...settings, pondering: !pondering }); }}
             title="人类思考时引擎后台持续搜索"
           >
-            {settings.pondering ?? true ? "后台思考:开" : "后台思考:关"}
+            <i aria-hidden="true" />
+            <span>后台思考</span>
+            <b>{pondering ? "开" : "关"}</b>
           </button>
-        )}
-        <button type="button" className="kata-tuning-reset" disabled={busy} onClick={() => { void reset(); }}>恢复默认</button>
+          <button type="button" className="kata-desk-btn" disabled={busy} onClick={() => { void importCustomModel(); }}>
+            <Upload size={12} aria-hidden="true" />导入本地权重
+          </button>
+          <button type="button" className="kata-desk-btn" disabled={busy} onClick={() => { void reset(); }}>
+            <RotateCcw size={12} aria-hidden="true" />恢复默认
+          </button>
+        </div>
       </div>
     );
   }

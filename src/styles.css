@@ -1624,6 +1624,18 @@ img.brand-mark{background:transparent !important}
    上一版写 `min-height:22px; max-height:…` 时小屏仍然 22px（实测 360×640 越线 5.6px 不变）。
    13px 是下限（再小那对换子点与 10px 字就挤成一团），22px 是上限（大屏不必更高）。 */
 .board-thinking-indicator{position:absolute;top:1px;right:12px;left:auto;z-index:3;display:flex;align-items:center;gap:3px;height:clamp(15px, calc(var(--board-axis-band-frac,.0594) * 100% - 2px), 22px);min-height:0;line-height:1;white-space:nowrap;width:max-content;max-width:calc(100% - 24px);padding:0 8px;overflow:hidden;border:1px solid #8fb8dc;border-radius:999px;background:#edf6f5e8;color:#24699f;font-size:10px;font-weight:700;box-shadow:0 5px 14px #174b7422;pointer-events:auto;cursor:pointer;backdrop-filter:blur(7px);opacity:1;visibility:visible}
+/* 「右上角」这一档：**只占棋盘右上角那块空角**（2026-12-17 用户报「思考中徽章压住棋盘右上角」）。
+   那块角 = 坐标带的宽 × 坐标带的高，是棋盘上唯一没有坐标也没有交点的格子；
+   基类 `width:max-content`（图标 + 「思考中」≈ 65px）必然横向溢出去盖住顶排右端两三个
+   坐标字母与右列最上面那一格，所以这里把盒子钉进角内并收成**只留换子图标** ——
+   「引擎在算」由那对交替的黑白子表达，文字保留在 `title` / `aria-label` 里（不丢可访问性）。
+   「棋盘下方」那一档不受影响，仍是完整的图标 + 文字。 */
+.board-thinking-indicator.corner{
+  right:1px;top:1px;padding:0 4px;gap:0;justify-content:center;
+  width:calc(var(--board-axis-band-frac,.0594) * 100%);
+  max-width:calc(var(--board-axis-band-frac,.0594) * 100%);
+}
+.board-thinking-indicator.corner>span:last-child{display:none}
 /* Keep the node mounted while the engine is idle. Toggling only opacity and
    visibility avoids a DOM insertion in the board's paint island at startup. */
 .board-thinking-indicator[data-active="false"]{opacity:0;visibility:hidden;pointer-events:none}
@@ -1682,7 +1694,7 @@ html[data-motion="off"] .game-result-banner{opacity:1;transform:translateX(-50%)
 
 /* VFX-12/13/16-20: shared feedback, overlay focus, board hierarchy and compact states. */
 .toast{pointer-events:none}
-.app-toast{position:fixed;z-index:95;left:50%;bottom:calc(84px + var(--safe-area-bottom, env(safe-area-inset-bottom)));display:flex;align-items:center;gap:9px;width:max-content;max-width:min(calc(100vw - 32px),480px);min-height:44px;padding:9px 10px 9px 12px;border:1px solid #ffffff1f;border-radius:14px;background:#292820f5;color:#fff;box-shadow:0 14px 36px #0004;transform:translateX(-50%);animation:app-toast-enter 220ms var(--ease-enter) both;pointer-events:auto}
+.app-toast{position:fixed;z-index:var(--z-toast,180);left:50%;bottom:calc(84px + var(--safe-area-bottom, env(safe-area-inset-bottom)));display:flex;align-items:center;gap:9px;width:max-content;max-width:min(calc(100vw - 32px),480px);min-height:44px;padding:9px 10px 9px 12px;border:1px solid #ffffff1f;border-radius:14px;background:#292820f5;color:#fff;box-shadow:0 14px 36px #0004;transform:translateX(-50%);animation:app-toast-enter 220ms var(--ease-enter) both;pointer-events:auto}
 .app-toast-icon{width:22px;height:22px;display:grid;place-items:center;flex:0 0 22px;color:#bfe3ca}.app-toast-icon svg{width:18px;height:18px}.app-toast-message{font-size:11px;line-height:1.45;overflow-wrap:anywhere}.app-toast-close{width:28px;height:28px;display:grid;place-items:center;flex:0 0 28px;border:0;border-radius:9px;background:#ffffff12;color:#fff}.app-toast-close:active{background:#ffffff22}.app-toast-warning .app-toast-icon{color:#f1cb7e}.app-toast-error .app-toast-icon{color:#ff9c92}.app-toast-loading .app-toast-icon{color:#9dc9ed}.app-toast-spinner{animation:app-toast-spin .85s linear infinite}.app-toast-error{background:#35221ff5;border-color:#b95b4d55}.app-toast-warning{background:#332a1cf5;border-color:#d2a54e55}.app-toast-loading{background:#202b35f5;border-color:#6da7d555}
 .sheet-backdrop{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}.bottom-sheet{outline:none;overscroll-behavior:contain}.bottom-sheet:focus-visible{box-shadow:0 0 0 3px #88a798,0 -15px 50px #0002}.sheet-head{padding-left:4px}.sheet-head h2{max-width:calc(100% - 52px);overflow-wrap:anywhere}.sheet-backdrop>.bottom-sheet{animation:sheet-up .24s var(--ease-enter)}
 /* 不渲染标题行的 sheet（棋谱树，用户 09-23：「分支树」三个大字去掉、腾出空间）：
@@ -2470,7 +2482,7 @@ html[data-motion="off"] .board-pending-ring{animation:none}
 .panel-select-trigger{display:inline-flex;align-items:center;justify-content:space-between;gap:5px;min-width:54px;min-height:44px;padding:5px 8px;border:1px solid var(--line,#d8cfba);border-radius:9px;background:var(--surface,#faf6ec);color:var(--ink,#292620);font:inherit;font-size:calc(12px * var(--ui-font-scale, 1));font-weight:600;cursor:pointer}
 .panel-select-trigger>i{font-style:normal;font-size:10px;font-weight:700;color:var(--muted,#68635b)}
 .panel-select-trigger[aria-expanded="true"]{border-color:var(--green-2,var(--green));box-shadow:0 0 0 1px var(--green-2,var(--green))}
-.panel-select-menu{position:fixed;z-index:9999;display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid var(--line,#d8cfba);border-radius:10px;background:var(--surface-2,#fffdf6);color:var(--ink,#292620);box-shadow:0 8px 20px #2f3b2f26;transform:translateY(-100%);max-height:min(420px,70vh);overflow:auto}
+.panel-select-menu{position:fixed;z-index:var(--z-panel-select,130);display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid var(--line,#d8cfba);border-radius:10px;background:var(--surface-2,#fffdf6);color:var(--ink,#292620);box-shadow:0 8px 20px #2f3b2f26;transform:translateY(-100%);max-height:min(420px,70vh);overflow:auto}
 .panel-select-menu[data-drop="down"]{transform:none}
 .panel-select-menu button{border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;font-size:calc(12px * var(--ui-font-scale, 1));min-height:40px;padding:6px 10px;text-align:left;white-space:nowrap;cursor:pointer}
 .panel-select-menu button:hover{background:color-mix(in srgb,var(--green) 12%,transparent)}
@@ -3090,8 +3102,12 @@ html[data-color-vision="friendly"] .forbidden-point{stroke:#b5179e!important}
       右边空一大块（10-06 报「只排版一半」）；
    ③ 放大档再改成一列 → 每行只剩一个控件、右边全空（10-06 二次报「都是搁一边的，不能一行两个吗」）。
    现在固定**两列**：手机竖屏一行两个；最后一行只剩一格时铺满整行，不留空。
-   两处都吃这条：分析面板的 .kata-tuning（4 格 → 2+2）与设置页的 .kata-tuning-rows（标题行 + 3 格 → 2+1 铺满）。 */
-.kata-tuning,
+   两处都吃这条：分析面板的 .kata-tuning（4 格 → 2+2）与设置页的 .kata-tuning-rows（标题行 + 3 格 → 2+1 铺满）。
+   ⚠ `:not(.kata-tuning--desk)`：桌面变体（KataTuning variant="panel" + Tauri）自带一套
+   `.kata-desk-*` 竖排布局（标题块 / 两列下拉 / 动作行），它的根节点**同时**带 `.kata-tuning`
+   与 `.kata-tuning--desk` 两个 class——不排除掉的话，这条会把桌面变体也塞进两列网格，
+   标题块与下拉组被 auto-placement 排成左右两栏互相挤压（2026-12-17 AI 对战弹窗实测）。 */
+.kata-tuning:not(.kata-tuning--desk),
 .kata-tuning-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; align-items: center; }
 /* 设置页那组的标题行（KataGo / 网络 / 恢复默认）独占一行 */
 .kata-tuning-rows .tuned-engine-head { grid-column: 1 / -1; }

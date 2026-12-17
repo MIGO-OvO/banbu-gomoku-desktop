@@ -17,6 +17,7 @@
 import { Capacitor } from "@capacitor/core";
 import { isCapacitor, isTauri } from "../../platform/runtime";
 import { createTauriKataApi, type KataModelInfo } from "../../platform/tauri-engine-bridge";
+import { engineLoadStore } from "./engine-load-store";
 
 interface NativeEngineProbe {
   available: boolean;
@@ -153,9 +154,19 @@ export const stopNativeEngine = async (): Promise<void> => {
 export const stopNativeKataGo = async (reason?: string): Promise<void> => {
   kataStopIntent = true;
   kataStartOwner = null;        // 进程没了，持有者作废（下次启动重新登记）
-  kataProcessReady = false;     // 就绪状态一并作废：下次启动必须重新等 GTP ready
-  try { await kataPlugin()?.stop?.({ reason: reason || "" }); } catch { /* 没在跑就算了 */ }
+  sawReadyInCurrentSpawn = false;
+  setKataProcessReady(false);   // 就绪状态一并作废：下次启动必须重新等 GTP ready
+  // 停进程 / 设置重启 / 改用 CPU 后端时，加载进度条必须一起收掉：之前这里不清
+  // engineLoadStore，worker 侧又因 kataStopIntended 静默结束加载，界面就永久停在
+  // 「模型已加载，正在初始化推理上下文 94% · N 秒」且计时一直涨。
+  engineLoadStore.clear();
+  // 先通知 worker「是主动停」（kataStopIntended），再让等待中的启动链失败退出：
+  // 顺序反了的话 failKataVariant 会把它当成一次真失败，再 post kata-stop + 重试，
+  // 在停进程的同时又拉起一个幽灵进程。
   for (const worker of attachedKataWorkers) worker.postMessage({ type: "kata-stopped" });
+  // 正在等 GTP ready 的启动链立即收尾（否则要干等退出事件甚至 180s 超时）。
+  readySignal?.resolve(false);
+  try { await kataPlugin()?.stop?.({ reason: reason || "" }); } catch { /* 没在跑就算了 */ }
 };
 
 /** 确保旗舰引擎的资产已铺到私有目录（幂等）。设置模块改写 kata.cfg 前调用：
@@ -307,6 +318,7 @@ export interface NativeKataGoProbe {
   activeBackend?: "opencl" | "cpu" | "none";
   openclAvailable?: boolean;
   cpuAvailable?: boolean;
+  openclTuned?: boolean;
   gpuName?: string;
   activeModelName?: string;
   activeModelPath?: string;
@@ -347,7 +359,12 @@ const kataPlugin = (): NativeKataGoApi | null => {
 // 两端开关一起改成 true 重新打包，adb pull /sdcard/Android/data/<包名>/files/
 // kata_diag/kata_diag.log 即可看到消息流断在哪一层。关着时每次调用只是一次
 // 布尔判断，不产生任何 bridge 往返。
-const KATA_DIAG_ENABLED = true;
+const KATA_DIAG_ENABLED = Boolean(
+  (import.meta as { env?: { DEV?: boolean } }).env?.DEV
+  && (() => {
+    try { return globalThis.localStorage?.getItem("banbu-kata-diag") === "1"; } catch { return false; }
+  })(),
+);
 export const kataDiag = (text: string) => {
   if (!KATA_DIAG_ENABLED) return;
   try { void kataPlugin()?.diag?.({ text }).catch(() => undefined); } catch { /* 忽略 */ }
@@ -400,6 +417,89 @@ let readySignal: KataReadySignal | null = null;
 // 到来时 start() 会早退、`GTP ready` 也不会再打一遍——所以必须记住这个状态，
 // 否则后来者会空等一轮超时。
 let kataProcessReady = false;
+let sawReadyInCurrentSpawn = false;
+const kataReadyListeners = new Set<(ready: boolean) => void>();
+const setKataProcessReady = (next: boolean) => {
+  if (kataProcessReady === next) return;
+  kataProcessReady = next;
+  for (const listener of kataReadyListeners) listener(next);
+};
+export const isKataProcessReady = () => kataProcessReady;
+export const subscribeKataProcessReady = (listener: (ready: boolean) => void): (() => void) => {
+  kataReadyListeners.add(listener);
+  listener(kataProcessReady);
+  return () => { kataReadyListeners.delete(listener); };
+};
+
+const KATA_TUNING_STAGES: ReadonlyArray<readonly [RegExp, number, string]> = [
+  [/Tuning xGemmDirect/i, 1, "1×1 卷积"],
+  [/Tuning xGemm for convolutions/i, 2, "卷积矩阵"],
+  [/Tuning xGemm16/i, 3, "FP16 卷积"],
+  [/Tuning winograd transform/i, 4, "Winograd 变换"],
+  [/Tuning winograd untransform/i, 5, "Winograd 逆变换"],
+  [/Tuning global pooling/i, 6, "全局池化"],
+];
+let kataTuningStage = 0;
+let kataTuningStageLabel = "";
+export const resetKataTuningProgress = () => {
+  kataTuningStage = 0;
+  kataTuningStageLabel = "";
+};
+
+export interface KataStderrProgress {
+  phase: "model" | "tuning" | "loaded-model" | "ready";
+  percent?: number;
+  label?: string;
+  detail?: string;
+}
+
+export const parseKataStderrProgress = (line: string): KataStderrProgress | null => {
+  if (line.includes("GTP ready")) return { phase: "ready" };
+  if (line.includes("Loaded model")) {
+    return { phase: "loaded-model", percent: 94, label: "模型已加载，正在初始化推理上下文" };
+  }
+  for (const [pattern, stage, stageLabel] of KATA_TUNING_STAGES) {
+    if (pattern.test(line)) {
+      kataTuningStage = stage;
+      kataTuningStageLabel = stageLabel;
+      const stageBase = Math.round(36 + ((stage - 1) / 6) * 52);
+      return {
+        phase: "tuning",
+        percent: stageBase,
+        label: `首次 OpenCL 显卡调优 (${stage}/6 · ${stageLabel})`,
+        detail: "仅首次运行需调优约 1 分钟，完成后自动缓存，后续秒开",
+      };
+    }
+  }
+  const iter = line.match(/Tuning\s+(\d+)\/(\d+)/i);
+  if (iter) {
+    const cur = Number(iter[1]);
+    const total = Math.max(1, Number(iter[2]));
+    const stage = Math.max(1, kataTuningStage || 1);
+    const stageLabel = kataTuningStageLabel || "卷积内核";
+    const stageBase = 36 + ((stage - 1) / 6) * 52;
+    const stageProgress = Math.min(1, cur / total) * (52 / 6);
+    const percent = Math.min(90, Math.round(stageBase + stageProgress));
+    return {
+      phase: "tuning",
+      percent,
+      label: `首次 OpenCL 显卡调优 (${stage}/6 · ${stageLabel} ${cur}/${total})`,
+      detail: "仅首次运行需调优约 1 分钟，完成后自动缓存，后续秒开",
+    };
+  }
+  if (/opencl.*tun|Compiling.*kernel|Performing autotuning/i.test(line)) {
+    return {
+      phase: "tuning",
+      percent: 36,
+      label: "首次 OpenCL 显卡调优准备中…",
+      detail: "仅首次运行需调优约 1 分钟，完成后自动缓存，后续秒开",
+    };
+  }
+  if (line.startsWith("KataGo v")) {
+    return { phase: "model", percent: 34, label: "正在加载神经网络权重…" };
+  }
+  return null;
+};
 /** 等 GTP ready：已就绪立即返回；否则等信号，超时返回 false。
  *  桌面端首次 OpenCL 调优可能耗时较长，放宽至 180 秒。 */
 const KATA_READY_WAIT_MS = () => (isTauri() ? 180_000 : 60_000);
@@ -423,19 +523,18 @@ const waitForKataReady = (): Promise<boolean> => new Promise((resolve) => {
 // worker 当校准者，其余的等这个 gate 拿到值再就绪（直接复用，不再自己标定）。
 let kataCalibGate: Promise<number | null> | null = null;
 let releaseKataCalibGate: ((value: number | null) => void) | null = null;
+let kataCalibOwner: Worker | null = null;
 const releaseKataGate = (value: number | null) => {
+  kataCalibOwner = null;
   if (releaseKataCalibGate) { releaseKataCalibGate(value); releaseKataCalibGate = null; }
   kataCalibGate = null;
 };
 
-/** 取得本机每手固定开销（秒）。有缓存直接给；否则本调用者成为「标定者」
- *  （拿到 null → worker 自己跑标定并回报 kata-calibrated），其余并发调用等
- *  标定者回报后复用。返回 null 表示「名额归你，请自己标定并回报」。
- *  等待有上限：标定者中途死掉/超时不会让其他 worker 永久挂住。 */
-const KATA_CALIB_GATE_WAIT_MS = 30000;
-const acquireKataOverhead = async (): Promise<number | null> => {
+const KATA_CALIB_GATE_WAIT_MS = 8000;
+const acquireKataOverhead = async (owner?: Worker): Promise<number | null> => {
   if (kataCalibration !== null) return kataCalibration;
   if (!kataCalibGate) {
+    kataCalibOwner = owner ?? null;
     kataCalibGate = new Promise<number | null>((resolve) => { releaseKataCalibGate = resolve; });
     return null;                       // 名额归本次调用者
   }
@@ -444,7 +543,11 @@ const acquireKataOverhead = async (): Promise<number | null> => {
     gate,
     new Promise<null>((resolve) => { setTimeout(() => resolve(null), KATA_CALIB_GATE_WAIT_MS); }),
   ]);
-  // 标定者回报了值 → 复用；等超时或标定失败 → 这次自己上（有界重试，不会无限）
+  if (value === null && kataCalibGate === gate) {
+    // 防止失联的标定者永久阻塞后续会话；释放闸门并退回默认安全开销
+    releaseKataGate(0.15);
+    return 0.15;
+  }
   return value;
 };
 export const probeNativeKataGo = (): Promise<NativeKataGoProbe | null> => {
@@ -472,6 +575,7 @@ export const probeNativeKataGo = (): Promise<NativeKataGoProbe | null> => {
               activeBackend: info.activeBackend,
               openclAvailable: info.openclAvailable,
               cpuAvailable: info.cpuAvailable,
+              openclTuned: info.openclTuned === true,
               gpuName: typeof info.gpuName === "string" ? info.gpuName : undefined,
               activeModelName: typeof info.activeModelName === "string" ? info.activeModelName : undefined,
               activeModelPath: typeof info.activeModelPath === "string" ? info.activeModelPath : undefined,
@@ -584,35 +688,58 @@ export const attachKataEngineBridge = (worker: Worker): (() => void) => {
   // 墙钟、候选统计全被污染（09-26「一直加载中」排查时发现的隐藏 bug）。
   const detachStdout = listen("stdout", (payload) => {
     const line = String(payload.line ?? "");
-    // 两件事必须分开：**进度**与**就绪**。真机横幅顺序是
-    //   KataGo v1.12.4        ← 进程刚起来就打印（此刻开始初始化/加载模型）
-    //   Loaded model …        ← 模型加载完
-    //   GTP ready, …          ← 初始化完成，开始读 GTP 命令
-    // 旧实现把 `KataGo v` 当成就绪信号，于是 worker 在引擎还没读命令时就发命令、
-    // 开始烧搜索预算——短预算（持续分析 2 秒档）下必然「预算耗尽却没有落点」
-    // → 报 error → App 判定「引擎启动失败」→ 杀掉正在加载的引擎重启 → 循环。
-    // 这正是用户 09-26 报的「1 秒左右弹无法启动」「越走越慢、弹窗不断」。
-    // 现在：KataGo v = 进入「加载神经网络」阶段（进度 55%）；GTP ready = 真就绪。
-    if (line.startsWith("KataGo v")) {
-      worker.postMessage({ type: "kata-phase", phase: "model" });
-    }
-    if (line.includes("GTP ready")) {
-      kataProcessReady = true;
-      readySignal?.resolve(true);
+    const progress = parseKataStderrProgress(line);
+    if (progress) {
+      if (progress.phase === "ready") {
+        setKataProcessReady(true);
+        sawReadyInCurrentSpawn = true;
+        resetKataTuningProgress();
+        engineLoadStore.clear();
+        readySignal?.resolve(true);
+      } else {
+        worker.postMessage({
+          type: "kata-phase",
+          phase: progress.phase,
+          percent: progress.percent,
+          label: progress.label,
+          detail: progress.detail,
+        });
+        if (typeof progress.percent === "number" && progress.label) {
+          engineLoadStore.publish({
+            engine: "kata",
+            phase: progress.phase === "tuning" ? "tuning-opencl" : "loading-model",
+            percent: progress.percent,
+            label: progress.label,
+            detail: progress.detail,
+          });
+        }
+      }
     }
     worker.postMessage({ type: "kata-stdout", line });
   });
   const detachExit = listen("exit", (payload) => {
     const intentional = kataStopIntent;
+    const wasReady = kataProcessReady;
     kataStartOwner = null;        // 进程已退出：持有者作废
     // 进程没了 → 就绪状态与等待者一并作废（下一次启动必须重新等 GTP ready）
-    kataProcessReady = false;
+    setKataProcessReady(false);
+    resetKataTuningProgress();
+    if (!intentional && !wasReady) {
+      engineLoadStore.publish({
+        engine: "kata",
+        phase: "error",
+        percent: 0,
+        label: `KataGo 启动异常退出 (code ${Number(payload.code ?? -1)})`,
+        detail: "可尝试切到 CPU 后端或改用 Rapfi 引擎",
+        error: `exit-${Number(payload.code ?? -1)}`,
+      });
+    }
     readySignal?.resolve(false);
     worker.postMessage({ type: "kata-exit", code: Number(payload.code ?? -1), intentional });
   });
 
   const onWorkerMessage = (event: MessageEvent) => {
-    const message = (event.data || {}) as { type?: string; line?: string; text?: string; overhead?: number };
+    const message = (event.data || {}) as { type?: string; line?: string; text?: string; overhead?: number; skipCalibrate?: boolean };
     if (message.type === "kata-diag") { kataDiag("worker:" + String(message.text)); return; }
     if (message.type === "kata-command" && typeof message.line === "string") {
       kataDiag("cmd> " + message.line);
@@ -642,6 +769,7 @@ export const attachKataEngineBridge = (worker: Worker): (() => void) => {
     if (message.type === "kata-stop") {
       if (!kataStartOwner || kataStartOwner === worker) {
         kataStopIntent = true;
+        engineLoadStore.clear();
         void api.stop?.().catch(() => undefined);
       } else {
         // 非持有者想重试：**不真停进程**，但也别把它判死——进程归持有者，
@@ -666,58 +794,85 @@ export const attachKataEngineBridge = (worker: Worker): (() => void) => {
     kataDiag("kata-start received by bridge");
     void (async () => {
       try {
-        // 加载阶段上报：worker 转成 engine-loading 给 App 画进度条
-        worker.postMessage({ type: "kata-phase", phase: "prepare" });
+        const alreadyStarting = Boolean(kataStartPromise);
+        if (!alreadyStarting && !kataProcessReady) {
+          // 加载阶段上报：worker 转成 engine-loading 给 App 画进度条
+          worker.postMessage({ type: "kata-phase", phase: "prepare" });
+          engineLoadStore.publish({
+            engine: "kata",
+            phase: "preparing",
+            percent: 12,
+            label: "正在准备 KataGo 运行环境…",
+          });
+        }
         const info = await probeNativeKataGo();
         if (disposed) return;
         if (!info?.available) {
+          engineLoadStore.publish({
+            engine: "kata",
+            phase: "error",
+            percent: 0,
+            label: "未检测到桌面端 KataGo 引擎",
+            detail: "请检查安装完整性或切换至 Rapfi 引擎",
+            error: "unavailable",
+          });
           worker.postMessage({ type: "kata-start-failed", reason: "本安装包不包含当前设备可用的 KataGo 引擎" });
           return;
         }
         await api.prepare?.();
         if (disposed) return;
-        // 档位可用性是 check() 报的，而 check() 跑在 prepare() **之前**：装机后第一次启动时
-        // 资产还没铺开，大网档会被误报成「本机不可用」（真机首启实测到过）。铺完再刷一次。
-        await refreshKataProfileAvailability();
-        if (disposed) return;
-        worker.postMessage({ type: "kata-phase", phase: "start" });
-        // 引擎进程是应用级单例，但 worker 有多个（分析槽/对局槽/复盘各自发
-        // kata-start）。Java start() 对活进程「早退复用」，于是第二个 worker
-        // 会立刻收到就绪并开始**自己的校准**，与第一个 worker 的校准在同一条
-        // GTP 流上交错命令、互相污染墙钟（09-26「一直加载中」排查发现）。
-        // 这里串行化：进程只真启动一次；标定只指定一个 worker 去做，其余等
-        // 它的结果直接复用（拿不到值就重新竞争，见 acquireKataOverhead）。
+        if (!isTauri()) {
+          await refreshKataProfileAvailability();
+          if (disposed) return;
+        }
         if (!kataStartPromise) {
+          if (!kataProcessReady) {
+            worker.postMessage({ type: "kata-phase", phase: "start" });
+            engineLoadStore.publish({
+              engine: "kata",
+              phase: "starting",
+              percent: 28,
+              label: info.activeBackend === "opencl" && !info.openclTuned
+                ? "正在启动 KataGo GPU 引擎（首次需执行 OpenCL 调优）…"
+                : "正在启动 KataGo 引擎进程…",
+            });
+          }
           kataStartPromise = (async () => {
-            // 档位专属入口（2026-10-01 收敛为两档）：命令行在原生侧写死成字面量，
-            // JS 只决定「调哪个入口」。档位方法缺失或档位未知时回落自带档 start()，
-            // 与原生侧的回落规则一致（原生侧还会再兜一次，两边都不依赖对方正确）。
+            const wasReadyBefore = kataProcessReady;
+            sawReadyInCurrentSpawn = false;
+            setKataProcessReady(false);
+            resetKataTuningProgress();
             const started = kataProfile === "zz" && api.startZz
               ? await api.startZz()
               : await api.start?.();
-            // **全新进程必须清掉「已就绪」**：Java 侧若发现旧进程成了残留会先清扫
-            // 再 spawn（killStaleEngines），此时进程是新的、还没打 `GTP ready`，
-            // 但桥里可能还留着上一轮的 ready 标记 → 误判就绪 → 又把命令发进一个
-            // 正在加载的引擎。spawned=false 表示复用了活进程（它早打过 ready）。
-            if ((started as { spawned?: boolean } | undefined)?.spawned !== false) {
-              kataProcessReady = false;
+            const reusedLive = (started as { spawned?: boolean } | undefined)?.spawned === false;
+            // **复用活进程时不得再等 GTP ready**：该进程早就打印过 GTP ready
+            //（本次没有新 spawn，就不会再来一行），旧代码只在 wasReadyBefore 为真
+            // 时才置 ready——前端热重载/worker 重建后 wasReadyBefore 为假，于是
+            // 永远等不到「GTP ready」，界面卡在初始化推理上下文直到超时。
+            // 活进程的标准输入仍然可写，后续 GTP 命令会由它按序处理，直接视为就绪。
+            if (reusedLive) {
+              setKataProcessReady(true);
+            } else if (wasReadyBefore || sawReadyInCurrentSpawn) {
+              setKataProcessReady(true);
             }
             kataStopIntent = false;    // 新进程起来了：之前的停止意图已消费
-            // **等模型加载完再算就绪**：`api.start()` 只保证进程 spawn 成功，
-            // 而引擎还要几秒加载模型（真机横幅：KataGo v → Loaded model →
-            // GTP ready）。不等它，worker 就会在引擎还没读命令时开搜、烧完
-            // 预算没落点 → 报错 → App 杀引擎重试（用户 09-26 报的循环）。
             const ready = await waitForKataReady();
             if (!ready) throw new Error("KataGo 进程启动后未在预期时间内就绪");
+            setKataProcessReady(true);
+            engineLoadStore.clear();
           })().finally(() => { kataStartPromise = null; });
           // 登记持有者：只有真 spawn 的这个 worker 有权在失败时停进程
           kataStartOwner = worker;
         }
         await kataStartPromise;
         if (disposed) return;
-        // overhead 为数字 = 直接复用；null = 由本 worker 负责标定并回报
+        // 真实 worker 已不再跑 4 轮标定（带 skipCalibrate: true），直接复用缓存或默认 0.15s，
+        // 彻底避免第 2 个 worker 卡死在等待永远不会到达的 kata-calibrated 闸门上。
         kataDiag("post kata-ready to worker");
-        const overhead = await acquireKataOverhead();
+        const overhead = message.skipCalibrate
+          ? (kataCalibration ?? 0.15)
+          : await acquireKataOverhead(worker);
         if (!disposed) worker.postMessage({ type: "kata-ready", overhead });
       } catch (error) {
         if (disposed) return;
@@ -731,6 +886,14 @@ export const attachKataEngineBridge = (worker: Worker): (() => void) => {
   return () => {
     disposed = true;
     attachedKataWorkers.delete(worker);
+    if (kataStartOwner === worker) kataStartOwner = null;
+    // 最后一个使用者被销毁、而引擎仍未就绪：这轮加载已经没人接手了，别让
+    // 进度条停在半路（例如停在 94% 初始化上下文）继续计时。
+    if (attachedKataWorkers.size === 0 && !kataProcessReady) {
+      readySignal?.resolve(false);
+      engineLoadStore.clear();
+    }
+    if (kataCalibOwner === worker) releaseKataGate(0.15);
     worker.removeEventListener("message", onWorkerMessage);
     detachStdout();
     detachExit();

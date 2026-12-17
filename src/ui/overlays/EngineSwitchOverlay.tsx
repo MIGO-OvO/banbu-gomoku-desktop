@@ -14,6 +14,8 @@ export interface EngineSwitchOverlayProps {
   phase?: string;
   error?: string;
   canCancel?: boolean;
+  canMinimize?: boolean;
+  onMinimize?: () => void;
   onCancel?: () => void;
   onRetry?: () => void;
   /** 失败时的第二个选项（用户 2026-10-15：别偷偷回落，弹窗让他选）。
@@ -39,11 +41,12 @@ const channelCopy: Record<EngineSwitchChannel, string> = {
   cloud: "云端连接",
 };
 
-export function EngineSwitchOverlay({ from, to, channel, status, percent = 0, phase, error, canCancel = false, onCancel, onRetry, fallbackLabel, onFallback, onClose }: EngineSwitchOverlayProps) {
+export function EngineSwitchOverlay({ from, to, channel, status, percent = 0, phase, error, canCancel = false, canMinimize = true, onMinimize, onCancel, onRetry, fallbackLabel, onFallback, onClose }: EngineSwitchOverlayProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const copy = statusCopy[status];
   const settled = status === "success" || status === "failure" || status === "same" || status === "config";
+  const dismissAction = settled ? onClose : (onMinimize ?? (canCancel ? onCancel : undefined));
   const clampedPercent = Math.min(100, Math.max(0, Math.round(percent)));
 
   useEffect(() => {
@@ -53,7 +56,7 @@ export function EngineSwitchOverlay({ from, to, channel, status, percent = 0, ph
       : [];
     const timer = window.setTimeout(() => (focusable()[0] || closeRef.current || dialogRef.current)?.focus({ preventScroll: true }), 0);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && settled) { event.preventDefault(); onClose?.(); return; }
+      if (event.key === "Escape" && (settled || (canMinimize && dismissAction))) { event.preventDefault(); dismissAction?.(); return; }
       if (event.key !== "Tab") return;
       const elements = focusable();
       if (!elements.length) { event.preventDefault(); dialogRef.current?.focus(); return; }
@@ -68,25 +71,29 @@ export function EngineSwitchOverlay({ from, to, channel, status, percent = 0, ph
       window.removeEventListener("keydown", onKeyDown);
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
-  }, [onClose, settled]);
+  }, [canMinimize, dismissAction, settled]);
 
   useLayoutEffect(() => lockDocumentScroll(), []);
+
+  const progressText = phase || `正在准备 · ${clampedPercent}%`;
+  const detailText = error || (status === "loading" || status === "download" || status === "restoring" ? copy.detail : (phase || copy.detail));
 
   return <div className={`engine-switch-backdrop engine-switch-backdrop--${status}`}>
     <section ref={dialogRef} className="engine-switch-dialog" role="dialog" aria-modal="true" aria-labelledby="engine-switch-title" tabIndex={-1}>
       <div className="engine-switch-topline">
         <span className="engine-switch-channel"><Wifi size={13} aria-hidden="true"/>{channelCopy[channel]}</span>
-        {settled && <button ref={closeRef} type="button" className="engine-switch-close" onClick={onClose} aria-label="关闭"><X size={17}/></button>}
+        {(settled || (canMinimize && dismissAction)) && <button ref={closeRef} type="button" className="engine-switch-close" onClick={dismissAction} aria-label={settled ? "关闭" : "后台继续加载"}><X size={17}/></button>}
       </div>
       <div className={`engine-switch-art engine-switch-art--${status}`} aria-hidden="true">
         {Array.from({ length: 6 }, (_, index) => <i key={index} className={`engine-switch-stone engine-switch-stone--${index + 1}`}><span className="engine-switch-stone-cover engine-switch-stone-cover--white"/><span className="engine-switch-stone-cover engine-switch-stone-cover--black"/></i>) }
       </div>
       <div className="engine-switch-route" aria-label={`从${from}切换到${to}`}><span>{from}</span><b aria-hidden="true">→</b><strong>{to}</strong></div>
       <h2 id="engine-switch-title">{copy.title}</h2>
-      <p className="engine-switch-detail">{error || phase || copy.detail}</p>
+      <p className="engine-switch-detail">{detailText}</p>
       {(status === "loading" || status === "download" || status === "restoring") && <div className="engine-switch-progress" aria-label={`进度 ${clampedPercent}%`}><span style={{ width: `${clampedPercent}%` }}/></div>}
-      {status === "loading" && <small className="engine-switch-progress-label">{phase || `正在准备 · ${clampedPercent}%`}</small>}
+      {(status === "loading" || status === "download" || status === "restoring") && <small className="engine-switch-progress-label">{progressText}</small>}
       <div className="engine-switch-actions">
+        {!settled && canMinimize && onMinimize && <button type="button" className="engine-switch-action engine-switch-action--quiet" onClick={onMinimize}>后台继续（先看棋盘）</button>}
         {canCancel && onCancel && <button type="button" className="engine-switch-action engine-switch-action--quiet" onClick={onCancel}><RotateCcw size={15}/>放弃切换</button>}
         {status === "config" && <button type="button" className="engine-switch-action engine-switch-action--primary" onClick={onClose}><Settings2 size={15}/>去配置</button>}
         {status === "download" && <button type="button" className="engine-switch-action engine-switch-action--quiet" onClick={onClose}>稍后再说</button>}

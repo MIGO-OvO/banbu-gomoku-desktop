@@ -10,17 +10,34 @@ use engine::katago::{
 };
 use fs_commands::{read_local_file_bytes, write_local_file_bytes, write_local_file_text};
 use tauri::RunEvent;
+use tauri_plugin_window_state::StateFlags;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
         .manage(KataGoState::new())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let _ = engine::hardware::probe_hardware();
+                let _ = engine::katago::prewarm_work_dir(&handle);
+            });
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                // The main window is frameless (tauri.conf.json: decorations = false) and draws
+                // its own title bar. Never save/restore decorations: a state file written by an
+                // older build with native chrome would call set_decorations(true) on launch and
+                // stack the window's own caption bar on top of the in-app title bar.
+                .with_state_flags(StateFlags::all() & !StateFlags::DECORATIONS)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             kata_probe,
             kata_prepare,

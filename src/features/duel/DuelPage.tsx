@@ -59,10 +59,12 @@ export interface DuelPageProps {
  * 以及题库为空时那句"先去导入题"的指引（没有它这张卡就只剩一个点不动的标题）。
  */
 export function DuelPage({ daily, aiGameRunning, onStartAiGame, onStartDaily, onOpenClock, onOpenStats, onOpenGenerator, onStartVcfChallenge, onOpenAchievements, soul, onOpenSoul, shopRemaining, onOpenShop }: DuelPageProps) {
-  const vcfIndex = 2;
-  const clockIndex = 3;
-  const generatorIndex = 4;
-  const dailyIndex = onOpenGenerator ? 5 : 4;
+  let entryNum = 1;
+  const aiIndex = entryNum++;
+  const vcfIndex = onStartVcfChallenge ? entryNum++ : 0;
+  const clockIndex = onOpenClock ? entryNum++ : 0;
+  const generatorIndex = onOpenGenerator ? entryNum++ : 0;
+  const dailyIndex = entryNum;
   return (
     <div className="duel-page page-padding" data-duel-page="">
       <div className="page-title duel-title">
@@ -71,13 +73,7 @@ export function DuelPage({ daily, aiGameRunning, onStartAiGame, onStartDaily, on
             用 flex 右对齐一块，而不是散在标题行两端——三个都是"我的进度"，
             挨在一起才好扫。 */}
         <div className="duel-title-badges">
-          {/* ⚠ 判据必须用 `typeof soul === "number"`，不能写 `soul && ...`：
-              余额为 0 时 `0 && <X/>` 求值成 0，React 会把字面量 0 渲染出来
-              （实测页面里出现一个孤零零的 "0"，被 qa/soul-check.mjs 抓到）。
-              棋魂为 0 也要显示徽章——它是入口，不是"有余额才给的功能"。 */}
           {typeof soul === "number" && onOpenSoul && <SoulBadge balance={soul} onClick={onOpenSoul}/>}
-          {/* 商店紧挨着棋魂（用户点名的位置："和棋魂按钮在一列"）：
-              先看到"我有多少钱"，紧跟着"能买什么"。 */}
           {typeof shopRemaining === "number" && onOpenShop && <ShopBadge remaining={shopRemaining} onClick={onOpenShop}/>}
           {onOpenStats && <button type="button" className="duel-stats-button" onClick={onOpenStats} data-duel-stats aria-label="战绩与等级分" title="战绩与等级分"><TrendingUp size={16}/></button>}
           {onOpenAchievements && <button type="button" className="duel-stats-button" onClick={onOpenAchievements} data-duel-achievements aria-label="成就" title="成就"><Trophy size={16}/></button>}
@@ -86,10 +82,11 @@ export function DuelPage({ daily, aiGameRunning, onStartAiGame, onStartDaily, on
 
       <div className="duel-entries">
         <article className="duel-entry duel-entry--ai" data-duel-entry="ai">
-          <span className="duel-entry-index" aria-hidden="true">01</span>
+          <span className="duel-entry-index" aria-hidden="true">{String(aiIndex).padStart(2, "0")}</span>
           <span className="duel-entry-icon" aria-hidden="true"><Bot size={20}/></span>
           <div className="duel-entry-copy">
             <b>AI 对战</b>
+            <small>离线 KataGo / Rapfi 人机实战</small>
           </div>
           <button type="button" className="duel-entry-action" onClick={onStartAiGame} aria-label={aiGameRunning ? "继续 AI 对战" : "开始 AI 对战"}>
             {aiGameRunning ? <RotateCcw size={14}/> : <Play size={14}/>}
@@ -103,6 +100,7 @@ export function DuelPage({ daily, aiGameRunning, onStartAiGame, onStartDaily, on
             <span className="duel-entry-icon" aria-hidden="true"><Swords size={20}/></span>
             <div className="duel-entry-copy">
               <b>VCF 挑战</b>
+              <small>连续冲四绝杀闯关训练</small>
             </div>
             <button type="button" className="duel-entry-action" onClick={onStartVcfChallenge} aria-label="开始 VCF 挑战" data-duel-vcf-start="">
               <Play size={14}/>
@@ -117,6 +115,7 @@ export function DuelPage({ daily, aiGameRunning, onStartAiGame, onStartDaily, on
             <span className="duel-entry-icon" aria-hidden="true"><Timer size={20}/></span>
             <div className="duel-entry-copy">
               <b>比赛计时器</b>
+              <small>线下双人包干与读秒棋钟</small>
             </div>
             <button type="button" className="duel-entry-action" onClick={onOpenClock} aria-label="打开比赛计时器" data-duel-clock-start="">
               <Play size={14}/>
@@ -128,7 +127,10 @@ export function DuelPage({ daily, aiGameRunning, onStartAiGame, onStartDaily, on
         {onOpenGenerator && <article className="duel-entry duel-entry--generator" data-duel-entry="generator">
           <span className="duel-entry-index" aria-hidden="true">{String(generatorIndex).padStart(2, "0")}</span>
           <span className="duel-entry-icon" aria-hidden="true"><Sparkles size={20}/></span>
-          <div className="duel-entry-copy"><b>棋题生成器</b></div>
+          <div className="duel-entry-copy">
+            <b>棋题生成器</b>
+            <small>自动生成并验证连珠杀棋题</small>
+          </div>
           <button type="button" className="duel-entry-action" onClick={onOpenGenerator} aria-label="打开棋题生成器"><Play size={14}/><span>进入生成器</span></button>
         </article>}
         <article className="duel-entry duel-entry--daily" data-duel-entry="daily">

@@ -3,12 +3,12 @@
 .radial-menu-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 46;
+  z-index: var(--z-radial-backdrop, 46);
   background: transparent;
 }
 .radial-menu {
   position: fixed;
-  z-index: 47;
+  z-index: var(--z-radial, 47);
   width: 0;
   height: 0;
 }
@@ -40,13 +40,13 @@
   stroke-width: 1;
 }
 .radial-page-wedge.is-active {
-  /* 当前页要一眼认出来：整格实色 + 白字，比"淡一点"可靠得多（也照顾色弱用户）。 */
-  fill: var(--jade);
-  stroke: var(--jade);
+  /* 当前页要一眼认出来：实色主题主色 + 高对比文字（避免浅绿底白字 1.16:1 看不清）。 */
+  fill: var(--green);
+  stroke: var(--green);
   stroke-width: 2;
 }
 .radial-menu-pages g[role='tab'] .radial-page-label { fill: var(--ink); }
-.radial-menu-pages g[role='tab'][aria-selected="true"] .radial-page-label { fill: #fff; }
+.radial-menu-pages g[role='tab'][aria-selected="true"] .radial-page-label { fill: var(--on-accent, #fff); }
 /* 键盘聚焦用描边，不用浏览器那圈橙色方框（落在扇区上非常突兀）。 */
 .radial-menu-pages g[role='tab'] { outline: none; }
 .radial-menu-pages g[role='tab']:focus-visible .radial-page-wedge {

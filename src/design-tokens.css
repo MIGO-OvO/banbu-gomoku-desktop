@@ -219,6 +219,20 @@
  * the surface/border while retaining a high-contrast foreground color.
  */
 :root {
+  --z-topbar: 20;
+  --z-popover-backdrop: 44;
+  --z-popover: 45;
+  --z-radial-backdrop: 46;
+  --z-radial: 47;
+  --z-sheet-backdrop: 60;
+  --z-sheet: 65;
+  --z-drawer: 75;
+  --z-fullscreen: 90;
+  --z-modal-guard: 110;
+  --z-panel-select: 130;
+  --z-engine-switch: 150;
+  --z-tour: 160;
+  --z-toast: 180;
   --button-text: var(--ink);
   --button-muted-text: color-mix(in srgb, var(--ink) 82%, var(--surface, var(--paper)));
   --button-disabled-text: color-mix(in srgb, var(--ink) 70%, var(--surface, var(--paper)));

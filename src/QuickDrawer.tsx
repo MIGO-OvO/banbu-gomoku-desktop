@@ -7,6 +7,7 @@ import type { LatestRelease } from "./update-check";
 import { fmtAnalysisMemory, getAnalysisMode, withAnalysisMode, type AnalysisCandidateMetric, type AnalysisMode, type EnhancementSettings } from "./enhancement-settings";
 import { nativeEngineInfo, nativeKataGoInfo } from "./features/ai/native-engine";
 import { KataTuning } from "./features/ai/KataTuning";
+import { IkatagoTuning } from "./features/ai/IkatagoTuning";
 import { isTauri } from "./platform/runtime";
 import type { FontScale } from "./accessibility";
 import { DEFAULT_BOARD_MARGIN, boardMarginLabel, clampBoardMargin, minBoardMargin } from "./features/settings/board-margin";
@@ -257,7 +258,7 @@ export function QuickDrawer({
   // 自调内存输入框（非受控，读 DOM 提交；滑杆拖动用 ref 同步显示）。
   const memoryNumberRef = useRef<HTMLInputElement | null>(null);
   drawerState.current = { open, suspended };
-  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({ playback: false, analysis: false, visual: false, board: false, accessibility: false, data: false, misc: false });
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({ playback: false, analysis: true, visual: false, board: false, accessibility: false, data: false, misc: false });
   // 底部「检查更新」（用户 09-13）：状态只在打开快捷中心期间存在，启动检查的结果
   // 通过 updateRelease 传入（有更新时按钮右上角冒红点）。
   const [updateCheckState, setUpdateCheckState] = useState<"idle" | "checking" | "latest" | "failed">("idle");
@@ -472,9 +473,12 @@ export function QuickDrawer({
         })}
       </div>}
 
-      {!customizing && onOpenLayout && itemVisible("entry.layout") && <button type="button" className="quick-layout-entry" onClick={onOpenLayout} aria-label="功能区布局"><Settings size={16}/><b>功能区布局</b><ChevronRight/></button>}
-
-      {!customizing && sectionVisible("playback") && <section className={`quick-drawer-section quick-playback-card ${expandedSections.playback ? "expanded" : "collapsed"}`}>
+      {!customizing && (() => {
+        const renderedSections: Partial<Record<QuickDrawerSectionId, ReactNode>> = {
+          entry: onOpenLayout && itemVisible("entry.layout")
+            ? <button key="entry" type="button" className="quick-layout-entry" onClick={onOpenLayout} aria-label="功能区布局"><Settings size={16}/><b>功能区布局</b><ChevronRight/></button>
+            : null,
+          playback: sectionVisible("playback") ? <section key="playback" className={`quick-drawer-section quick-playback-card ${expandedSections.playback ? "expanded" : "collapsed"}`}>
         <button type="button" className="quick-drawer-section-title quick-drawer-section-toggle" onClick={() => toggleSection("playback")} aria-expanded={expandedSections.playback}><span><MonitorPlay size={16}/></span><div><b>自动演示</b><small>主界面只保留播放按钮，这里调整演示方式</small></div><ChevronRight className="quick-section-chevron"/></button>
         {expandedSections.playback && <>
         <div className="quick-choice-list">
@@ -482,27 +486,27 @@ export function QuickDrawer({
           {itemVisible("playback.branch") && <ChoiceRow title="分支处理" text="遇到多个后续时的行为" value={playbackBranchPolicy} options={PLAYBACK_BRANCH_OPTIONS} onChange={(value) => onPlaybackBranchPolicyChange(value as PlaybackBranchPolicy)}/>}
         </div>
         {itemVisible("playback.loop") && <ToggleRow title="循环当前变化" text="到末尾后回到本次播放起点继续" checked={playbackLoop} onChange={onPlaybackLoopChange}/>}
-        </>}</section>}
-
-      {!customizing && sectionVisible("analysis") && <section className={`quick-drawer-section quick-analysis-card ${expandedSections.analysis ? "expanded" : "collapsed"}`}>
+        </>}</section> : null,
+          analysis: sectionVisible("analysis") ? <section key="analysis" className={`quick-drawer-section quick-analysis-card ${expandedSections.analysis ? "expanded" : "collapsed"}`}>
         <button type="button" className="quick-drawer-section-title quick-drawer-section-toggle" onClick={() => toggleSection("analysis")} aria-expanded={expandedSections.analysis}><span><Gauge size={16}/></span><div><b>分析</b><small>{getAnalysisMode(enhancementSettings) === "hint" ? "提示 · 点击即想即落" : getAnalysisMode(enhancementSettings) === "selfplay" ? "自对弈进行中" : enhancementSettings.analysisAuto ? `持续 · ${enhancementSettings.analysisCandidateCount} 个选点` : "持续 · 手动开启"}</small></div><ChevronRight className="quick-section-chevron"/></button>
         {expandedSections.analysis && <>
           {itemVisible("analysis.quickToggle") && <ToggleRow title="首行快捷滑动开关" text="首行功能区出现分析滑动开关（滑块即状态），点一下直接开关分析；位置可在功能区布局里调整" checked={enhancementSettings.analysisQuickToggle} onChange={(analysisQuickToggle) => onEnhancementSettingsChange({ ...enhancementSettings, analysisQuickToggle })}/>}
           {itemVisible("analysis.engine") && <ChoiceRow title="分析引擎" text={kataEngineActive(aiEngineChoice) ? (isTauri() ? "KataGo 满血桌面引擎已就绪（OpenCL GPU / CPU 双后端）；可在下方切换模型档位、后台思考、访问量上限与线程缓存" : "katago（作者网）已就绪：分析更快更强、也更耗电；线程与缓存在下面调，所有页面生效") : aiEngineChoice === "kata" ? "已选 katago，正在探测并加载本机引擎——就绪后自动切回 katago" : aiEngineChoice === "ikatago" ? "已选云端 iKataGo：需要在下面填服务地址与账号，未连通时分析会用本地引擎顶上" : nativeEngineReady() ? "本机原生引擎已就绪（内存与线程数在下面调）" : enginePackReady ? "rapfi 已就绪（内存与线程数在下面调）" : "内置引擎（自带轻量网络）已可用，可下载冠军网络包提升棋力"} value={aiEngineChoice === "kata" ? "katago" : aiEngineChoice === "ikatago" ? "ikatago" : "rapfi"} options={([["rapfi", "rapfi"], ...(isTauri() || nativeKataGoInfo()?.available === true || aiEngineChoice === "kata" ? [["katago", "katago"]] : []), ["ikatago", "云端"]] as [string, string][]).map((pair) => [pair[0], pair[1]] as const)} onChange={(value) => onAiEngineChoiceChange(value === "katago" ? "kata" : value === "ikatago" ? "ikatago" : "strong")}/>}
           {itemVisible("analysis.mode") && <ChoiceRow title="分析模式" text={(() => { const mode = getAnalysisMode(enhancementSettings); return mode === "selfplay" ? "引擎双方按每步时限逐回合落子，直到五连或满盘" : mode === "hint" ? "点击分析后引擎直接落子；切换回持续分析可到快捷中心或分析面板" : "一直分析当前局面，越算越深；不会自动落子"; })()} value={getAnalysisMode(enhancementSettings)} options={[["continuous", "持续"], ["selfplay", "自对弈"], ["hint", "提示"]] as Array<readonly [AnalysisMode, string]>} onChange={(mode) => { onEnhancementSettingsChange(withAnalysisMode(enhancementSettings, mode)); }}/>}
           {itemVisible("analysis.candidates") && <ToggleRow title="棋盘显示实时选点" text="只显示在空位上，不会落子或写入棋谱" checked={enhancementSettings.analysisShowCandidates} onChange={(analysisShowCandidates) => onEnhancementSettingsChange({ ...enhancementSettings, analysisShowCandidates })}/>}
-          {itemVisible("analysis.metric") && <ChoiceRow title="候选点显示内容" text="胜率、评估分、计算量或深度" value={enhancementSettings.analysisCandidateMetric} options={[["winRate", "胜率"], ["score", "评估分"], ["nodes", "计算量"], ["depth", "深度"]] as Array<readonly [AnalysisCandidateMetric, string]>} onChange={(analysisCandidateMetric) => onEnhancementSettingsChange({ ...enhancementSettings, analysisCandidateMetric })}/>}
-          {itemVisible("analysis.count") && <label className="quick-think-slider"><span><b>候选点数量</b><small>默认只显示最佳点，最多显示 10 选</small></span><output>{enhancementSettings.analysisCandidateCount} 选</output><input aria-label="快捷中心候选点数量" type="range" min="1" max="10" step="1" value={enhancementSettings.analysisCandidateCount} onChange={(event) => onEnhancementSettingsChange({ ...enhancementSettings, analysisCandidateCount: Number(event.target.value) })}/></label>}
+          {itemVisible("analysis.metric") && <ChoiceRow title="候选点显示内容" text="胜率、评估分、计算量或深度" value={enhancementSettings.analysisCandidateMetric} options={(kataEngineActive(aiEngineChoice) ? [["winRate", "胜率"], ["drawRate", "和棋率"], ["nodes", "计算量"]] : [["winRate", "胜率"], ["score", "评估分"], ["nodes", "计算量"], ["depth", "深度"]]) as Array<readonly [AnalysisCandidateMetric, string]>} onChange={(analysisCandidateMetric) => onEnhancementSettingsChange({ ...enhancementSettings, analysisCandidateMetric })}/>}
+          {itemVisible("analysis.count") && <label className="quick-think-slider"><span><b>候选点数量</b><small>默认只显示最佳点，最多显示 50 选</small></span><output>{enhancementSettings.analysisCandidateCount} 选</output><input aria-label="快捷中心候选点数量" type="range" min="1" max="50" step="1" value={enhancementSettings.analysisCandidateCount} onChange={(event) => onEnhancementSettingsChange({ ...enhancementSettings, analysisCandidateCount: Number(event.target.value) })}/></label>}
           {itemVisible("analysis.selfplayTime") && enhancementSettings.analysisSelfPlay && <label className="quick-think-slider"><span><b>自对弈每步时限</b><small>到点即落子；提前算出杀棋会立刻落下，五连或满盘自动结束</small></span><output>{(enhancementSettings.analysisSelfPlayTimeMs / 1000).toFixed(1)} 秒</output><input aria-label="自对弈每步时限" type="range" min="1000" max="10000" step="500" value={enhancementSettings.analysisSelfPlayTimeMs} onChange={(event) => onEnhancementSettingsChange({ ...enhancementSettings, analysisSelfPlayTimeMs: Number(event.target.value) })}/></label>}
-          {itemVisible("analysis.memory") && kataEngineActive(aiEngineChoice) && <KataTuning onNotice={onNotice}/>}
-          {itemVisible("analysis.memory") && !kataEngineActive(aiEngineChoice) && (
+          {itemVisible("analysis.memory") && aiEngineChoice === "ikatago" && <IkatagoTuning onNotice={onNotice}/>}
+          {itemVisible("analysis.memory") && aiEngineChoice !== "ikatago" && kataEngineActive(aiEngineChoice) && <KataTuning onNotice={onNotice}/>}
+          {itemVisible("analysis.memory") && aiEngineChoice !== "ikatago" && !kataEngineActive(aiEngineChoice) && (
             <div className="tuned-engine-block quick-tuned-block">
               <div className="tuned-engine-head">
                 <span className="tuned-engine-label">分析内存</span>
                 <output className="tuned-engine-value">{fmtAnalysisMemory(enhancementSettings.analysisMaxMemoryMb)}</output>
                 {aiEngineChoice === "tuned" && itemVisible("analysis.multiThread") && <button type="button" className={`tuned-mini-toggle ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} title="多线程：开了才用多核（线程数在下方）。网页版多线程 wasm 需要跨源隔离；安卓原生引擎用真线程" onClick={() => onEnhancementSettingsChange({ ...enhancementSettings, engineMultiThread: !enhancementSettings.engineMultiThread })}>多线程<b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>}
               </div>
-              <input aria-label="分析内存滑杆" type="range" min="256" max="2048" step="32" value={enhancementSettings.analysisMaxMemoryMb} onChange={(event) => { const v = Math.min(2048, Math.max(256, Number(event.target.value))); onEnhancementSettingsChange({ ...enhancementSettings, analysisMaxMemoryMb: v }); }}/>
+              <input aria-label="分析内存滑杆" type="range" min="64" max="2048" step="32" value={enhancementSettings.analysisMaxMemoryMb} onChange={(event) => { const v = Math.min(2048, Math.max(64, Number(event.target.value))); onEnhancementSettingsChange({ ...enhancementSettings, analysisMaxMemoryMb: v }); }}/>
               {enhancementSettings.engineMultiThread && itemVisible("analysis.threads") && <label className="tuned-engine-threads"><span>线程数</span><select aria-label="引擎线程数" value={String(enhancementSettings.engineThreads)} onChange={(event) => onEnhancementSettingsChange({ ...enhancementSettings, engineThreads: Number(event.target.value) })}>{engineThreadOptions(undefined, nativeEngineInfo()?.bigCores).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
             </div>
           )}
@@ -510,9 +514,8 @@ export function QuickDrawer({
           {!kataEngineActive(aiEngineChoice) && aiEngineChoice !== "tuned" && enhancementSettings.engineMultiThread && itemVisible("analysis.threads") && <ChoiceRow title="引擎线程数" text={engineThreadHint(nativeEngineReady(), undefined, nativeEngineInfo()?.bigCores)} value={String(enhancementSettings.engineThreads)} options={engineThreadOptions(undefined, nativeEngineInfo()?.bigCores)} onChange={(value) => onEnhancementSettingsChange({ ...enhancementSettings, engineThreads: Number(value) })}/>}
           {itemVisible("analysis.indicator") && <ChoiceRow title="思考显示位置" text="统一显示做题、打谱和人机对战的后台计算状态" value={thinkingIndicatorPosition} options={[["corner", "棋盘右上角"], ["below", "棋盘下方"]] as const} onChange={onThinkingIndicatorPositionChange}/>}
         </>}
-      </section>}
-
-      {!customizing && sectionVisible("visual") && <section className={`quick-drawer-section quick-visual-card ${expandedSections.visual ? "expanded" : "collapsed"}`}>
+      </section> : null,
+          visual: sectionVisible("visual") ? <section key="visual" className={`quick-drawer-section quick-visual-card ${expandedSections.visual ? "expanded" : "collapsed"}`}>
         <button type="button" className="quick-drawer-section-title quick-drawer-section-toggle" onClick={() => toggleSection("visual")} aria-expanded={expandedSections.visual}><span><Palette size={16}/></span><div><b>外观与声音</b><small>主题、棋盘、棋子与音效，改后立即生效</small></div><ChevronRight className="quick-section-chevron"/></button>
         {expandedSections.visual && <>
         <div className="quick-choice-list">{([
@@ -531,9 +534,8 @@ export function QuickDrawer({
             {soundSettings.enabled && <div className="sound-preview"><button type="button" onClick={() => onPreviewSound("move-black")}>试听落子</button><button type="button" onClick={() => onPreviewSound("success")}>试听胜利</button></div>}
           </>],
         ] as Array<[string, ReactNode]>).filter(([id]) => itemVisible(id)).sort((a, b) => rankOf(a[0]) - rankOf(b[0])).map(([id, node]) => <Fragment key={id}>{node}</Fragment>)}</div>
-        </>}</section>}
-
-      {!customizing && sectionVisible("board") && <section className={`quick-drawer-section quick-board-card ${expandedSections.board ? "expanded" : "collapsed"}`}>
+        </>}</section> : null,
+          board: sectionVisible("board") ? <section key="board" className={`quick-drawer-section quick-board-card ${expandedSections.board ? "expanded" : "collapsed"}`}>
         <button type="button" className="quick-drawer-section-title quick-drawer-section-toggle" onClick={() => toggleSection("board")} aria-expanded={expandedSections.board}><span><Eye size={16}/></span><div><b>棋盘显示</b><small>手数、坐标、禁手辅助与绘制细节</small></div><ChevronRight className="quick-section-chevron"/></button>
         {expandedSections.board && <>
           {itemVisible("board.numbers") && <ToggleRow title="显示手数" text="在棋子上显示落子序号" checked={showNumbers} onChange={onShowNumbersChange}/>}
@@ -548,14 +550,12 @@ export function QuickDrawer({
           {itemVisible("board.gridWidth") && <label className="quick-think-slider"><span><b>棋盘画线粗细</b><small>网格线宽度</small></span><output>{gridLineWidth.toFixed(2)}px</output><input aria-label="快捷中心棋盘画线粗细" type="range" min="0.6" max="3" step="0.05" value={gridLineWidth} onChange={(event) => onGridLineWidthChange(Number(event.target.value))}/></label>}
           {itemVisible("board.coordFont") && <label className="quick-think-slider"><span><b>坐标字体大小</b><small>棋盘边缘坐标字号</small></span><output>{coordinateFontSize.toFixed(1)}px</output><input aria-label="快捷中心坐标字体大小" type="range" min="6" max="14" step="0.5" value={coordinateFontSize} onChange={(event) => onCoordinateFontSizeChange(Number(event.target.value))}/></label>}
           {itemVisible("board.margin") && <label className="quick-think-slider"><span><b>棋盘侧边</b><small>压缩四边坐标空间，棋盘随之变大</small></span><output>{boardMarginLabel(clampBoardMargin(boardMargin, coordinateFontSize), coordinateFontSize)}</output><input aria-label="快捷中心棋盘侧边" type="range" min={minBoardMargin(coordinateFontSize)} max={DEFAULT_BOARD_MARGIN} step="1" value={clampBoardMargin(boardMargin, coordinateFontSize)} onChange={(event) => onBoardMarginChange(Number(event.target.value))}/></label>}
-        </>}</section>}
-
-      {!customizing && sectionVisible("accessibility") && <section className={`quick-drawer-section quick-accessibility-card ${expandedSections.accessibility ? "expanded" : "collapsed"}`}>
+        </>}</section> : null,
+          accessibility: sectionVisible("accessibility") ? <section key="accessibility" className={`quick-drawer-section quick-accessibility-card ${expandedSections.accessibility ? "expanded" : "collapsed"}`}>
         <button type="button" className="quick-drawer-section-title quick-drawer-section-toggle" onClick={() => toggleSection("accessibility")} aria-expanded={expandedSections.accessibility}><span><Accessibility size={16}/></span><div><b>无障碍</b><small>字号只放大界面文字与控件，不缩放棋盘</small></div><ChevronRight className="quick-section-chevron"/></button>
         {expandedSections.accessibility && itemVisible("accessibility.font") && <ChoiceRow title="界面字号" text="正常 / 大字 / 特大字" value={fontScale} options={[["normal", "正常"], ["large", "大字"], ["xlarge", "特大字"]] as const} onChange={onFontScaleChange}/>}
-      </section>}
-
-      {!customizing && sectionVisible("data") && <section className={`quick-drawer-section quick-data-card ${expandedSections.data ? "expanded" : "collapsed"}`}>
+      </section> : null,
+          data: sectionVisible("data") ? <section key="data" className={`quick-drawer-section quick-data-card ${expandedSections.data ? "expanded" : "collapsed"}`}>
         <button type="button" className="quick-drawer-section-title quick-drawer-section-toggle" onClick={() => toggleSection("data")} aria-expanded={expandedSections.data}><span><DatabaseBackup size={16}/></span><div><b>数据</b><small>恢复局面、导入导出与备份</small></div><ChevronRight className="quick-section-chevron"/></button>
         {expandedSections.data && <div className="quick-link-list">
           {itemVisible("data.restore") && <ToggleRow title="退出后恢复上次局面" text="下次进入时恢复上次棋谱、节点和打谱/做题模式" checked={restoreLastPosition} onChange={onRestoreLastPositionChange}/>}
@@ -564,16 +564,18 @@ export function QuickDrawer({
           {itemVisible("data.backup") && <button type="button" className="quick-link-row" onClick={() => { onBackup(); onClose(); }}><Save size={16}/><span><b>一键备份</b><small>棋谱库、题库、进度、草稿与设置</small></span><ChevronRight/></button>}
           {itemVisible("data.restoreBackup") && <button type="button" className="quick-link-row" onClick={() => { onRestoreBackup(); onClose(); }}><RotateCw size={16}/><span><b>恢复备份</b><small>导入前完整校验，失败自动回滚</small></span><ChevronRight/></button>}
           {itemVisible("data.help") && <button type="button" className="quick-link-row" onClick={() => { onOpenHelp(); onClose(); }}><Info size={16}/><span><b>格式兼容说明</b><small>各格式的可写能力与保真范围</small></span><ChevronRight/></button>}
-        </div>}</section>}
-
-      {!customizing && sectionVisible("misc") && <section className={`quick-drawer-section quick-misc-card ${expandedSections.misc ? "expanded" : "collapsed"}`}>
+        </div>}</section> : null,
+          misc: sectionVisible("misc") ? <section key="misc" className={`quick-drawer-section quick-misc-card ${expandedSections.misc ? "expanded" : "collapsed"}`}>
         <button type="button" className="quick-drawer-section-title quick-drawer-section-toggle" onClick={() => toggleSection("misc")} aria-expanded={expandedSections.misc}><span><Info size={16}/></span><div><b>手册与其他</b><small>引导、手册、反馈与关于</small></div><ChevronRight className="quick-section-chevron"/></button>
         {expandedSections.misc && <div className="quick-link-list">
           {itemVisible("misc.tour") && <button type="button" className="quick-link-row" onClick={() => { onOpenTour(); onClose(); }}><Compass size={16}/><span><b>新手引导</b><small>spotlight 再走一遍核心功能</small></span><ChevronRight/></button>}
           {itemVisible("misc.manual") && <button type="button" className="quick-link-row" onClick={() => { onOpenManual(); onClose(); }}><BookOpen size={16}/><span><b>使用手册</b><small>逐项了解棋盘、棋谱库、题库与 AI</small></span><ChevronRight/></button>}
           {itemVisible("misc.feedback") && <button type="button" className="quick-link-row" onClick={() => { onOpenFeedback(); onClose(); }}><Mail size={16}/><span><b>反馈问题或建议</b><small>邮件或 GitHub Issue</small></span><ChevronRight/></button>}
           {itemVisible("misc.about") && <button type="button" className="quick-link-row" onClick={() => { onOpenAbout(); onClose(); }}><Info size={16}/><span><b>关于与更新</b><small>版本、检查更新与项目说明</small></span><ChevronRight/></button>}
-        </div>}</section>}
+        </div>}</section> : null,
+        };
+        return orderQuickDrawerSections(QUICK_DRAWER_SECTIONS, drawerPrefs.sectionOrder).map((section) => renderedSections[section.id] ?? null);
+      })()}
 
       {!customizing && !QUICK_DRAWER_ITEMS.some((item) => itemVisible(item.id)) && <p className="quick-drawer-empty">快捷中心还没有任何项，点右上角「自定义」勾选需要的功能。</p>}
 

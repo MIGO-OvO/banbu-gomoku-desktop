@@ -44,6 +44,7 @@ export interface TauriKataProbe {
   activeBackend: "opencl" | "cpu" | "none";
   openclAvailable: boolean;
   cpuAvailable: boolean;
+  openclTuned: boolean;
   gpuName: string;
   activeModelName: string;
   activeModelPath: string;

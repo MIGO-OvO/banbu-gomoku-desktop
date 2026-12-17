@@ -93,6 +93,7 @@ let currentKata: ReturnType<typeof makePlugin>;
 beforeEach(() => {
   // 探针结果是**模块级缓存**，每个用例都要拿干净模块，否则第二个用例会
   // 复用第一个的 kataProbed（表现为 check/start 根本没被调用）。
+  localStorage.clear();
   vi.resetModules();
   currentEngine = makePlugin();
   currentKata = makePlugin();
@@ -319,6 +320,78 @@ describe("原生引擎桥的生命周期", () => {
     kata.emit("exit", { code: 0 });
     const exit = worker.posted.filter((m) => m.type === "kata-exit").pop();
     expect(exit?.intentional).toBe(true);
+    detach();
+  });
+
+  it("GTP ready 在 start() 返回前到达时不会丢就绪状态", async () => {
+    const kata = currentKata;
+    kata.start.mockImplementation(async () => {
+      kata.calls.push("start");
+      kata.emit("stdout", { line: "KataGo v1.12.4" });
+      kata.emit("stdout", { line: "GTP ready, beginning main protocol loop" });
+      return { running: true, spawned: true };
+    });
+    const api = await import("./native-engine");
+    const worker = makeWorker();
+    const detach = api.attachKataEngineBridge(worker as unknown as Worker);
+    worker.deliver({ type: "kata-start" });
+    await flush();
+    await flush();
+    expect(worker.posted.some((m) => m.type === "kata-ready")).toBe(true);
+    expect(worker.posted.some((m) => m.type === "kata-start-failed")).toBe(false);
+    detach();
+  });
+
+  it("标定者 worker 解绑后自动释放 gate，后续 worker 不会空等超时", async () => {
+    const kata = currentKata;
+    const api = await import("./native-engine");
+    const owner = makeWorker();
+    const follower = makeWorker();
+    const detachOwner = api.attachKataEngineBridge(owner as unknown as Worker);
+    const detachFollower = api.attachKataEngineBridge(follower as unknown as Worker);
+
+    owner.deliver({ type: "kata-start" });
+    follower.deliver({ type: "kata-start" });
+    await flush();
+    kata.emit("stdout", { line: "GTP ready, beginning main protocol loop" });
+    await flush();
+    await flush();
+    expect(owner.posted.some((m) => m.type === "kata-ready")).toBe(true);
+    expect(follower.posted.some((m) => m.type === "kata-ready")).toBe(false);
+
+    detachOwner();
+    await flush();
+    await flush();
+    const ready = follower.posted.find((m) => m.type === "kata-ready");
+    expect(ready).toBeDefined();
+    expect(ready?.overhead).toBeCloseTo(0.15, 3);
+    detachFollower();
+  });
+
+  it("停止 KataGo 时一并清掉停在 94% 的加载进度，界面不再永久计时", async () => {
+    const api = await import("./native-engine");
+    const { engineLoadStore } = await import("./engine-load-store");
+    engineLoadStore.publish({
+      engine: "kata",
+      phase: "loading-model",
+      percent: 94,
+      label: "模型已加载，正在初始化推理上下文",
+    });
+    expect(engineLoadStore.getSnapshot()?.percent).toBe(94);
+    await api.stopNativeKataGo("settings-restart");
+    expect(engineLoadStore.getSnapshot()).toBeNull();
+  });
+
+  it("复用在跑的活进程时直接视为就绪，不再干等不会重发的 GTP ready", async () => {
+    const api = await import("./native-engine");
+    const worker = makeWorker();
+    const detach = api.attachKataEngineBridge(worker as unknown as Worker);
+    await flush();
+    // 进程已在运行：start() 按真实插件语义返回 spawned:false，且不会再吐 GTP ready。
+    currentKata.start.mockImplementation(async () => ({ running: true, spawned: false }));
+    worker.deliver({ type: "kata-start", skipCalibrate: true });
+    for (let i = 0; i < 6; i += 1) await flush();
+    expect(worker.posted.some((m) => m.type === "kata-ready")).toBe(true);
     detach();
   });
 });

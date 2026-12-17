@@ -9,6 +9,7 @@ import { restartKataEngine } from "../features/ai/kata-settings";
 interface DesktopEnhancementsOptions {
   onImportRecordFiles: (files: File[]) => void;
   onToggleAnalysis?: () => void;
+  canToggleAnalysis?: () => boolean;
   onUndoMove?: () => void;
   onToast?: (message: string) => void;
 }
@@ -46,6 +47,12 @@ export function useDesktopEnhancements(options: DesktopEnhancementsOptions) {
       }
       if (editing) return;
       if (event.code === "Space" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        const interactive = Boolean(
+          target?.closest("button, a, summary, [role='button'], [role='tab'], [role='menuitem'], [role='slider']"),
+        );
+        const modalOpen = Boolean(document.querySelector("[aria-modal='true']"));
+        const allowed = optRef.current.canToggleAnalysis ? optRef.current.canToggleAnalysis() : true;
+        if (interactive || modalOpen || !allowed) return;
         event.preventDefault();
         optRef.current.onToggleAnalysis?.();
         return;

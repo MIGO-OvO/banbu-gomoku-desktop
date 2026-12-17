@@ -1,6 +1,7 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, ChevronLeft, ChevronRight, Download, Flag, Home, Play, RotateCcw, TrendingUp, Trophy, Undo2, X } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Check, ChevronLeft, ChevronRight, Download, Eye, Flag, Home, Play, RotateCcw, TrendingUp, Trophy, Undo2, X } from "lucide-react";
 import type { Player } from "../../types";
+import { useEngineLoadState } from "../ai/engine-load-store";
 import "./game-screen.css";
 import "./duel-stats.css";
 
@@ -85,6 +86,8 @@ export interface GameScreenProps {
   openingReveal?: ReactNode;
   recent: DuelRecentMove[];
   canUndo: boolean;
+  /** 悔棋单次消耗的棋魂数（>0 时在按钮上直接显示，避免用户点完才发现扣费）。 */
+  undoCost?: number;
   /** 悔棋按钮**为什么点不了**（只有"没有悔棋卡"这一种）。平时不给 title/读屏后缀：
       库存数在道具卡上就写着，把整句塞进 accessible name 只会让「悔棋」变成一长串。 */
   undoTitle?: string;
@@ -157,7 +160,9 @@ const compactEngineReading = (text: string) => text.replace(/^[^\s]* 正在算�
 export function GameScreen(props: GameScreenProps) {
   // 认输与重开都要二次确认：这两个动作都会毁掉当前局面，且不可撤销。
   const [confirm, setConfirm] = useState<"none" | "resign" | "restart">("none");
+  const [resultCollapsed, setResultCollapsed] = useState(false);
   const result = props.result;
+  useEffect(() => { setResultCollapsed(false); }, [result?.outcome, result?.moves]);
   // 终局题诗：在这局「结束后」固定住（依赖 outcome + 手数），不要每帧重算——
   // 每渲染一次换一句会看见字在闪。下一局手数不同，自然换一句。
   const poem = useMemo(
@@ -168,7 +173,11 @@ export function GameScreen(props: GameScreenProps) {
   // 引擎过程读数并进「引擎」那一格（见 props.engineText 的注释：单独占一行会让棋盘上下跳）。
   // 压完全没剩东西可写时（刚点上思考、层数与节点还没出来）就照原样写着引擎名——
   // 那一格空着比"暂时看不到读数"更糟，用户会以为引擎掉了。
-  const engineReading = compactEngineReading(props.engineText);
+  const liveEngineLoad = useEngineLoadState();
+  const loadingNotice = props.opponent.thinking && liveEngineLoad && liveEngineLoad.percent < 100
+    ? `${props.opponent.name} 正在加载：${liveEngineLoad.label || "准备引擎"}（${Math.round(liveEngineLoad.percent)}%）· 就绪后自动落这一手`
+    : "";
+  const engineReading = loadingNotice || compactEngineReading(props.engineText);
   const metaRows = engineReading
     ? props.meta.map((item) => (item.label === "引擎" ? { ...item, value: engineReading } : item))
     : props.meta;
@@ -177,7 +186,7 @@ export function GameScreen(props: GameScreenProps) {
       <div className="duel-screen-title"><b>人机对局</b><small data-duel-title>{props.titleText}</small></div>
       <div className="duel-screen-head-actions">
         {props.onOpenStats && <button type="button" className="duel-stats-button" onClick={props.onOpenStats} data-duel-stats aria-label="战绩与等级分" title="战绩与等级分"><TrendingUp size={16}/></button>}
-        {props.onOpenAchievements && <button type="button" className="duel-stats-button" onClick={props.onOpenAchievements} data-duel-achievements aria-label="成就与棋魂" title="成就与棋魂"><Trophy size={16}/></button>}
+        {props.onOpenAchievements && <button type="button" className="duel-stats-button" onClick={props.onOpenAchievements} data-duel-achievements aria-label="成就" title="成就"><Trophy size={16}/></button>}
         <button type="button" className="duel-screen-close" onClick={props.onClose} data-duel-close aria-label="完成，离开对局界面"><X size={16}/></button>
       </div>
     </header>
@@ -223,7 +232,7 @@ export function GameScreen(props: GameScreenProps) {
       <button type="button" onClick={props.onPrev} disabled={!props.canPrev} aria-label="回看上一手" data-duel-prev><ChevronLeft size={16}/></button>
       <button type="button" onClick={props.onNext} disabled={!props.canNext} aria-label="回看下一手" data-duel-next><ChevronRight size={16}/></button>
       {!props.atLivePosition && <button type="button" onClick={props.onBackToLive} data-duel-back-live><Home size={14}/>回到本手</button>}
-      <button type="button" onClick={props.onUndo} disabled={!props.canUndo} title={props.undoTitle} aria-label={props.undoTitle ? `悔棋（${props.undoTitle}）` : "悔棋"} data-duel-undo><Undo2 size={14}/>悔棋</button>
+      <button type="button" onClick={props.onUndo} disabled={!props.canUndo} title={props.undoTitle} aria-label={props.undoTitle ? `悔棋（${props.undoTitle}）` : "悔棋"} data-duel-undo><Undo2 size={14}/>{props.undoCost && props.undoCost > 0 ? `悔棋 · ${props.undoCost}魂` : "悔棋"}</button>
       <button type="button" onClick={() => setConfirm("resign")} disabled={Boolean(result)} data-duel-resign><Flag size={14}/>认输</button>
       <button type="button" onClick={() => setConfirm("restart")} data-duel-restart><RotateCcw size={14}/>重开</button>
     </div>}
@@ -240,7 +249,11 @@ export function GameScreen(props: GameScreenProps) {
       </div>
     </div></>}
 
-    {result && <div className="duel-result" role="dialog" aria-modal="true" aria-label="对局结束" data-duel-result>
+    {result && resultCollapsed && <button type="button" className="duel-result-pill" onClick={() => setResultCollapsed(false)} data-duel-result-expand>
+      <Eye size={14}/><span>{result.title || outcomeTitle(result.outcome)} · 展开终局卡片</span>
+    </button>}
+
+    {result && !resultCollapsed && <div className="duel-result" role="dialog" aria-modal="true" aria-label="对局结束" data-duel-result>
       <div className={`duel-end duel-end--${result.outcome}`}>
         <div className="duel-end-halo" aria-hidden="true"><i/><i/><i/></div>
         <div className="duel-end-card">
@@ -261,10 +274,11 @@ export function GameScreen(props: GameScreenProps) {
             </button>
             {props.onReview && <button type="button" onClick={props.onReview} data-duel-review><Play size={14}/>复盘这局</button>}
             {props.onUndoAfterEnd && <button type="button" onClick={props.onUndoAfterEnd} disabled={!props.canUndo} title={props.undoTitle} data-duel-undo-after-end><Undo2 size={14}/>悔棋继续下</button>}
+            <button type="button" onClick={() => setResultCollapsed(true)} data-duel-result-collapse><Eye size={14}/>查看棋盘</button>
             <button type="button" onClick={props.onNewGame} data-duel-newgame><RotateCcw size={14}/>再来一局</button>
             <button type="button" className="primary" onClick={props.onClose} data-duel-result-close>完成</button>
           </div>
-          <small className="duel-result-hint">用上面的 ‹ › 可以回看这盘棋；不保存就只留在这台设备的「上次对局」里。</small>
+          <small className="duel-result-hint">用下方的 ‹ › 可以回看这盘棋；点「查看棋盘」可收起卡片，不保存则暂留在「上次对局」里。</small>
         </div>
       </div>
     </div>}

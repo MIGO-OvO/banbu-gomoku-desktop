@@ -5,7 +5,7 @@
   bottom: 0;
   left: 0;
   inset: 0;
-  z-index: 1200;
+  z-index: var(--z-engine-switch, 150);
   display: grid;
   align-items: center;
   justify-items: center;

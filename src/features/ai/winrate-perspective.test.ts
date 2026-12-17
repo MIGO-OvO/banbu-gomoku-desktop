@@ -34,6 +34,7 @@ describe("胜率视角（引擎配置 ↔ 启动参数 ↔ 前端语义 必须�
     "utf8",
   );
   const app = readFileSync(new URL("../../App.tsx", import.meta.url), "utf8");
+  const analysisWidgets = readFileSync(new URL("./AnalysisWidgets.tsx", import.meta.url), "utf8");
 
   it("kata.cfg 用 SIDETOMOVE（引擎输出行棋方视角）", () => {
     const match = cfg.match(/^\s*reportAnalysisWinratesAs\s*=\s*(\w+)/m);
@@ -53,16 +54,19 @@ describe("胜率视角（引擎配置 ↔ 启动参数 ↔ 前端语义 必须�
   });
 
   it("面板直接显示引擎原值，标签跟着行棋方走", () => {
-    expect(app).toMatch(/const panelWinRate = \(raw: number \| undefined\): number \| undefined => raw/);
-    expect(app).toMatch(/mover === "white" \? "白方胜率" : "黑方胜率"/);
+    expect(analysisWidgets).toMatch(/const panelWinRate = \(raw: number \| undefined\): number \| undefined => raw/);
+    expect(analysisWidgets).toMatch(/mover === "white" \? "白方胜率" : "黑方胜率"/);
     // 写死的「黑方胜率」标签不能再出现在面板统计里
     expect(app).not.toMatch(/黑方胜率<\/small>/);
+    expect(analysisWidgets).not.toMatch(/黑方胜率<\/small>/);
   });
 
   it("折算只服务曲线/复盘，且不再按引擎分流（视角只随行棋方翻面）", () => {
-    expect(app).toMatch(/const toBlackWinRate = \(raw: number \| undefined, mover: Player \| undefined\)/);
+    expect(analysisWidgets).toMatch(/const toBlackWinRate = \(raw: number \| undefined, mover: Player \| undefined\)/);
     expect(app).not.toMatch(/engine === "kata" \|\| engine === "ikatago" \? raw/);
     expect(app).not.toMatch(/state\.engine === "kata" \|\| state\.engine === "ikatago" \? raw/);
+    expect(analysisWidgets).not.toMatch(/engine === "kata" \|\| engine === "ikatago" \? raw/);
+    expect(analysisWidgets).not.toMatch(/state\.engine === "kata" \|\| state\.engine === "ikatago" \? raw/);
   });
 
   it("旧视角数据作废：分析缓存与整局复盘键都已升版", () => {

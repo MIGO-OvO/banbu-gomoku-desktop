@@ -158,13 +158,15 @@ import { EngineSwitchOverlay, type EngineSwitchChannel, type EngineSwitchStatus 
 import { OverlayPattern } from "./ui/overlays/OverlayBrand";
 import { appearanceForSheet } from "./ui/overlays/overlay-appearance";
 import { ROOT_BACK_MESSAGE, useRootBackExit } from "./ui/overlays/useRootBackExit";
-import { createEngineWorker, nativeEngineInfo, nativeEngineUsable, probeNativeEngine, probeNativeKataGo, setNativeDotprod, stopNativeEngine, stopNativeKataGo, subscribeNativeEngine, nativeKataGoInfo, kataDiag } from "./features/ai/native-engine";
+import { createEngineWorker, isKataProcessReady, nativeEngineInfo, nativeEngineUsable, probeNativeEngine, probeNativeKataGo, refreshNativeKataGoProbe, setNativeDotprod, stopNativeEngine, stopNativeKataGo, subscribeNativeEngine, nativeKataGoInfo, kataDiag } from "./features/ai/native-engine";
 import { KataTuning } from "./features/ai/KataTuning";
 import { IkatagoTuning } from "./features/ai/IkatagoTuning";
 import { loadKataMaxVisits, setKataRestartHandler } from "./features/ai/kata-settings";
 import { ensureKataNetForRule } from "./features/ai/kata-net";
 import { isCapacitor, isNativePlatform, isTauri } from "./platform/runtime";
 import { DesktopUpdaterBanner } from "./features/update/DesktopUpdaterBanner";
+import { DesktopTitleBar } from "./desktop/DesktopTitleBar";
+import { DesktopInspector } from "./desktop/DesktopInspector";
 import { useDesktopEnhancements } from "./desktop/useDesktopEnhancements";
 import { IKATAGO_PLATFORM_CHOICES, loadIkatagoConfig, saveIkatagoConfig, ikatagoUrlProblem, type IkatagoConfig } from "./features/ai/ikatago";
 
@@ -235,13 +237,12 @@ import { fallbackLegalPuzzleMove, loadPuzzleRulePreference, puzzleMoveLegality, 
 import { pickBoardImageFile, supportsNativePhotoPicker } from "./features/puzzles/photo-picker";
 import { onIncomingFiles, takeIncomingFiles } from "./features/incoming/incoming-files";
 import { createPuzzleSetupSession, movePuzzleSetupCursor, placePuzzleSetupStone, puzzleSetupView, type PuzzleSetupSession } from "./features/puzzles/puzzle-setup-session";
-
-type BoardMotionKind = "place" | "navigate" | "branch" | null;
-type BoardFeedbackKind = "illegal" | "forbidden";
-type BoardResultKind = "won" | "lost" | "draw" | "complete";
-interface BoardMotionState { kind: BoardMotionKind; version: number; /** 这次动效归属的节点 id。只有「落子那一刻」光标指向的节点才配得上进场动画；光标自己移动（撤销、重做、跳手）时它不匹配，旧事件就不许再放一遍动画。 */ at: string | null }
-interface BoardFeedbackState { position: Position; kind: BoardFeedbackKind; version: number }
-interface BoardResultState { kind: BoardResultKind; label: string }
+import { Board, type BoardFeedbackKind, type BoardFeedbackState, type BoardMotionKind, type BoardMotionState, type BoardResultKind, type BoardResultState } from "./features/board/Board";
+import { PanelSelect } from "./ui/controls/PanelSelect";
+import { AnalysisLiveReadout, EngineLoadStatus, LiveWinratePanel, analysisCandidateTone, analysisMetricText, moverWinRateLabel, panelWinRate, rankAnalysisCandidates, toBlackWinRate } from "./features/ai/AnalysisWidgets";
+import { engineLoadStore } from "./features/ai/engine-load-store";
+import { aiEngineChoiceLabel, engineSwitchChannelFor, useEngineSwitch, type AiEngineChoice, type EngineSwitchState } from "./features/ai/useEngineSwitch";
+import { AnalysisDockPanel } from "./features/ai/AnalysisDockPanel";
 const PuzzleGeneratorPage = lazy(() => import('./features/puzzle-generator/PuzzleGeneratorPage').then(module => ({ default: module.PuzzleGeneratorPage })));
 const VcfChallengePage = lazy(() => import('./features/vcf-challenge/VcfChallengePage').then(module => ({ default: module.VcfChallengePage })));
 // 每日一题的**专门界面**（用户 2026-10-11：「我们给每日一题做一个专门的界面吧，
@@ -355,38 +356,6 @@ interface GameReviewRun { documentId: string; active: boolean; queue: string[]; 
 //   * 胜率曲线 / 整局复盘 / 复盘样本：这类要「跨手比较大小、算这一手损失了多少胜率」的
 //     用途必须**单一视角**才有意义，所以一律折到黑方视角（mover=白 时取 1-x）。
 /** 面板胜率 = 引擎原值（行棋方视角），不折算。 */
-const panelWinRate = (raw: number | undefined): number | undefined => raw;
-/** 行棋方视角 → 黑方视角（曲线/复盘/样本专用；视角只随行棋方翻面，与引擎无关）。 */
-const toBlackWinRate = (raw: number | undefined, mover: Player | undefined): number | undefined =>
-  raw === undefined ? undefined : mover === "white" ? 1 - raw : raw;
-/** 面板胜率标签跟着行棋方走：谁在走，显示的就是谁的胜率。 */
-const moverWinRateLabel = (mover: Player | undefined): string => (mover === "white" ? "白方胜率" : "黑方胜率");
-// Engine PV lines 2..N come from move ordering and can show values stronger
-// than the current best — visualize candidates ranked by the selected metric
-// so "top N" means "the N best-scoring points this search has seen".
-const rankAnalysisCandidates = <T extends { winRate?: number; score?: number }>(list: T[], metric: AnalysisCandidateMetric): T[] => {
-  if (metric === "winRate") return [...list].sort((a, b) => (b.winRate ?? -1) - (a.winRate ?? -1));
-  if (metric === "score") return [...list].sort((a, b) => (b.score ?? Number.NEGATIVE_INFINITY) - (a.score ?? Number.NEGATIVE_INFINITY));
-  return list;
-};
-type AiEngineChoice = "light" | "strong" | "tuned" | "kata" | "ikatago";
-type EngineSwitchState = {
-  id: number;
-  from: AiEngineChoice;
-  to: AiEngineChoice;
-  channel: EngineSwitchChannel;
-  status: EngineSwitchStatus;
-  percent: number;
-  phase?: string;
-  error?: string;
-  canCancel: boolean;
-  /** 失败时给用户的两个选项（2026-10-15 用户要求：不要偷偷回落，弹窗让人选）。
-   *  把闭包存进 state 是可以的：它们是稳定闭包，React 不比较 state 内容。 */
-  retryAction?: () => void;
-  fallbackAction?: () => void;
-  fallbackLabel?: string;
-};
-
 /** 只在「必须按屏幕形态改变 DOM 位置或按钮可见性」时用；布局本身仍然交给 CSS 媒体查询。
  *  现有布局规则全部是媒体查询，JS 里没有横屏判定，这个 hook 是第一处。 */
 const useMediaQuery = (query: string) => {
@@ -402,17 +371,6 @@ const useMediaQuery = (query: string) => {
   return matches;
 };
 
-const aiEngineChoiceLabel = (choice: AiEngineChoice): string => {
-  if (choice === "kata") return "KataGo";
-  if (choice === "ikatago") return "iKataGo";
-  if (choice === "tuned") return "rapfi 自调";
-  if (choice === "light") return "rapfi 轻量";
-  return "rapfi";
-};
-
-/* 切到旗舰/云端时，若先到的是备用引擎的 ready，等这么久再判失败（KataGo 冷启动约 6 秒）。 */
-const ENGINE_SWITCH_FALLBACK_GRACE_MS = 12_000;
-
 /** 切走旗舰后**保留进程**的宽限窗口（用户 2026-10-08：「启动速度没有变化……有没有更好的
  *  优化启动速度的方法」）。KataGo 的启动成本在 Native 侧（进程 spawn + ONNX Runtime 初始化
  *  + 模型加载，实测 1.4s 起），JS 侧改不动；但「切回旗舰要重新冷启」可以避免：窗口内切回来
@@ -424,16 +382,6 @@ const KATA_KEEPWARM_MS = 60_000;
  *  正常一次分支读取是毫秒级，给到 12 秒是留足低端机 + 大库的余量；
  *  超过它就把「棋盘禁用」解开，而不是让一个永不返回的 promise 把界面钉死。 */
 const DYNAMIC_NAV_WATCHDOG_MS = 12_000;
-
-const engineSwitchChannelFor = (choice: AiEngineChoice): EngineSwitchChannel => {
-  if (choice !== "ikatago") return "local";
-  try {
-    const raw = loadIkatagoConfig().serverUrl.trim();
-    const host = new URL(raw).hostname.toLowerCase();
-    if (host === "localhost" || host === "127.0.0.1" || host === "::1" || /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(host)) return "internal";
-  } catch { /* invalid or incomplete config is handled by the config state */ }
-  return "cloud";
-};
 // worker 回报的实际变体 → 分析面板的档位标签。多线程档单独显示，否则用户
 // 开了多线程却在界面上看不到任何区别（诊断时无从确认它真的生效了）。
 const analysisEngineLabel = (variant: string | undefined): AiAnalysisEngine =>
@@ -726,36 +674,12 @@ const createFreshStartupDocument = () => {
   return created;
 };
 
-const symmetryPoint = (point: Position, transform: number, size: number): Position => {
-  let x = point.col, y = point.row;
-  if (transform >= 4) y = size - 1 - y;
-  const turns = transform >= 4 ? transform - 4 : transform;
-  for (let turn = 0; turn < turns; turn += 1) [x, y] = [size - 1 - y, x];
-  return { row: y, col: x };
-};
-
 /** Merge a review-mode local overlay into the node's own marks: the local layer
  * wins on points it covers, everything else keeps its order. */
 const mergeNodeMarksWithLocal = (nodeMarks: BoardMark[], localMarks: BoardMark[]): BoardMark[] => {
   if (!localMarks.length) return nodeMarks;
   const localKeys = new Set(localMarks.map((mark) => `${mark.row},${mark.col}`));
   return [...nodeMarks.filter((mark) => !localKeys.has(`${mark.row},${mark.col}`)), ...localMarks];
-};
-
-const symmetricMarksForDisplay = (marks: BoardMark[], board: ReturnType<typeof boardAt>, size: number) => {
-  const displayed = new Map<string, BoardMark>();
-  for (const mark of marks) displayed.set(`${mark.row},${mark.col}`, mark);
-  for (const mark of marks) {
-    if (!mark.nativeSymmetry) continue;
-    for (let transform = 1; transform < 8; transform += 1) {
-      const point = symmetryPoint(mark, transform, size);
-      const key = `${point.row},${point.col}`;
-      if (!board[point.row]?.[point.col] && !displayed.has(key)) displayed.set(key, { ...mark, ...point });
-    }
-  }
-  // User-created marks on an imported DP node remain local and take priority.
-  for (const mark of marks) if (!mark.nativeSymmetry) displayed.set(`${mark.row},${mark.col}`, mark);
-  return [...displayed.values()];
 };
 
 const LIBRARY_FOLDERS_KEY = "renju-note-library-folders-v1";
@@ -892,95 +816,6 @@ const variationPreview = (document: GameDocument, nodeId: string, limit = 5) => 
 const BRANCH_ROW_HEIGHT = 76;
 const BRANCH_OVERSCAN = 4;
 // 分析头部自绘下拉：dock 面板整链是 overflow:hidden（.context-dock），容器内绝对
-// 定位的弹层无论向上还是向下展开都可能被裁掉——所以菜单走 createPortal + fixed，
-// 彻底脱离裁切链；打开时锚定触发框（向上弹、贴顶翻转、横向夹进视口），滚动即关。
-function PanelSelect({ label, value, options, onChange, ariaLabel }: { label?: string; value: string; options: ReadonlyArray<readonly [string, string]>; onChange: (value: string) => void; ariaLabel: string }) {
-  const [open, setOpen] = useState(false);
-  const [anchor, setAnchor] = useState<{ left: number; top: number; width: number; bottom: number } | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (event: MouseEvent | TouchEvent) => {
-      const target = event.target as Node;
-      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const closeOnScroll = (event: Event) => {
-      // **菜单自己内部的滚动不算「页面滚动」**（用户 09-29 报「选点数量往上拉
-      // 就直接关掉选框」）：菜单是 portal 到 body 的 fixed 浮层，选项多时本来就要
-      // 在菜单里滑动。旧写法用 capture 捕获一切 scroll 事件（含菜单内部），于是
-      // 手指一往上滑菜单立刻被关掉——选不了后面的项。
-      const target = event.target as Node | null;
-      if (target && menuRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    // Esc 关闭：对齐站内浮层惯例（BottomSheet/QuickDrawer 均支持键盘退出）。
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("touchstart", close);
-    document.addEventListener("keydown", closeOnEscape);
-    window.addEventListener("scroll", closeOnScroll, true);
-    window.addEventListener("resize", closeOnScroll);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("touchstart", close); document.removeEventListener("keydown", closeOnEscape); window.removeEventListener("scroll", closeOnScroll, true); window.removeEventListener("resize", closeOnScroll); };
-  }, [open]);
-  const selected = options.find(([optionValue]) => optionValue === value);
-  const toggle = () => {
-    if (open) { setOpen(false); return; }
-    const box = rootRef.current?.getBoundingClientRect();
-    if (!box) return;
-    setAnchor({ left: box.left, top: box.top, width: box.width, bottom: box.bottom });
-    setOpen(true);
-    // 面板 dock-reveal 入场动画（160ms transform）期间首帧 rect 是动画起点——
-    // 动画结束后再校正一次锚点，杜绝菜单弹到屏幕外。
-    window.setTimeout(() => {
-      const settled = rootRef.current?.getBoundingClientRect();
-      if (settled) setAnchor({ left: settled.left, top: settled.top, width: settled.width, bottom: settled.bottom });
-    }, 240);
-  };
-  const menuWidth = Math.max(anchor?.width ?? 0, 96);
-  const menuLeft = Math.min(Math.max(8, anchor?.left ?? 8), Math.max(8, window.innerWidth - menuWidth - 8));
-  // 上方空间够就向上弹，不够（例如面板贴到视口上沿时）翻到下方。
-  const menuEstimate = options.length * 32 + 12;
-  const dropDown = !!anchor && anchor.top < menuEstimate + 16;
-  return <div className="panel-select" ref={rootRef}>
-    {label && <small>{label}</small>}
-    <button type="button" className="panel-select-trigger" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} onClick={toggle}>{selected?.[1] ?? value}<i aria-hidden="true">▾</i></button>
-    {open && anchor && createPortal(<div ref={menuRef} className="panel-select-menu" data-drop={dropDown ? "down" : "up"} role="listbox" aria-label={ariaLabel} style={{ left: menuLeft, top: dropDown ? anchor.bottom + 6 : anchor.top - 6, width: menuWidth }}>{options.map(([optionValue, optionLabel]) => <button key={optionValue} type="button" role="option" aria-selected={optionValue === value} className={optionValue === value ? "selected" : ""} onClick={() => { setOpen(false); if (optionValue !== value) onChange(optionValue); }}>{optionLabel}</button>)}</div>, document.body)}
-  </div>;
-}
-
-const analysisMetricText = (candidate: AiAnalysisCandidate, metric: AnalysisCandidateMetric, decimals = 0) => {
-  // decimals 只作用于胜率与评估分（用户 09-11）；深度/计算量是计数，无小数语义。
-  // 上限 2 位（用户 09-27：5 位字都看不清了——选择器历史值可能是 5，展示层统一钳制）。
-  const digits = Math.min(2, Math.max(0, decimals));
-  if (metric === "winRate") return candidate.winRate === undefined ? "—" : `${(candidate.winRate * 100).toFixed(digits)}%`;
-  if (metric === "score") return candidate.score === undefined ? "—" : `${candidate.score > 0 ? "+" : ""}${candidate.score.toFixed(digits)}`;
-  // 和棋率（KataGo 专属）：本构建的 scoreMean 字段就是它（gtp.cpp:649），
-  // 单位是百分数。与胜率同样吃小数位设置，但下限 1 位（和棋率通常很小，
-  // 取整会全变成 0%）。
-  if (metric === "drawRate") {
-    if (candidate.drawRate === undefined) return "—";
-    return `${candidate.drawRate.toFixed(Math.max(1, digits))}%`;
-  }
-  if (metric === "nodes") {
-    // 与面板上的「节点/速度」用同一套 k 规则（用户 09-15：过千用 k 更好比较），
-    // 原来这里是 1.0K / 1.0M 两位不同单位，量级看不出来。
-    if (!candidate.nodes) return "—";
-    return formatEngineCount(candidate.nodes);
-  }
-  return candidate.depth ? `${candidate.depth}` : "—";
-};
-
-const analysisCandidateTone = (candidate: AiAnalysisCandidate, metric: AnalysisCandidateMetric = "winRate") => {
-  // 深度/计算量是中性工程指标，不套胜负语义色（用户 09-10：切深度/计算量
-  // 显示时低值点一片红）。只有胜负类指标才分档：高=深蓝、中=绿、低=红。
-  if (metric === "depth" || metric === "nodes") return "neutral";
-  if (candidate.winRate !== undefined) return candidate.winRate >= .67 ? "high" : candidate.winRate <= .33 ? "low" : "mid";
-  if (candidate.score !== undefined) return candidate.score >= 120 ? "high" : candidate.score <= -120 ? "low" : "mid";
-  return "mid";
-};
-
 // 为什么要有这两个模块级空数组常量：Board 用 React.memo 包裹，默认浅比较 props。
 // 只要有一个 prop 每次渲染换成新引用，memo 就失效、整盘（225 个格子 + 全部棋子）
 // 会跟着父组件重渲染。而调用处写的 `aiGame?.opening.candidates || []`、三元表达式
@@ -995,176 +830,6 @@ const EMPTY_PREVIEW_LINE: Array<Position & { player: Player }> = [];
 // 替代，保证 Board 的 onMark 引用始终稳定。
 const NOOP_MARK = () => undefined;
 
-type EngineLoadState = { percent: number; label: string };
-
-/**
- * Keep the loading slot mounted while the engine starts. Older Android
- * WebViews repaint the surrounding panel when a progress node is inserted or
- * removed, which is visible as a full-page flash on animated themes.
- */
-const EngineLoadStatus = memo(function EngineLoadStatus({ load }: { load: EngineLoadState | null }) {
-  const active = load !== null;
-  const percent = active ? Math.max(6, Math.min(100, load.percent)) : 6;
-  return <div className={`engine-load ${active ? "active" : "inactive"}${active && load.percent >= 100 ? " done" : ""}`} data-engine-load-active={active ? "true" : "false"} role={active ? "status" : undefined} aria-hidden={active ? undefined : "true"}>
-    <div className="engine-load-track"><span style={{ width: `${percent}%` }}/></div>
-    <small>{active ? load.label : ""}</small>
-  </div>;
-});
-
-/**
- * The candidate/PV overlay is intentionally subscribed outside App. Engine info
- * frames are allowed to repaint this small SVG, but they must not reconcile the
- * topbar, theme scene, hidden file inputs, or the main board SVG.
- */
-const BoardAnalysisSurface = memo(function BoardAnalysisSurface({
-  board,
-  boardSize,
-  stoneRadius,
-  visualXY,
-  analysisCandidates,
-  analysisContextKey,
-  analysisCandidateMetric,
-  analysisCandidateDecimals,
-  analysisShowCandidates,
-  analysisPreviewLine,
-  analysisPreviewSelection,
-  analysisPreviewGuide,
-  openingCandidates,
-}: {
-  board: Cell[][];
-  boardSize: number;
-  stoneRadius: number;
-  visualXY: (position: Position) => { x: number; y: number };
-  analysisCandidates: AiAnalysisCandidate[];
-  analysisContextKey?: string;
-  analysisCandidateMetric: AnalysisCandidateMetric;
-  analysisCandidateDecimals: number;
-  analysisShowCandidates: boolean;
-  analysisPreviewLine: Array<Position & { player: Player }>;
-  analysisPreviewSelection?: { contextKey: string; row: number; col: number } | null;
-  analysisPreviewGuide: boolean;
-  openingCandidates: Position[];
-}) {
-  const live = useAiAnalysisState();
-  const liveActive = Boolean(analysisContextKey && live.contextKey === analysisContextKey);
-  const source = liveActive && analysisShowCandidates ? (live.candidates || EMPTY_ANALYSIS_CANDIDATES) : analysisCandidates;
-  const candidates = source
-    .filter((candidate, index, all) => !board[candidate.move.row]?.[candidate.move.col]
-      && all.findIndex((item) => item.move.row === candidate.move.row && item.move.col === candidate.move.col) === index);
-  const selection = analysisPreviewSelection && liveActive ? analysisPreviewSelection : null;
-  const previewCandidate = selection
-    ? candidates.find((candidate) => candidate.move.row === selection.row && candidate.move.col === selection.col)
-    : undefined;
-  const previewLine = previewCandidate?.principalVariation?.slice(0, 24) ?? analysisPreviewLine;
-
-  return <svg className="board-analysis-surface" viewBox="0 0 572 572" aria-hidden="true" focusable="false">
-    {candidates.map((candidate, index) => {
-      const { x, y } = visualXY(candidate.move);
-      const showMetric = previewLine.length === 0;
-      const candidateLabel = analysisCandidateMetric === "winRate" && candidate.winRate !== undefined
-        ? (Math.max(0, Math.min(1, candidate.winRate)) * 100).toFixed(analysisCandidateDecimals)
-        : analysisMetricText(candidate, analysisCandidateMetric, analysisCandidateDecimals);
-      const candidateSelected = !!selection && selection.row === candidate.move.row && selection.col === candidate.move.col;
-      return <g key={`analysis-candidate-${candidate.move.row}-${candidate.move.col}`} className={`analysis-candidate-point ${analysisCandidateTone(candidate, analysisCandidateMetric)} ${candidateSelected ? "candidate-active" : ""}`} aria-label={`AI 候选 ${index + 1} ${coordinateName(candidate.move, boardSize)} ${analysisMetricText(candidate, analysisCandidateMetric, analysisCandidateDecimals)}`}><circle cx={x} cy={y} r={stoneRadius}/>{showMetric && <text x={x} y={y} dy=".35em" style={{ fontSize: Math.min(stoneRadius * 1.4, stoneRadius * 3 / Math.max(2, candidateLabel.length)) }}>{candidateLabel}</text>}</g>;
-    })}
-    {previewLine.length > 0 && (() => {
-      const projected = previewLine.map((point, index) => ({ point, index })).filter(({ point }) => !board[point.row]?.[point.col] && !openingCandidates.some((candidate) => candidate.row === point.row && candidate.col === point.col));
-      return <g className="analysis-preview-line" aria-label={`候选变化预览，${projected.length} 手`}>
-        {analysisPreviewGuide && projected.map((entry, position) => position === 0 ? null : (() => { const from = visualXY(projected[position - 1].point); const to = visualXY(entry.point); return <line key={`pv-link-${position}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y}/>; })())}
-        {projected.map((entry) => { const { x, y } = visualXY(entry.point); return <g key={`pv-${entry.index}`} className={`analysis-preview-stone ${entry.point.player}`}><circle cx={x} cy={y} r={stoneRadius}/><text x={x} y={y} dy=".35em" style={{ fontSize: Math.max(8, stoneRadius * .62) }}>{entry.index + 1}</text></g>; })}
-      </g>;
-    })()}
-  </svg>;
-});
-
-const AnalysisLiveReadout = memo(function AnalysisLiveReadout({
-  board,
-  currentPositionKey,
-  analysisContextKey,
-  aiGame,
-  nextPlayer,
-  analysisShownMetric,
-  analysisCandidateCount,
-  analysisCandidateDecimals,
-  analysisShowCandidates,
-  analysisPreview,
-  onToggleCandidate,
-}: {
-  board: Cell[][];
-  currentPositionKey: string;
-  analysisContextKey?: string;
-  aiGame: boolean;
-  nextPlayer: Player;
-  analysisShownMetric: AnalysisCandidateMetric;
-  analysisCandidateCount: number;
-  analysisCandidateDecimals: number;
-  analysisShowCandidates: boolean;
-  analysisPreview: { contextKey: string; row: number; col: number } | null;
-  onToggleCandidate: (candidate: AiAnalysisCandidate) => void;
-}) {
-  const live = useAiAnalysisState();
-  const panelRead = live.contextKey === currentPositionKey ? live : null;
-  const kataAnalysisStats = live.engine === "kata";
-  const candidates = analysisShowCandidates && !aiGame && analysisContextKey === currentPositionKey
-    ? (live.contextKey === currentPositionKey ? live.candidates || EMPTY_ANALYSIS_CANDIDATES : EMPTY_ANALYSIS_CANDIDATES)
-      .filter((candidate) => !board[candidate.move.row]?.[candidate.move.col])
-    : EMPTY_ANALYSIS_CANDIDATES;
-  const ranked = rankAnalysisCandidates(candidates, analysisShownMetric).slice(0, analysisCandidateCount);
-  const mover = panelRead?.mover ?? live.mover ?? nextPlayer;
-  const panelWin = panelWinRate(panelRead?.winRate);
-  const winTone = panelWin === undefined ? "" : panelWin >= .67 ? "high" : panelWin <= .33 ? "low" : "mid";
-  const depth = panelRead?.depth || 0;
-  const selDepth = panelRead?.selDepth || 0;
-  return <>
-    <div className="ai-analysis-stats">
-      {kataAnalysisStats
-        ? <>{!aiGame && <span className="stat-winrate"><small>{moverWinRateLabel(mover)}</small><b className={winTone}>{panelWin === undefined ? "-" : `${Math.round(panelWin * 100)}%`}</b></span>}<span className="stat-speed" title="每秒搜索访问量（KataGo 以访问量计）"><small>速度</small><b>{formatEngineCount(panelRead?.speed)}</b></span><span className="stat-nodes" title={panelRead?.nodes ? panelRead.nodes.toLocaleString() : undefined}><small>访问</small><b>{panelRead?.nodes ? formatEngineCount(panelRead.nodes) : "-"}</b></span><span className="stat-pvlen" title="主变化（PV）长度：引擎算出的后续最佳应对序列长度"><small>PV</small><b>{panelRead?.principalVariation?.length || panelRead?.candidates?.[0]?.principalVariation?.length || "-"}</b></span></>
-        : <><span className="stat-depth" title="完成迭代深度-实际到达的最大深度（含选择延伸）"><small>深度</small><b>{!depth ? "-" : selDepth > depth ? `${depth}-${selDepth}` : String(depth)}</b></span><span className="stat-speed" title="每秒搜索节点数"><small>速度</small><b>{formatEngineCount(panelRead?.speed)}</b></span><span className="stat-score"><small>评估分</small><b className={(panelRead?.score ?? 0) > 0 ? "pos" : (panelRead?.score ?? 0) < 0 ? "neg" : ""}>{panelRead?.scoreAvailable ? `${(panelRead.score || 0) > 0 ? "+" : ""}${Math.round(panelRead.score || 0)}` : "-"}</b></span>{!aiGame && <span className="stat-winrate"><small>{moverWinRateLabel(mover)}</small><b className={panelRead?.status === "thinking" && depth < 12 ? "" : winTone}>{panelRead?.status === "thinking" && depth < 12 ? "计算中" : panelWin === undefined ? "-" : `${Math.round(panelWin * 100)}%`}</b></span>}<span className="stat-nodes" title={panelRead?.nodes ? panelRead.nodes.toLocaleString() : undefined}><small>节点</small><b>{panelRead?.nodes ? formatEngineCount(panelRead.nodes) : "-"}</b></span></>}
-    </div>
-    {ranked.length > 0 && <div className="ai-analysis-candidates"><small>{`行棋方（${mover === "white" ? "白" : "黑"}）${kataAnalysisStats && analysisShownMetric === "nodes" ? "访问量" : ANALYSIS_METRIC_LABELS[analysisShownMetric]} · 点击看变化 · 本地棋力有限，仅供参考`}</small>{ranked.map((candidate, index) => <button type="button" key={`${candidate.move.row}-${candidate.move.col}`} className={`analysis-candidate-chip ${analysisPreview && analysisPreview.row === candidate.move.row && analysisPreview.col === candidate.move.col ? "selected" : ""}`} aria-pressed={!!(analysisPreview && analysisPreview.row === candidate.move.row && analysisPreview.col === candidate.move.col)} onClick={() => onToggleCandidate(candidate)}><b>{index + 1}. {coordinateName(candidate.move)}</b><em>{analysisMetricText(candidate, analysisShownMetric, analysisCandidateDecimals)}</em></button>)}</div>}
-  </>;
-});
-
-/** Keep the win-rate tab live without waking the App shell for every engine frame. */
-const LiveWinratePanel = memo(function LiveWinratePanel({
-  positions,
-  reviewSamples,
-  cacheRates,
-  currentPositionKey,
-  currentId,
-  nextPlayer,
-  onOpenReview,
-  renderChart,
-}: {
-  positions: Array<{ nodeId: string }>;
-  reviewSamples: ReviewSample[] | undefined;
-  cacheRates: Record<string, number | undefined>;
-  currentPositionKey: string;
-  currentId: string;
-  nextPlayer: Player;
-  onOpenReview: () => void;
-  renderChart: (points: Array<{ moveNumber: number; blackWinRate: number }>) => ReactNode;
-}) {
-  const live = useAiAnalysisState();
-  const livePoint = useMemo(() => {
-    if (live.status === "idle" || live.contextKey !== currentPositionKey || typeof live.winRate !== "number") return null;
-    const blackRate = toBlackWinRate(live.winRate, live.mover || nextPlayer);
-    return blackRate === undefined ? null : { nodeId: currentId, blackWinRate: Math.round(blackRate * 1000) / 10 };
-  }, [live.status, live.contextKey, live.winRate, live.mover, currentPositionKey, currentId, nextPlayer]);
-  const points = useMemo(() => {
-    const rates = { ...cacheRates };
-    if (livePoint && positions.some((position) => position.nodeId === livePoint.nodeId)) rates[livePoint.nodeId] = livePoint.blackWinRate;
-    return buildWinrateSeries(positions, reviewSamples, rates)
-      .filter((point): point is typeof point & { blackWinRate: number } => typeof point.blackWinRate === "number");
-  }, [positions, reviewSamples, cacheRates, livePoint]);
-  if (points.length <= 1) return <p className="ai-review-note">还没有可以画的胜率：先在「计算」页分析几手，或去「复盘」页整局跑一遍。</p>;
-  return <>
-    {renderChart(points)}
-    <p className="ai-review-note">当前局面在算的过程中就会实时更新 · 已积累 {points.length} / {positions.length}</p>
-    {points.length < positions.length && <div className="ai-review-actions"><button type="button" className="ai-review-copy" data-winrate-to-review="true" onClick={onOpenReview}>去整局复盘补全</button></div>}
-  </>;
-});
-
 // 把「每次渲染都会换身份」的事件回调转发成引用稳定的回调。Board 的 memo 要求
 // onPlay/onMark/onVariation/onGestureStep/onStopThinking 引用稳定，但这些实现
 // （play/mark/navigateVariation/…）依赖几十个 state 与其它回调，逐个写进
@@ -1178,788 +843,6 @@ function useStableCallback<T extends (...args: never[]) => unknown>(callback: T)
   useLayoutEffect(() => { ref.current = callback; });
   return useCallback(((...args: Parameters<T>) => ref.current(...args)) as T, []);
 }
-
-const Board = memo(function Board({ document, currentId, currentBookmarked = false, showNumbers, showCoordinates, showLastMove = true, moveNumberScale = DEFAULT_MOVE_NUMBER_SCALE, gridLineWidth = 1.25, coordinateFontSize = DEFAULT_COORDINATE_FONT_SIZE, boardMargin = DEFAULT_BOARD_MARGIN, stoneSize = DEFAULT_STONE_SCALE, largeBoard, rotation, mirrored, initialDepth = 0, disabled = false, confirmPlacement = false, forbiddenMarkers = [], winningLines = [], openingCandidates = [], analysisCandidates = [], analysisContextKey = "", analysisCandidateMetric = "winRate", analysisCandidateDecimals = 0, analysisShowCandidates = false, analysisPreviewLine = [], analysisPreviewSelection = null, analysisPreviewGuide = false, openingStage, thinking = false, thinkingIndicatorPosition = "corner", onStopThinking, motion, placeEffect, dropEffect, feedback, result, boardTheme = "wood", stoneTheme = "classic", boardOpacity = 1, stoneOpacity = 1, annotationHighlight = "none", gestureZoomEnabled = false, gestureSwipeEnabled = false, gestureRotateEnabled = false, onRotateStep, radialMenuEnabled = false, onRadialMenu, onStepBack, onPlay, onVariation, onMark, onGestureStep, onReview }: {
-  document: GameDocument; currentId: string; showNumbers: boolean; showCoordinates: boolean; showLastMove?: boolean; moveNumberScale?: number; gridLineWidth?: number; coordinateFontSize?: number; largeBoard: boolean;
-  // 四边坐标缝宽度（SVG 单位）：默认 34，越小棋盘本体越大，最小档只够勉强容纳坐标。
-  boardMargin?: number;
-  // 棋子大小档位（1 = 默认的自动大小）：0.85–1.2，上限被「相邻棋子相切」截断。
-  stoneSize?: number;
-  currentBookmarked?: boolean;
-  rotation: BoardRotation; mirrored: boolean;
-  initialDepth?: number; disabled?: boolean;
-  /** 两段式落子（设置「点击确认落子」）：点空位先出圈，再点同一格才落子。 */
-  confirmPlacement?: boolean;
-  /** 人机对弈「提示卡」建议的那一手（只画圈）。 */
-  boardTheme?: BoardTheme; stoneTheme?: StoneTheme; boardOpacity?: number; stoneOpacity?: number; annotationHighlight?: AnnotationHighlight;
-  forbiddenMarkers?: Array<Position & { reason: string }>;
-  winningLines?: Position[][];
-  openingCandidates?: Position[];
-  analysisCandidates?: AiAnalysisCandidate[];
-  analysisContextKey?: string;
-  analysisCandidateMetric?: AnalysisCandidateMetric;
-  analysisPreviewLine?: Array<Position & { player: Player }>;
-  analysisPreviewSelection?: { contextKey: string; row: number; col: number } | null;
-  // 候选点胜率/评估分的小数位数（0-2），只影响圆标与面板文本。
-  analysisCandidateDecimals?: number;
-  analysisShowCandidates?: boolean;
-  // 候选变化预览是否画出各手之间的连线；默认关闭（带序号的预览棋子已足够表达变化图）。
-  analysisPreviewGuide?: boolean;
-  openingStage?: OpeningStage;
-  thinking?: boolean;
-  thinkingIndicatorPosition?: "corner" | "below";
-  onStopThinking?: () => void;
-  gestureZoomEnabled?: boolean; gestureSwipeEnabled?: boolean; gestureRotateEnabled?: boolean;
-  /** 双指旋转手势的步进回调（rotation 状态在 App，手势在 Board 内）。 */
-  onRotateStep?: (step: 0 | 90 | 270) => void;
-  /** 长按环形菜单开关与呼出回调（用户 09-17 第二批①）：长按已有棋子/右键触发。 */
-  radialMenuEnabled?: boolean;
-  /** 右键回退一步（用户 09-26）：返回 true 表示这次右键已被消费，调用方不要再弹环形菜单。 */
-  onStepBack?: () => boolean;
-  onRadialMenu?: (position: Position, clientX: number, clientY: number) => void;
-
-  motion?: BoardMotionState;
-  /** 公用「落子交互」方案：落子时在落点炸开（插进 #board）。全局动效或总开关关时为 null。 */
-  placeEffect?: EffectScheme | null;
-  /** 公用「棋子进场」方案：只剩刚落那一枚 .stone-piece 挂它的类名。全局动效或总开关关时为 null。 */
-  dropEffect?: EffectScheme | null;
-  feedback?: BoardFeedbackState | null;
-  result?: BoardResultState | null;
-  onPlay: (position: Position) => void; onVariation?: (nodeId: string) => void; onMark: (position: Position) => void;
-  onGestureStep?: (direction: -1 | 1) => void;
-  /** 结果横幅的「复盘本局」回调：仅人机对局出结局时由 App 传入。 */
-  onReview?: () => void;
-}) {
-  const safeCurrentId = document.nodes[currentId] ? currentId : document.rootId;
-  // The result banner stays until the player dismisses it; a new outcome (or a
-  // cleared board) brings it back.
-  const [resultDismissed, setResultDismissed] = useState(false);
-  useEffect(() => { setResultDismissed(false); }, [result?.kind, result?.label]);
-  const board = useMemo(() => boardAt(document, safeCurrentId), [document, safeCurrentId]);
-  /** 两段式落子的「待确认点」（用户 2026-10-13：点一下先出圈，再点才落子）。
-   *  ⚠ 必须在局面变化时清掉：悔棋／切分支／新开一局会让那个点不再是"我刚点过的位置"，
-   *    而 AI 或别的入口把子下到那儿时，圈会留在一个已经不能落子的格上。 */
-  const [pendingPoint, setPendingPoint] = useState<Position | null>(null);
-  useEffect(() => { setPendingPoint(null); }, [safeCurrentId, document]);
-  const pendingLive = pendingPoint !== null && !board[pendingPoint.row]?.[pendingPoint.col];
-  const path = useMemo(() => pathToNode(document, safeCurrentId), [document, safeCurrentId]);
-  let turn = 0;
-  const numbers = new Map<string, number | undefined>();
-  path.forEach((node) => {
-    if (node.move || node.passPlayer) turn += 1;
-    if (node.move) numbers.set(`${node.move.row},${node.move.col}`, turn > initialDepth ? turn - initialDepth : undefined);
-  });
-  const current = document.nodes[currentId] || document.nodes[document.rootId] || { id: document.rootId, parentId: null, children: [], move: null, comment: "", marks: [] };
-  const boardSize = document.metadata.boardSize || 15;
-  const currentPoint = current.move || current.anchor;
-  const currentPointKey = currentPoint ? `${currentPoint.row},${currentPoint.col}` : "";
-  const winningStoneKeys = useMemo(() => new Set(winningLines.flat().map((point) => `${point.row},${point.col}`)), [winningLines]);
-  const forbiddenByPoint = useMemo(() => new Map(forbiddenMarkers.map((point) => [`${point.row},${point.col}`, point.reason])), [forbiddenMarkers]);
-  const displayMarks = useMemo(() => symmetricMarksForDisplay(current.marks, board, boardSize), [current.marks, board, boardSize]);
-  const displayMarkKeys = useMemo(() => new Set(displayMarks.map((mark) => `${mark.row},${mark.col}`)), [displayMarks]);
-  const nativeDisplayMarks = useMemo(() => displayMarks.filter((mark) => mark.renLibNativeLabel), [displayMarks]);
-  const userDisplayMarks = useMemo(() => displayMarks.filter((mark) => !mark.renLibNativeLabel), [displayMarks]);
-  const markHighlightColor = annotationHighlightColor(annotationHighlight);
-  const markHighlightFilter = markHighlightColor ? "url(#annotationHighlightGlow)" : undefined;
-  const currentHasVisualMark = Boolean(
-    currentPoint && (
-      displayMarks.some((mark) => `${mark.row},${mark.col}` === currentPointKey)
-      || current.boardText
-      || current.renLibMark
-    ),
-  );
-  const occupiedPointKeys = useMemo(() => {
-    const result = new Set<string>();
-    board.forEach((row, rowIndex) => row.forEach((player, colIndex) => {
-      if (player) result.add(`${rowIndex},${colIndex}`);
-    }));
-    return result;
-  }, [board]);
-  // Board variations are canonicalized before any visual or interaction layer
-  // consumes them: only next moves from the current position, one empty-board
-  // intersection per target. Previous-ply siblings belong behind the cursor.
-  const variationNodes = useMemo(
-    () => renderableBoardVariationNodes(document, safeCurrentId, occupiedPointKeys, 512),
-    [document, occupiedPointKeys, safeCurrentId],
-  );
-  const variationNodeByPoint = useMemo(() => {
-    const result = new Map<string, RecordNode>();
-    variationNodes.forEach((node) => {
-      const point = node.move || node.anchor;
-      if (point) result.set(`${point.row},${point.col}`, node);
-    });
-    return result;
-  }, [variationNodes]);
-  const isNativeRenLib = isRenLibWebView(document);
-  const longPressTimer = useRef<number | null>(null);
-  // 长按环形菜单要按"手指在哪"定位菜单，而长按回调只有棋盘坐标——所以记下最后一次
-  // 指针屏幕位置（pointermove 更新，pointerdown 也算一次）。
-  const lastPointerX = useRef(0);
-  const lastPointerY = useRef(0);
-  const suppressedClickPoint = useRef<Position | null>(null);
-  const touchPoints = useRef(new Map<number, { x: number; y: number }>());
-  const gestureStartDistance = useRef<number | null>(null);
-  const gestureStartCenter = useRef<{ x: number; y: number } | null>(null);
-  const gestureStartScale = useRef(1);
-  // 双指旋转（用户 09-17 第二批②）：起点两指连线角度。拧过阈值就转 90° 并把基准
-  // 重置到当前角度（棘轮式）——继续拧可以连着转，而不是「一次手势只转一下」。
-  const gestureStartAngle = useRef<number | null>(null);
-  // 一次手势只转一格（用户 09-17 第二批②实测：不锁的话拧 100° 会连转 4 次回到原点，
-  // 手感像"失控"）。要再转就抬手重拧一次。
-  const gestureRotateHandled = useRef(false);
-  const gestureSwipeHandled = useRef(false);
-  const boardPanRef = useRef({ active: false, lastX: 0, lastY: 0, startX: 0, startY: 0, moved: false });
-  const touchBlockUntil = useRef(0);
-  // 本轮触摸交互里是否真的发生过手势（缩放/平移/滑动/多指）。只有它为真才吞掉
-  // 尾随的那次 click——原先「最后一根手指抬起就无条件吞 180ms」会让触摸设备在
-  // 开启手势后整块板落不了子（详见 applyGestureTouch 的说明）。
-  const gestureActiveRef = useRef(false);
-  const [boardScale, setBoardScale] = useState(1);
-  // 缩放容器与「围绕某点缩放」的锚点：滚轮/捏合都把光标位置记在这里，
-  // 等 React 提交新宽度后在 layout 阶段换算滚动量，保证指针下那一点不跑。
-  const boardScrollerRef = useRef<HTMLDivElement | null>(null);
-  const pendingZoomAnchor = useRef<{ x: number; y: number } | null>(null);
-  const previousScaleRef = useRef(1);
-  // 四边坐标缝宽度：默认 34 与改造前一致，调窄则把省下的空间让给棋盘本体。
-  const margin = clampBoardMargin(boardMargin, coordinateFontSize);
-  const gap = (BOARD_VIEWBOX - 2 * margin) / Math.max(1, boardSize - 1), end = BOARD_VIEWBOX - margin;
-  const coordLayout = coordinateLayout(margin, coordinateFontSize);
-  /* 实验室搬进来的材质：查得到就走数据路，查不到（本体现有那 14 盘 / 16 子）继续走
-     `.board-X` CSS 老路。两条路**刻意互斥** —— CSS 优先级高于呈现属性，同时用会被
-     旧规则悄悄盖掉，表现就是"改了数据没反应"。见 src/appearance/render.ts 的 LEGACY 名单。 */
-  const matBoard = newMaterialBoard(boardTheme);
-  const matStone = newMaterialStone(stoneTheme);
-  const matLine = matBoard ? boardLineProps(matBoard) : null;
-  const separateMaterialSurface = Boolean(matBoard?.motions.length);
-  // 棋子半径：自动大小仍按格距算（紧凑盘面多一点存在感、19–21 路仍看得清），
-  // 用户档位在此基础上缩放，再由 stoneRadiusFor 的相切上限兜住——推到头也不会压住邻子。
-  const stoneRadius = stoneRadiusFor(gap, stoneSize);
-  const stoneScale = stoneRadius / 15.6;
-  const visualPoint = useCallback((point: Position) => transformBoardPosition(point, boardSize, rotation, mirrored), [boardSize, mirrored, rotation]);
-  const visualXY = useCallback((point: Position) => {
-    const displayed = visualPoint(point);
-    return { x: margin + displayed.col * gap, y: margin + displayed.row * gap };
-  }, [gap, margin, visualPoint]);
-  /* 公用「落子交互」特效的宿主就是这个 <svg id="board">（用 ref，避免依赖全局
-     getElementById 撞上同名节点）。 */
-  const boardRef = useRef<SVGSVGElement | null>(null);
-  const boardCanvasRef = useRef<HTMLDivElement | null>(null);
-  /* 落子交互 spawn：与 boardMotion("place") 同源 —— 所有会落子的路径（人落、AI 应手、
-     开局、做题、草稿、回退后重下）都已经统一调 triggerBoardMotion("place")，在这里
-     按 version 去重即可，不必逐个 call site 埋点。
-     初始值取当前 version：Board 在切页/重挂后若 motion 仍是旧的 "place"，
-     不会把上一手的特效重炸一遍；之后每落一手 version+1 才真正 spawn。 */
-  const placedEffectVersion = useRef(motion?.version ?? -1);
-  useEffect(() => {
-    if (!placeEffect && !dropEffect) return;
-    if (motion?.kind !== "place") return;
-    if (placedEffectVersion.current === motion.version) return;
-    placedEffectVersion.current = motion.version;
-    const point = current.move;
-    const host = boardRef.current;
-    // 与进场类同一判定：这一事件必须属于当前节点，否则（撤销后 place 态还在、光标移到了
-    // 老子身上）会在别的位置凭空炸一次。
-    if (!point || !host || motion.at !== current.id) return;
-    // 几何全部取本体实际值：x/y 走 visualXY（已含旋转/镜像与可变 margin/gap），
-    // r 走本体 stoneRadius（不是实验室的 GAP*0.42），gridMin/gridMax 是网格起止，
-    // 「行光贯穿」靠它横贯整条行列。
-    const payload = { ...visualXY(point), r: stoneRadius, host, accent: effectAccent(isDarkBoard()), gridMin: margin, gridMax: end };
-    placeEffect?.spawn?.(placeEffect.id, payload);
-    /* 「棋子进场」那 4 套（dp-spin 拖尾 / dp-squash 冲击环 / dp-fall 扬尘 / dp-spiral 螺旋）
-       除了给子挂动画类，还各带一段插在棋子**下面**的伴随特效。之前这里只调了
-       placeEffect.spawn，drop 的 spawn 从没被叫过 —— 于是方案说明写着「落地扬尘」，
-       实盘和设置预览里都只有那颗子弹下来，特效一次都没出现。 */
-    dropEffect?.spawn?.(dropEffect.id, payload);
-  }, [motion?.kind, motion?.version, motion?.at, placeEffect, dropEffect, current.move, current.id, visualXY, stoneRadius, margin, end]);
-  const starPoints = boardSize === 15 ? [[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]] : boardSize === 19 ? [[3, 3], [3, 15], [9, 9], [15, 3], [15, 15]] : [[Math.floor(boardSize / 2), Math.floor(boardSize / 2)]];
-  const clampScale = useCallback((value: number) => clampBoardScale(value), []);
-  /** 放大期间把 `.board-scroller` 的高度冻在放大前那一档。
-   *  竖屏下这个容器没有固定高度：内容一放大它自己就被撑高（实测 410 → 590），
-   *  于是纵向无处可滚，锚点只能锚住横向 —— 用户 10-06 报的「缩放固定从左上角」就是这条。
-   *  必须在**改 scale 之前**量这个高度：等布局算完再量，容器已经变高了。 */
-  const [frozenScrollerHeight, setFrozenScrollerHeight] = useState(0);
-  // 必须走 state 而不是直接写 style：`boardScrollerStyle` 每次渲染都会重新赋 style，
-  // 命令式设的 maxHeight 会被冲掉（第一版就是这么写的，实测完全没生效）。
-  const freezeScrollerForZoom = useCallback(() => {
-    const scroller = boardScrollerRef.current;
-    if (!scroller) return;
-    setFrozenScrollerHeight((current) => current || scroller.clientHeight);
-  }, []);
-  const releaseScrollerFreeze = useCallback(() => setFrozenScrollerHeight(0), []);
-  const resetScale = useCallback(() => {
-    touchPoints.current.clear();
-    gestureStartDistance.current = null;
-    gestureStartCenter.current = null;
-    gestureStartScale.current = 1;
-    gestureSwipeHandled.current = false;
-    gestureActiveRef.current = false;
-    touchBlockUntil.current = 0;
-    releaseScrollerFreeze();
-    setBoardScale(1);
-  }, [releaseScrollerFreeze]);
-  /**
-   * 手势/滚轮缩放期间**只改 transform**，松手（或滚轮停顿）才提交一次 React 状态。
-   *
-   * 为什么（2026-10-15 用户报「放大时棋盘闪烁、引擎计算时也闪」）：原来每动一步都
-   * `setBoardScale` → 棋盘整棵 React 树重建 + 按新宽度重新光栅化。生产包实测每一步
-   * 脚本 200–500ms、光栅尖峰 326ms（`qa/tmp-zoom-flicker.mjs`：p95 帧间隔 133ms、
-   * 最长 450ms、20+ 帧超 50ms），于是肉眼看到闪。改成：手势中只写一条 CSS transform
-   * （合成器层面，不重建树、不重新光栅化），锚点用 transform-origin 的百分比表达
-   * （与提交时 `zoomAnchorScroll` 用的是同一个锚点，所以松手前后视觉一致）。
-   * 附带好处：缩放期间 React 一次都不 render。
-   */
-  const liveScaleRef = useRef<number | null>(null);
-  const liveCommitTimer = useRef<number | null>(null);
-  const applyLiveScale = useCallback((next: number, anchor: { x: number; y: number }) => {
-    const svg = boardCanvasRef.current;
-    const scroller = boardScrollerRef.current;
-    if (!svg || !scroller) return;
-    const ratio = next / previousScaleRef.current;
-    const width = svg.clientWidth || 1;
-    const height = svg.clientHeight || 1;
-    const fracX = Math.min(100, Math.max(0, ((scroller.scrollLeft + anchor.x) / width) * 100));
-    const fracY = Math.min(100, Math.max(0, ((scroller.scrollTop + anchor.y) / height) * 100));
-    svg.style.transformOrigin = `${fracX.toFixed(3)}% ${fracY.toFixed(3)}%`;
-    svg.style.transform = `scale(${ratio.toFixed(4)})`;
-    svg.style.willChange = "transform";
-    liveScaleRef.current = next;
-  }, []);
-  const commitLiveScale = useCallback(() => {
-    if (liveCommitTimer.current !== null) { window.clearTimeout(liveCommitTimer.current); liveCommitTimer.current = null; }
-    const live = liveScaleRef.current;
-    if (live === null) return;
-    liveScaleRef.current = null;
-    const svg = boardCanvasRef.current;
-    if (svg) { svg.style.transform = ""; svg.style.transformOrigin = ""; svg.style.willChange = ""; }
-    setBoardScale(live);
-  }, []);
-  /** 滚轮没有「结束」事件：停顿 160ms 视为一次缩放结束，那时才提交。 */
-  const scheduleLiveScaleCommit = useCallback(() => {
-    if (liveCommitTimer.current !== null) window.clearTimeout(liveCommitTimer.current);
-    liveCommitTimer.current = window.setTimeout(() => { liveCommitTimer.current = null; commitLiveScale(); }, 160);
-  }, [commitLiveScale]);
-  // 触摸手势与点按的共处规则（2026-09-15 修 BUG：开手势后落不了子）：
-  // 浏览器处理一次点按时，click 紧跟在 pointerup 之后几毫秒到达。这里原先在
-  // 最后一根手指抬起时**无条件**设 180ms 闸门，于是 .board-hit 的 onClick 永远
-  // 被 isTouchGestureBlocked() 判掉——触摸设备上只要打开「双指缩放/双指滑动」，
-  // 整块棋盘就再也落不了子（鼠标 pointerType=mouse 根本走不到这个分支，所以
-  // 桌面手工和门禁都测不出来）。现在改成：只有本轮交互真的产生了缩放/平移/滑动，
-  // 或多指同时按过，才吞掉尾随的那次 click；纯点按一律放行。
-  const endGestureInteraction = useCallback(() => {
-    gestureStartDistance.current = null;
-    gestureStartCenter.current = null;
-    gestureStartScale.current = 1;
-    gestureSwipeHandled.current = false;
-    // 手势结束才把手势期间的 transform 缩放**提交**成真实宽度（一次 React 渲染），
-    // 见 applyLiveScale 的注释：手势中每步 setState 会让整棵棋盘树重建 → 闪。
-    commitLiveScale();
-    if (gestureActiveRef.current) touchBlockUntil.current = Math.max(touchBlockUntil.current, Date.now() + 260);
-    gestureActiveRef.current = false;
-  }, [commitLiveScale]);
-  // 手指可能在棋盘外抬起（双指捏合时手指漂出板外很常见），这时 SVG 上的
-  // pointerupCapture 收不到 → 残留一个「按着的手指」把交互永久判成手势中，
-  // 只有换文档触发 resetScale 才恢复（用户原话「要新建一个局面才行」）。
-  // pointerup/pointercancel 会冒泡到 window，用它兜底；两边都调同一个收尾函数，
-  // 靠 Map.delete 的返回值保证只执行一次。
-  useEffect(() => {
-    if (!gestureZoomEnabled && !gestureSwipeEnabled) return;
-    const release = (event: PointerEvent) => {
-      if (event.pointerType !== "touch") return;
-      if (!touchPoints.current.delete(event.pointerId)) return;
-      boardPanRef.current.active = false;
-      if (touchPoints.current.size > 0) return;
-      endGestureInteraction();
-    };
-    window.addEventListener("pointerup", release, true);
-    window.addEventListener("pointercancel", release, true);
-    return () => {
-      window.removeEventListener("pointerup", release, true);
-      window.removeEventListener("pointercancel", release, true);
-    };
-  }, [endGestureInteraction, gestureSwipeEnabled, gestureZoomEnabled]);
-  const applyGestureTouch = useCallback((event: ReactPointerEvent<SVGElement | HTMLDivElement>, kind: "down" | "move" | "up" | "cancel") => {
-    if (event.pointerType !== "touch" || (!gestureZoomEnabled && !gestureSwipeEnabled && !gestureRotateEnabled)) return;
-    const point = { x: event.clientX, y: event.clientY };
-    if (kind === "down") {
-      touchPoints.current.set(event.pointerId, point);
-      // 多指同时按在板上即视为手势交互，全部抬起前都不落子。
-      if (touchPoints.current.size > 1) gestureActiveRef.current = true;
-      if (boardScale > 1.01) {
-        boardPanRef.current = { active: true, lastX: point.x, lastY: point.y, startX: point.x, startY: point.y, moved: false };
-      }
-    } else if (kind === "move") {
-      if (!touchPoints.current.has(event.pointerId)) return;
-      if (boardScale > 1.01 && touchPoints.current.size === 1 && boardPanRef.current.active) {
-        const scroller = event.currentTarget.parentElement;
-        const dx = point.x - boardPanRef.current.lastX;
-        const dy = point.y - boardPanRef.current.lastY;
-        // 按「离按下点多远」判拖动：逐帧 2px 抖动会把放大后的一次正常点按误判成拖动。
-        if (Math.abs(point.x - boardPanRef.current.startX) + Math.abs(point.y - boardPanRef.current.startY) > 8) boardPanRef.current.moved = true;
-        if (scroller) { scroller.scrollLeft -= dx; scroller.scrollTop -= dy; }
-        if (boardPanRef.current.moved) { gestureActiveRef.current = true; touchBlockUntil.current = Date.now() + 260; }
-        boardPanRef.current.lastX = point.x; boardPanRef.current.lastY = point.y;
-      }
-      touchPoints.current.set(event.pointerId, point);
-    } else {
-      if (!touchPoints.current.delete(event.pointerId)) return;
-      boardPanRef.current.active = false;
-      if (touchPoints.current.size === 0) { endGestureInteraction(); return; }
-    }
-    if (touchPoints.current.size < 2) {
-      gestureStartDistance.current = null;
-      gestureStartCenter.current = null;
-      gestureStartScale.current = 1;
-      gestureStartAngle.current = null;
-      gestureRotateHandled.current = false;
-      gestureSwipeHandled.current = false;
-      return;
-    }
-    const [first, second] = Array.from(touchPoints.current.values());
-    const distance = Math.hypot(first.x - second.x, first.y - second.y) || 1;
-    const center = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
-    if (gestureStartDistance.current === null || kind === "down") {
-      gestureStartDistance.current = distance;
-      gestureStartCenter.current = center;
-      gestureStartScale.current = boardScale;
-      gestureStartAngle.current = pointerAngle(first, second);
-      gestureRotateHandled.current = false;
-      gestureSwipeHandled.current = false;
-      return;
-    }
-    if (gestureZoomEnabled) {
-      const nextScale = clampScale(gestureStartScale.current * (distance / gestureStartDistance.current));
-      if (Math.abs(nextScale - boardScale) > 0.01) {
-        gestureActiveRef.current = true;
-        // 锚点 = 两指中心相对滚动容器的位置，交给下面那个 useLayoutEffect 做「围着这一点放大」。
-        // 原先这里只有 setBoardScale，所以放大永远从**左上角**长出去（用户 10-06 在安卓上报的
-        // 「固定的缩放的是左上角，而不是随心所欲」）；桌面 Ctrl+滚轮那条一直是锚定的，
-        // 所以这个手感问题只在手机/平板上出现。
-        const scroller = boardScrollerRef.current;
-        if (scroller) {
-          const box = scroller.getBoundingClientRect();
-          pendingZoomAnchor.current = { x: center.x - box.left, y: center.y - box.top };
-          freezeScrollerForZoom();
-          applyLiveScale(nextScale, pendingZoomAnchor.current);
-        }
-      }
-    }
-    const startCenter = gestureStartCenter.current || center;
-    const deltaX = center.x - startCenter.x;
-    const deltaY = center.y - startCenter.y;
-    // 双指旋转（用户 09-17 第二批②）：与缩放、切手共用同一套基准与互斥判据——
-    // 「没在缩放」（双指距离变化 < 26）且「不是横向滑动」（|deltaX| 未达切手阈值）
-    // 才认旋转，否则三个手势会互相抢。转完重置角度基准，实现棘轮式连续旋转。
-    if (gestureRotateEnabled && !gestureRotateHandled.current && gestureStartAngle.current !== null && Math.abs(distance - gestureStartDistance.current) < 26 && Math.abs(deltaX) < 72) {
-      const delta = normalizeAngleDelta(pointerAngle(first, second) - gestureStartAngle.current);
-      const step = rotationStepForAngleDelta(delta);
-      if (step !== 0) {
-        gestureRotateHandled.current = true;
-        gestureActiveRef.current = true;
-        touchBlockUntil.current = Date.now() + 260;
-        onRotateStep?.(step);
-      }
-    }
-    if (gestureSwipeEnabled && !gestureSwipeHandled.current && onGestureStep && Math.abs(deltaX) > 72 && Math.abs(deltaX) > Math.abs(deltaY) * 1.35 && Math.abs(distance - gestureStartDistance.current) < 26) {
-      gestureSwipeHandled.current = true;
-      gestureActiveRef.current = true;
-      touchBlockUntil.current = Date.now() + 260;
-      onGestureStep(deltaX < 0 ? 1 : -1);
-    }
-  }, [boardScale, clampScale, endGestureInteraction, freezeScrollerForZoom, gestureSwipeEnabled, gestureZoomEnabled, gestureRotateEnabled, onRotateStep, onGestureStep]);
-  // 手势中（多指按着 / 正在拖动）或刚结束的 260ms 内不落子；单纯点按不受影响。
-  const isTouchGestureBlocked = () => touchBlockUntil.current > Date.now() || gestureActiveRef.current;
-  // 桌面端的「双指缩放」不是 touch 指针事件，而是 Ctrl/⌘+滚轮——触摸板捏合在
-  // Chromium/WebKit 里就是带 ctrlKey 的 wheel。只听 touch 的话，装了手势却在电脑上
-  // 一点反应都没有（这条是用户报「棋盘不能缩放了」的一半原因）。wheel 必须用非
-  // passive 的原生监听：React 的 onWheel 是 passive 的，preventDefault 会被忽略，
-  // 浏览器的页面缩放会跟着一起放大。
-  useEffect(() => {
-    const scroller = boardScrollerRef.current;
-    if (!scroller || !gestureZoomEnabled) return;
-    const onWheel = (event: WheelEvent) => {
-      if (!shouldZoomOnWheel(event)) return;
-      event.preventDefault();
-      const box = scroller.getBoundingClientRect();
-      pendingZoomAnchor.current = { x: event.clientX - box.left, y: event.clientY - box.top };
-      freezeScrollerForZoom();
-      const factor = event.deltaY < 0 ? WHEEL_ZOOM_STEP : 1 / WHEEL_ZOOM_STEP;
-      applyLiveScale(clampBoardScale((liveScaleRef.current ?? previousScaleRef.current) * factor), pendingZoomAnchor.current);
-      scheduleLiveScaleCommit();
-    };
-    scroller.addEventListener("wheel", onWheel, { passive: false });
-    return () => scroller.removeEventListener("wheel", onWheel);
-  }, [freezeScrollerForZoom, gestureZoomEnabled]);
-  // 提交新宽度之后再换算滚动量：这里才拿得到新的 scrollWidth/scrollHeight，
-  // 也才能把「锚点在内容里的那一处」重新贴回原来的视口位置。
-  // 提交新宽度之后再补滚动量：这时才拿得到新的 scrollWidth/scrollHeight，
-  // 也才能把「锚点在内容里的那一处」换算到新滚动量上，否则手指原位会跳回左上角。
-  useLayoutEffect(() => {
-    const scroller = boardScrollerRef.current;
-    const anchor = pendingZoomAnchor.current;
-    const fromScale = previousScaleRef.current;
-    previousScaleRef.current = boardScale;
-    if (!scroller || !anchor || fromScale === boardScale) return;
-    pendingZoomAnchor.current = null;
-    const next = zoomAnchorScroll({
-      anchorX: anchor.x, anchorY: anchor.y,
-      scrollLeft: scroller.scrollLeft, scrollTop: scroller.scrollTop,
-      fromScale, toScale: boardScale,
-    });
-    scroller.scrollLeft = next.left;
-    scroller.scrollTop = next.top;
-    if (boardScale <= 1.01) releaseScrollerFreeze();
-  }, [boardScale, releaseScrollerFreeze]);
-  useEffect(() => {
-    resetScale();
-  }, [document.id, resetScale]);
-  // 开启棋盘手势时把浏览器的触摸手势让开：否则一次捏合会同时触发页面缩放
-  // （实测页面被放到 144%）与棋盘缩放，叠在一起。“pan-x pan-y” 保留单指滚动、
-  // 但把 pinch-zoom 从浏览器手里拿走；已经放大时改成 none，平移完全交给上面
-  // 的 boardPanRef 逻辑，避免与浏览器滚动打架。
-  const gestureTouchAction = (!gestureZoomEnabled && !gestureSwipeEnabled && !gestureRotateEnabled) ? undefined : (boardScale > 1.01 ? "none" : "pan-x pan-y");
-  const boardZoomed = boardScale > 1.01;
-  // 放大后必须把棋盘**装进一个定高滚动区**：否则 SVG 会把它所在的滚动容器一起撑高
-  // （实测 235% 时容器 clientHeight 跟着变成 964px），容器永远不出现纵向溢出，于是
-  // 上面的平移逻辑无处可滚、而 touch-action:none 又挡住了页面滚动 —— 放大的下半张
-  // 棋盘根本够不到。定高之后捏合/拖动就是标准的「地图式」行为：容器内两轴都能平移，
-  // 页面高度不再变化。
-  // 放大时容器高度冻在放大前那一档：原先 410 → 615 的跳变会让锚点的参考系自己动，
-  // 于是横向锚得住、纵向跑（用户 10-06 报的「缩放固定从左上角」）。
-  /** 容器样式：① 放大时冻高度（下面那段历史注释说的锚点问题）；② 把**坐标带占整块棋盘的比例**
-   *  交给 CSS —— 「思考中」浮标用它把自身高度收进坐标带里，而不是写死 22px。
-   *  写死的版本在小屏越线：360×640 棋盘 292px 高、带子只有 17.4px，22px 的浮标压进第一行 5.6px；
-   *  844×390 越 7.7px（右下角那一档同样越，只是它压的是最后一行）——用户 10-13 要的就是"不占棋盘"。 */
-  const boardScrollerStyle = {
-    "--board-axis-band-frac": (margin / 572).toFixed(4),
-    ...(boardZoomed ? { maxHeight: frozenScrollerHeight ? `${frozenScrollerHeight}px` : "max(260px, calc(100dvh - 300px))" } : {}),
-  } as React.CSSProperties;
-  /**
-   * 静态棋盘层（棋子）：单独 memo（2026-10-15）。
-   *
-   * 为什么：引擎思考期间每 ~100ms 推一次分析，父组件重渲染时**棋子这棵子树内容根本没变**，
-   * 却每次都跟着重建（百子盘金钻棋子 ≈700+ 元素/次；缩放那轮量到单次重渲染 200–500ms）。
-   * 用户看到的「引擎计算时一闪一闪」就是这条：memo 之后分析 tick 只重画叠层（候选点/预览）。
-   *
-   * 依赖用**内容签名**而不是一串对象引用（`numbers` 每次渲染都是新 Map、`motion` 同理），
-   * 并且**刻意宁可多列**：多列只是多重建一次，漏列才会出现「棋子不更新」那种更难查的 bug。
-   * 改动这几层的 JSX 时，**必须同时改这个签名**。
-   */
-  const staticBoardKey = JSON.stringify([
-    board, current.move ?? null, [...winningStoneKeys].sort(),
-    path.length, initialDepth, document.id, current.id,
-    stoneTheme, matStone ?? null, stoneRadius, stoneScale, stoneOpacity,
-    showNumbers, showLastMove, currentBookmarked, currentHasVisualMark, hasNativeAnnotation,
-    annotationHighlight ?? null, feedback ?? null, result?.kind ?? null,
-    motion ? `${motion.at ?? ""},${motion.kind ?? ""},${motion.version}` : "",
-    placeEffect?.id ?? "", dropEffect?.id ?? "",
-    rotation, mirrored, largeBoard, boardSize, margin, gap, gridLineWidth, coordinateFontSize, boardTheme,
-  ]);
-  const stoneLayer = useMemo(() => (
-board.flatMap((row, rowIndex) => row.map((player, colIndex) => {
-           if (!player) return null;
-           const { x, y } = visualXY({ row: rowIndex, col: colIndex });
-          const number = numbers.get(`${rowIndex},${colIndex}`), isLast = current.move?.row === rowIndex && current.move?.col === colIndex;
-          const isWinningStone = winningStoneKeys.has(`${rowIndex},${colIndex}`);
-           const jewelMaterial = stoneTheme === "gold-diamond" ? (player === "black" ? "diamond" : "gold") : stoneTheme;
-           const stoneGradient = jewelMaterial === "classic" ? (player === "black" ? "blackStone" : "whiteStone") : `${player === "black" ? "blackStone" : "whiteStone"}-${jewelMaterial}`;
-          const notebookRotation = ((rowIndex * 7 + colIndex * 11) % 9) - 4;
-          /* 实验室材质的子：整段 markup 由数据里的 stone() 生成（它只认 x/y/r/player）。
-             外面的 .stone-piece 外壳（缩放、透明度、胜利环、手数、当前手标记）照用本体的。 */
-          const stoneGraphic = matStone
-            ? <SvgHtml tag="g" className="material-stone" html={stoneMarkup(matStone, x, y, stoneRadius, player === "black" ? 1 : 2, isLast, isWinningStone)} />
-            : stoneTheme === "notebook"
-            ? <g className={`notebook-stone ${player}`} transform={`translate(${x} ${y}) rotate(${notebookRotation})`} filter="url(#notebookBrush)">
-                {player === "black"
-                  ? <><path d="M-14-10C-12-13-10-14-8-12C-1-5 6 3 14 10C16 12 14 15 11 14C3 8-5 1-13-7C-15-8-15-9-14-10Z"/><path d="M11-14C14-15 16-12 14-9C8-2 1 5-8 13C-10 15-14 13-13 10C-5 2 3-6 11-14Z"/><path className="notebook-stone-dry" d="M-11-9C-5-3 3 5 11 10M10-11C4-4-3 4-10 11"/></>
-                  : <><path d="M-15-2C-16-4-13-6-11-4L-2 5C3-3 8-12 13-17C15-19 18-17 16-13C11-4 6 7 1 14C0 16-3 16-5 13L-15 2C-16 1-16 0-15-2Z"/><path className="notebook-stone-dry" d="M-12-1C-8 3-4 8-1 11C4 2 9-8 14-15"/></>}
-              </g>
-             : stoneTheme === "terminal"
-               ? <g className={`terminal-stone ${player}`}><circle cx={x} cy={y} r="15.6" className="terminal-stone-disc"/></g>
-               : stoneTheme === "kawaii"
-                 ? <g className={`kawaii-stone ${player}`}>
-                     <circle cx={x} cy={y} r="15.6" fill={`url(#${stoneGradient})`} className="stone kawaii-stone-disc"/>
-                     <path d={`M ${x - 11} ${y - 6} Q ${x - 13} ${y - 16} ${x - 8} ${y - 13} L ${x - 4} ${y - 9} M ${x + 11} ${y - 6} Q ${x + 13} ${y - 16} ${x + 8} ${y - 13} L ${x + 4} ${y - 9}`} className="kawaii-stone-ears"/>
-                     {!showNumbers && <><ellipse cx={x - 5.2} cy={y - 1.1} rx="1.55" ry="2.15" className="kawaii-eye"/><ellipse cx={x + 5.2} cy={y - 1.1} rx="1.55" ry="2.15" className="kawaii-eye"/>
-                     <path d={`M ${x - 3} ${y + 3} Q ${x - 1.5} ${y + 6} ${x} ${y + 3.5} Q ${x + 1.5} ${y + 6} ${x + 3} ${y + 3}`} className="kawaii-mouth"/></>}
-                     <ellipse cx={x - 9} cy={y + 4} rx="2.6" ry="1.25" className="kawaii-blush"/><ellipse cx={x + 9} cy={y + 4} rx="2.6" ry="1.25" className="kawaii-blush"/>
-                     <path d={`M ${x - 6} ${y - 11} Q ${x} ${y - 14} ${x + 5} ${y - 11}`} fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" opacity=".65"/>
-                   </g>
-               : stoneTheme === "snow"
-                 ? <g className={`snow-crystal-stone ${player}`}>
-                     <circle cx={x} cy={y} r="15.8" fill={`url(#${stoneGradient})`} className="stone snow-crystal-base"/>
-                     <path d={`M ${x} ${y - 15} L ${x + 10.8} ${y - 10.8} L ${x + 15} ${y} L ${x + 10.2} ${y + 11.2} L ${x} ${y + 15.4} L ${x - 10.8} ${y + 10.8} L ${x - 15.2} ${y} L ${x - 10.4} ${y - 11.1} Z`} className="snow-crystal-rim"/>
-                     <path d={`M ${x} ${y - 14} L ${x - 4.2} ${y - 2} L ${x - 13} ${y} L ${x - 3.5} ${y + 3.2} L ${x} ${y + 14} L ${x + 3.8} ${y + 3} L ${x + 13.4} ${y} L ${x + 3.6} ${y - 2.8} Z`} className="snow-crystal-facet"/>
-                     <path d={`M ${x} ${y - 10} V ${y + 10} M ${x - 8.7} ${y - 5} L ${x + 8.7} ${y + 5} M ${x + 8.7} ${y - 5} L ${x - 8.7} ${y + 5}`} className="snow-crystal-snowflake"/>
-                     <path d={`M ${x - 9} ${y - 10} L ${x - 4} ${y - 13.2} L ${x - 1} ${y - 9.5} L ${x - 5.5} ${y - 6.5} Z`} className="snow-crystal-glint"/>
-                   </g>
-               : (stoneTheme === "gold-diamond" || stoneTheme === "gold" || stoneTheme === "diamond")
-                 ? <g className={`jewel-stone ${player} material-${jewelMaterial}`}>
-                     <circle cx={x} cy={y} r="15.6" fill={`url(#${stoneGradient})`} className="stone"/>
-                     {/* 12 个面片走 <defs> 模板 + <use> 平移（元素数 18→7，见 defs 里的注释） */}
-                     <use href={`#jewel-facets-${jewelMaterial === "gold" ? "gold" : "diamond"}`} transform={`translate(${x} ${y})`}/>
-                     <circle cx={x} cy={y} r="7.5" fill="none" stroke={jewelMaterial === "gold" ? "#fff2be" : "#fff"} strokeWidth=".55" opacity=".3"/>
-                     <path d={`M ${x - 11} ${y - 8} L ${x - 5} ${y - 12} M ${x + 9} ${y + 7} L ${x + 6} ${y + 11}`} fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" opacity=".85"/>
-                   </g>
-               : <circle cx={x} cy={y} r="15.6" fill={`url(#${stoneGradient})`} className={`stone ${player}`}/>;
-          // 只有「这一次落子的那一枚」才挂进场类：isLast 只按落点判断，光标自己移动
-          // （撤销 / 重做 / 回退 / 跳手）时它会指到已经在场上的老子，所以还要 motion.at
-          // 对上当前节点。motion.version 参与 key，换手即重挂，动画必定重放。
-          const motionHere = isLast && motion?.kind === "place" && motion.at === current.id;
-          // 没有开「棋子进场」就**不播任何东西**，落子瞬间出现（用户 10-04：那个内置的 140ms 弹一下
-          // 就是「看着卡」的来源，去掉；想要进场动效请在公用效果里打开「棋子进场」）。
-          const motionClass = motionHere ? (dropEffect ? dropEffect.id : "") : "";
-           const outlineOpacity = stoneTheme === "notebook" ? 0 : Math.max(0, (1 - stoneOpacity) * .72);
-           return <g key={`stone-${rowIndex}-${colIndex}${motionHere ? `-${motion.version}` : ""}`} filter="url(#stoneShadow)" className={`stone-piece ${isWinningStone ? "winning-stone" : ""} ${motionClass}`}><g className="stone-body" transform={`translate(${x} ${y}) scale(${stoneScale}) translate(${-x} ${-y})`} style={{ opacity: stoneOpacity }}>{stoneGraphic}</g>{outlineOpacity > 0 && <circle cx={x} cy={y} r={stoneRadius + .1} className={`stone-visibility-outline ${player}`} style={{ opacity: outlineOpacity }}/>} {isWinningStone && <circle cx={x} cy={y} r={stoneRadius * 1.22} className="winning-stone-ring"/>}{showNumbers && <text x={x} y={y + stoneRadius * .28} className={`move-number ${player}${isLast && showLastMove ? " last-move-number" : ""}`} style={{ fontSize: `${Math.max(8, stoneRadius * .64) * moveNumberScale}px` }}>{number}</text>}{isLast && showLastMove && !showNumbers && !currentHasVisualMark && (stoneTheme === "notebook" ? <path d={`M ${x - stoneRadius * .45} ${y + stoneRadius * 1.08} Q ${x} ${y + stoneRadius * 1.28} ${x + stoneRadius * .52} ${y + stoneRadius * 1.02}`} className="notebook-last-mark"/> : <circle cx={x} cy={y} r={Math.max(3, stoneRadius * .25)} className="last-dot"/>)}{isLast && hasNativeAnnotation(current) && <g className="comment-indicator" aria-label="此步有注释"><path className="comment-bubble-tail" d={`M ${x + stoneRadius * .5} ${y + stoneRadius * .93} L ${x + stoneRadius * .43} ${y + stoneRadius * 1.15} L ${x + stoneRadius * .7} ${y + stoneRadius * .93} Z`}/><rect className="comment-bubble" x={x + stoneRadius * .33} y={y + stoneRadius * .48} width={stoneRadius * .74} height={stoneRadius * .48} rx={stoneRadius * .15}/><circle className="comment-dot" cx={x + stoneRadius * .52} cy={y + stoneRadius * .72} r={stoneRadius * .07}/><circle className="comment-dot" cx={x + stoneRadius * .7} cy={y + stoneRadius * .72} r={stoneRadius * .07}/><circle className="comment-dot" cx={x + stoneRadius * .88} cy={y + stoneRadius * .72} r={stoneRadius * .07}/></g>}{isLast && currentBookmarked && <g className="bookmark-indicator" aria-label="此局面已保存分支书签"><path d={`M ${x - stoneRadius} ${y - stoneRadius} h ${stoneRadius * .67} v ${stoneRadius * .8} l -${stoneRadius * .33} -${stoneRadius * .2} -${stoneRadius * .33} ${stoneRadius * .2} z`}/></g>}</g>;
-        }))
-  ), [staticBoardKey]);
-
-  /**
-   * 静态几何层（网格 / 星位 / 坐标）单独 memo（2026-10-15）：这三层的输入全是纯几何量，
-   * 却在每次父组件重渲染时跟着重建（约 250 个元素/次）。引擎思考期间每 ~100ms 推一次分析，
-   * 这些重建纯属浪费——用户报的「落子初期很容易闪、过一会就稳、再落子又闪」（更新越密越闪）
-   * 要的就是少做这种无谓重建。**点击层（board-hit 225 格）故意不 memo**：它挂着长按/环形菜单/
-   * 两段式落子那套交互逻辑、依赖面广，冻错了会「点不动」，风险不值得。
-   * ⚠ 改这三层的 JSX 时必须同时改下面的签名。
-   */
-  const boardGeometryKey = JSON.stringify([
-    boardSize, margin, gap, end, gridLineWidth, coordinateFontSize, showCoordinates,
-    coordLayout.topY, coordLayout.bottomY, coordLayout.leftX, coordLayout.rightX,
-    matLine?.stroke ?? "", matLine?.opacity ?? 0, matLine?.star ?? "", matLine?.starOpacity ?? 0,
-    starPoints,
-  ]);
-  const gridLayer = useMemo(() => (Array.from({ length: boardSize }, (_, index) => <g key={index} className="grid-lines" style={matLine ? { strokeWidth: gridLineWidth, stroke: matLine.stroke, opacity: matLine.opacity } : { strokeWidth: gridLineWidth }}><line x1={margin} y1={margin + index * gap} x2={end} y2={margin + index * gap}/><line x1={margin + index * gap} y1={margin} x2={margin + index * gap} y2={end}/></g>)), [boardGeometryKey]);
-  const starLayer = useMemo(() => (starPoints.map(([row, col]) => <circle key={`${row}-${col}`} cx={margin + col * gap} cy={margin + row * gap} r="4.2" className="star" style={matLine ? { fill: matLine.star, opacity: matLine.starOpacity } : undefined}/>)), [boardGeometryKey]);
-  const coordinateLayer = useMemo(() => (showCoordinates && Array.from({ length: boardSize }, (_, index) => <g key={`coord-${index}`} className="coordinates"><text style={{ fontSize: coordinateFontSize }} x={margin + index * gap} y={coordLayout.topY}>{columnName(index)}</text><text style={{ fontSize: coordinateFontSize }} x={margin + index * gap} y={coordLayout.bottomY}>{columnName(index)}</text><text style={{ fontSize: coordinateFontSize }} x={coordLayout.leftX} y={margin + index * gap + 3}>{boardSize - index}</text><text style={{ fontSize: coordinateFontSize }} x={coordLayout.rightX} y={margin + index * gap + 3}>{boardSize - index}</text></g>)), [boardGeometryKey]);
-  return (
-    <div ref={boardScrollerRef} style={boardScrollerStyle} className={`board-scroller board-${boardTheme} stones-${stoneTheme} ${largeBoard ? "is-large" : ""} ${boardZoomed ? "is-zoomed" : ""}`.trim()} data-rotation={rotation} data-mirrored={mirrored ? "true" : "false"}>
-      {boardScale > 1.01 && <button type="button" className="board-zoom-reset" onClick={resetScale} aria-label="重置棋盘缩放" title="重置棋盘缩放"><RotateCw size={14}/><span>{Math.round(boardScale * 100)}%</span></button>}
-      <div ref={boardCanvasRef} className="board-canvas" style={{ width: `${Math.round(boardScale * 100)}%`, minWidth: `${Math.round(boardScale * 100)}%`, maxWidth: "none" }}>
-       {separateMaterialSurface && matBoard && <BoardMaterialSurface material={matBoard} boardSize={boardSize} margin={margin} gap={gap} opacity={boardOpacity} />}
-       <svg id="board" ref={boardRef} className="renju-board" viewBox="0 0 572 572" role="grid" aria-label={`${boardSize}路五子棋棋盘`} style={{ width: "100%", minWidth: "100%", maxWidth: "none", ...(gestureTouchAction ? { touchAction: gestureTouchAction } : {}) }} onPointerDownCapture={(event) => { applyGestureTouch(event, "down"); }} onPointerMoveCapture={(event) => { applyGestureTouch(event, "move"); }} onPointerUpCapture={(event) => { applyGestureTouch(event, "up"); }} onPointerCancelCapture={(event) => { applyGestureTouch(event, "cancel"); }}>
-        <defs>
-          <radialGradient id="blackStone" cx="30%" cy="24%"><stop offset="0" stopColor="#5b5a55"/><stop offset=".42" stopColor="#242420"/><stop offset="1" stopColor="#090a09"/></radialGradient>
-          <radialGradient id="whiteStone" cx="30%" cy="24%"><stop offset="0" stopColor="#fffef8"/><stop offset=".6" stopColor="#e8e2d5"/><stop offset="1" stopColor="#aaa397"/></radialGradient>
-          <radialGradient id="blackStone-jade" cx="30%" cy="24%"><stop offset="0" stopColor="#6ba98a"/><stop offset=".45" stopColor="#1f5943"/><stop offset="1" stopColor="#0e2b22"/></radialGradient>
-          <radialGradient id="whiteStone-jade" cx="30%" cy="24%"><stop offset="0" stopColor="#f8fffb"/><stop offset=".55" stopColor="#b8dfcd"/><stop offset="1" stopColor="#6fa88d"/></radialGradient>
-          {/* 金/钻棋子的 12 个面片（2026-10-15）：原来每颗子各画 12 个 polygon（实测每颗 18 个元素、
-              百子盘每次重渲染要重建 ~2500 个元素，引擎每 100ms 推一次分析就卡一次 → 「一闪一闪」）。
-              这些面片的几何与透明度对**同材质的每颗子逐值相同**，所以抽成一份 `<defs>` 模板、
-              每颗子用 `<use>` 平移引用：元素数 18 → 7，像素结果不变（改完用棋盘像素指纹逐位比对过）。
-              注意模板以**原点为中心**（面片点用 cos/sin 偏移），位置通过 `<use transform="translate(x y)">`
-              施加 —— 与原来「在绝对坐标上算点」数学等价。 */}
-          <g id="jewel-facets-gold">
-            {Array.from({ length: 12 }, (_, facet) => {
-              const a = facet * Math.PI / 6, b = (facet + 1) * Math.PI / 6;
-              const pt = (angle: number, radius: number) => `${(Math.cos(angle) * radius).toFixed(3)},${(Math.sin(angle) * radius).toFixed(3)}`;
-              return <polygon key={facet} points={`${pt(a, 14.6)} ${pt(b, 14.6)} ${pt(b, 7.5)} ${pt(a, 7.5)}`} fill={facet % 3 === 0 ? "#fff" : facet % 3 === 1 ? "#71450c" : "#fff0ad"} opacity={[.48, .27, .16, .1, .3, .45, .22, .12, .4, .2, .12, .5][facet]}/>;
-            })}
-          </g>
-          <g id="jewel-facets-diamond">
-            {Array.from({ length: 12 }, (_, facet) => {
-              const a = facet * Math.PI / 6, b = (facet + 1) * Math.PI / 6;
-              const pt = (angle: number, radius: number) => `${(Math.cos(angle) * radius).toFixed(3)},${(Math.sin(angle) * radius).toFixed(3)}`;
-              return <polygon key={facet} points={`${pt(a, 14.6)} ${pt(b, 14.6)} ${pt(b, 7.5)} ${pt(a, 7.5)}`} fill={facet % 3 === 0 ? "#fff" : facet % 3 === 1 ? "#233344" : "#d9edfa"} opacity={[.48, .27, .16, .1, .3, .45, .22, .12, .4, .2, .12, .5][facet]}/>;
-            })}
-          </g>
-          <radialGradient id="blackStone-yun" cx="43%" cy="38%" r="65%"><stop offset="0" stopColor="#343a35"/><stop offset=".46" stopColor="#272e29"/><stop offset=".76" stopColor="#18221c"/><stop offset=".9" stopColor="#111a14"/><stop offset="1" stopColor="#3c5140"/></radialGradient>
-          <radialGradient id="whiteStone-yun" cx="43%" cy="38%" r="65%"><stop offset="0" stopColor="#f6f4e7"/><stop offset=".46" stopColor="#efedde"/><stop offset=".76" stopColor="#e5e2cd"/><stop offset=".9" stopColor="#d5d2bb"/><stop offset="1" stopColor="#aaa992"/></radialGradient>
-          <radialGradient id="blackStone-ink" cx="35%" cy="28%" r="76%"><stop offset="0" stopColor="#6886b1"/><stop offset=".24" stopColor="#355a8b"/><stop offset=".56" stopColor="#173662"/><stop offset=".84" stopColor="#0b203f"/><stop offset="1" stopColor="#06152b"/></radialGradient>
-          <radialGradient id="whiteStone-ink" cx="35%" cy="28%" r="76%"><stop offset="0" stopColor="#f9fcff"/><stop offset=".3" stopColor="#e7effc"/><stop offset=".6" stopColor="#c5d5ee"/><stop offset=".84" stopColor="#9bb1d1"/><stop offset="1" stopColor="#637eab"/></radialGradient>
-          <radialGradient id="blackStone-porcelain" cx="28%" cy="22%"><stop offset="0" stopColor="#315f91"/><stop offset=".48" stopColor="#123f73"/><stop offset="1" stopColor="#071b36"/></radialGradient>
-          <radialGradient id="whiteStone-porcelain" cx="28%" cy="22%"><stop offset="0" stopColor="#fffdf8"/><stop offset=".58" stopColor="#f3f2ea"/><stop offset="1" stopColor="#9fbaca"/></radialGradient>
-          <radialGradient id="blackStone-snow" cx="25%" cy="18%"><stop offset="0" stopColor="#d9fbff"/><stop offset=".2" stopColor="#73d7ef"/><stop offset=".52" stopColor="#2479aa"/><stop offset=".8" stopColor="#0d416c"/><stop offset="1" stopColor="#051c38"/></radialGradient>
-          <radialGradient id="whiteStone-snow" cx="25%" cy="18%"><stop offset="0" stopColor="#fff"/><stop offset=".25" stopColor="#e9fbff"/><stop offset=".56" stopColor="#bfe7fa"/><stop offset=".82" stopColor="#83b7da"/><stop offset="1" stopColor="#537da8"/></radialGradient>
-          <radialGradient id="blackStone-blackgold" cx="27%" cy="20%"><stop offset="0" stopColor="#6f6a5d"/><stop offset=".25" stopColor="#25231f"/><stop offset=".67" stopColor="#090909"/><stop offset="1" stopColor="#010101"/></radialGradient>
-          <radialGradient id="whiteStone-blackgold" cx="30%" cy="24%"><stop offset="0" stopColor="#fff9d9"/><stop offset=".24" stopColor="#f4df9a"/><stop offset=".58" stopColor="#d8b45f"/><stop offset=".84" stopColor="#bd8e35"/><stop offset="1" stopColor="#96651d"/></radialGradient>
-          <radialGradient id="blackStone-pale" cx="32%" cy="26%" r="78%"><stop offset="0" stopColor="#bfc3c8"/><stop offset=".2" stopColor="#777c86"/><stop offset=".48" stopColor="#41434b"/><stop offset=".7" stopColor="#555650"/><stop offset=".86" stopColor="#292d34"/><stop offset="1" stopColor="#91969d"/></radialGradient>
-          <radialGradient id="whiteStone-pale" cx="32%" cy="26%" r="78%"><stop offset="0" stopColor="#fff"/><stop offset=".28" stopColor="#f8f9fc"/><stop offset=".52" stopColor="#e2e3e8"/><stop offset=".7" stopColor="#eceae4"/><stop offset=".86" stopColor="#adb4bd"/><stop offset="1" stopColor="#f5f6f8"/></radialGradient>
-          <radialGradient id="blackStone-kawaii" cx="35%" cy="28%" r="75%"><stop stopColor="#eeb0cf"/><stop offset=".35" stopColor="#bc628e"/><stop offset=".76" stopColor="#84345e"/><stop offset="1" stopColor="#652341"/></radialGradient>
-          <radialGradient id="whiteStone-kawaii" cx="35%" cy="28%" r="75%"><stop stopColor="#fffefa"/><stop offset=".4" stopColor="#e5faf1"/><stop offset=".78" stopColor="#b5dfd2"/><stop offset="1" stopColor="#70aa9a"/></radialGradient>
-          <radialGradient id="blackStone-aurora" cx="27%" cy="20%"><stop offset="0" stopColor="#527d86"/><stop offset=".28" stopColor="#173f49"/><stop offset=".68" stopColor="#071e2b"/><stop offset="1" stopColor="#020914"/></radialGradient>
-          <radialGradient id="whiteStone-aurora" cx="27%" cy="20%"><stop className="aurora-stone-light" offset="0" stopColor="#f1ffff"/><stop className="aurora-stone-mid" offset=".44" stopColor="#75ead3"/><stop className="aurora-stone-edge" offset=".76" stopColor="#6987e8"/><stop offset="1" stopColor="#443d91"/></radialGradient>
-          <linearGradient id="blackGoldBoard" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#1d1a16"/><stop offset=".48" stopColor="#080807"/><stop offset="1" stopColor="#21190f"/></linearGradient>
-          <linearGradient id="paleBoard" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff"/><stop offset=".2" stopColor="#e9ecf1"/><stop offset=".38" stopColor="#fafafa"/><stop offset=".57" stopColor="#e5e3e6"/><stop offset=".73" stopColor="#f4f3ef"/><stop offset=".9" stopColor="#d6dce2"/><stop offset="1" stopColor="#f8f9fa"/></linearGradient>
-          <pattern id="paleStrata" width="572" height="142" patternUnits="userSpaceOnUse"><path d="M0 30 Q140 8 286 38 T572 26 M0 34 Q140 12 286 42 T572 30" fill="none" stroke="#fff" strokeWidth="2" opacity=".45"/><path d="M0 98 Q180 58 330 102 T572 94" fill="none" stroke="#7d8794" strokeWidth=".65" opacity=".13"/></pattern>
-          <linearGradient id="kawaiiBoard" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff8f2"/><stop offset=".48" stopColor="#f7dbe9"/><stop offset="1" stopColor="#decdf0"/></linearGradient>
-          <linearGradient id="auroraBoard" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#061928"/><stop className="aurora-board-cyan" offset=".36" stopColor="#164e5b"/><stop className="aurora-board-green" offset=".64" stopColor="#236458"/><stop className="aurora-board-violet" offset="1" stopColor="#322b62"/></linearGradient>
-           <radialGradient id="blackStone-gold" cx="28%" cy="22%"><stop offset="0" stopColor="#fff0a8"/><stop offset=".42" stopColor="#d59a22"/><stop offset="1" stopColor="#6c3d08"/></radialGradient>
-           <radialGradient id="whiteStone-gold" cx="28%" cy="22%"><stop offset="0" stopColor="#fff9d7"/><stop offset=".5" stopColor="#f1c95d"/><stop offset="1" stopColor="#a96813"/></radialGradient>
-           <radialGradient id="blackStone-diamond" cx="32%" cy="24%" r="82%"><stop offset="0" stopColor="#c8dce8"/><stop offset=".22" stopColor="#657b8b"/><stop offset=".48" stopColor="#26313e"/><stop offset=".76" stopColor="#0d1520"/><stop offset="1" stopColor="#02060b"/></radialGradient>
-           <radialGradient id="whiteStone-diamond" cx="32%" cy="24%" r="82%"><stop offset="0" stopColor="#ffffff"/><stop offset=".3" stopColor="#f8fcff"/><stop offset=".56" stopColor="#e2eaf1"/><stop offset=".8" stopColor="#adbfce"/><stop offset="1" stopColor="#728c9e"/></radialGradient>
-           <linearGradient id="goldFacet" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff8bd" stopOpacity=".9"/><stop offset=".3" stopColor="#f8d56b" stopOpacity=".4"/><stop offset=".62" stopColor="#9d5c09" stopOpacity=".48"/><stop offset="1" stopColor="#fff0a0" stopOpacity=".15"/></linearGradient>
-           <linearGradient id="diamondFacet" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ffffff" stopOpacity=".8"/><stop offset=".3" stopColor="#8fe7ff" stopOpacity=".28"/><stop offset=".62" stopColor="#194c72" stopOpacity=".5"/><stop offset="1" stopColor="#dffaff" stopOpacity=".2"/></linearGradient>
-           <linearGradient id="jewelGlint" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ffffff" stopOpacity=".95"/><stop offset=".35" stopColor="#ffffff" stopOpacity=".22"/><stop offset="1" stopColor="#ffffff" stopOpacity="0"/></linearGradient>
-          <linearGradient id="blackStone-mono" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#000"/><stop offset="1" stopColor="#000"/></linearGradient>
-          <linearGradient id="whiteStone-mono" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff"/><stop offset="1" stopColor="#fff"/></linearGradient>
-          <pattern id="notebookPaper" width="48" height="48" patternUnits="userSpaceOnUse"><rect width="48" height="48" fill="#faf5e7"/><path d="M0 47.5H48" stroke="#8eb3c9" strokeWidth=".8" opacity=".28"/></pattern>
-          <filter id="notebookBrush" x="-25%" y="-25%" width="150%" height="150%"><feTurbulence type="fractalNoise" baseFrequency=".035 .12" numOctaves="2" seed="7" result="inkNoise"/><feDisplacementMap in="SourceGraphic" in2="inkNoise" scale="1.15" xChannelSelector="R" yChannelSelector="G"/></filter>
-          <filter id="stoneShadow" x="-60%" y="-60%" width="220%" height="220%"><feDropShadow dx="0" dy="3" stdDeviation="2.5" floodOpacity=".38"/></filter>
-          <filter id="yunStoneShadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.1" stdDeviation=".85" floodOpacity=".28"/></filter>
-          {markHighlightColor && <filter id="annotationHighlightGlow" x="-90%" y="-90%" width="280%" height="280%"><feDropShadow dx="0" dy="0" stdDeviation="1.7" floodColor={markHighlightColor} floodOpacity="1"/><feDropShadow dx="0" dy="0" stdDeviation="4" floodColor={markHighlightColor} floodOpacity=".82"/></filter>}
-        </defs>
-        {matBoard
-          /* 材质自带盘底色，所以不再画 .board-bg —— 那块的本体 CSS 规则会给它上色，
-             两条一起用就是"数据被 CSS 悄悄盖掉"那个坑。 */
-          ? <>
-              {!separateMaterialSurface && <SvgHtml tag="g" className="board-material" style={{ opacity: boardOpacity }} html={boardLayers(matBoard, boardSize, margin, gap)} />}
-            </>
-          : <rect x="4" y="4" width="564" height="564" rx="18" className="board-bg" style={{ opacity: boardOpacity }} />}
-        {/* 材质的子半边也要自己的 defs（渐变/滤镜）和动效 CSS —— 它们和盘半边是
-            两条独立的路：盘可能是本体老 CSS、子是实验室新材质，反之亦然。 */}
-        {matStone && <>
-          {!!matStone.defs && <SvgHtml tag="defs" html={matStone.defs} />}
-        </>}
-        {boardTheme === "pale" && <rect x="4" y="4" width="564" height="564" rx="18" fill="url(#paleStrata)" opacity={boardOpacity} pointerEvents="none"/>}
-        {openingStage?.kind === "place" && openingStage.radius !== null && (() => {
-          const center = Math.floor(boardSize / 2), start = center - openingStage.radius, cells = openingStage.radius * 2;
-          return <rect x={margin + start * gap - gap / 2} y={margin + start * gap - gap / 2} width={(cells + 1) * gap} height={(cells + 1) * gap} rx="10" className="opening-region" aria-label={`第${openingStage.moveNumber}手允许落子区域`}/>;
-        })()}
-        {boardTheme === "notebook" && <line x1="57" y1="8" x2="57" y2="564" className="notebook-margin-line" aria-hidden="true"/>}
-        {gridLayer}
-        {starLayer}
-        {coordinateLayer}
-         {winningLines.map((line, index) => {
-           const start = line[0], endPoint = line[line.length - 1];
-           if (!start || !endPoint) return null;
-           const startXY = visualXY(start), endXY = visualXY(endPoint);
-           return <line key={`winning-line-${index}`} x1={startXY.x} y1={startXY.y} x2={endXY.x} y2={endXY.y} className="winning-line" aria-label="获胜五连"/>;
-         })}
-         {variationNodes.map((node) => {
-           const point = node.move || node.anchor;
-           if (!point) return null;
-           const { x, y } = visualXY(point);
-           const player = node.move?.player || "black";
-           const isNativeLabel = isNativeRenLib || Boolean(node.renLibNativeLabel);
-           const display = isNativeLabel ? null : renLibDisplayMark(node.boardText);
-           const pointKey = `${point.row},${point.col}`;
-           const hasDisplayMark = displayMarkKeys.has(pointKey);
-           const text = hasDisplayMark
-             ? ""
-             : isNativeLabel
-               ? (isNativeRenLib ? formatRenLibWebLabel(node.boardText, depthOf(document, current.id)) : node.boardText || "")
-               : display?.displayText || "";
-           const hasText = Boolean(text);
-           const hasUserMark = !isNativeLabel && userDisplayMarks.some((mark) => mark.row === point.row && mark.col === point.col);
-           return <g key={`variation-${node.id}`} className={`renlib-variation ${player} ${isNativeLabel ? "renlib-native-variation" : display?.displayKind || "neutral-dot"}`} data-node-id={node.id} aria-label={`变化点 ${coordinateName(point, boardSize)}`} filter={markHighlightFilter && (hasText || node.renLibMark) ? markHighlightFilter : undefined}>
-             {!hasText && !hasUserMark && !hasDisplayMark && <circle cx={x} cy={y} r="7" className="renlib-variation-dot"/>}
-             {node.renLibMark && !hasText && !hasUserMark && !hasDisplayMark && <circle cx={x} cy={y} r="11" className="renlib-explicit-mark"/>}
-             {hasText && <text x={x} y={y} className={`renlib-variation-label ${isNativeLabel ? "renlib-native-label" : ""} ${text.length <= 1 ? "renlib-text-single" : text.length === 2 ? "renlib-text-double" : "renlib-text-compact"}`} style={isNativeLabel ? { fill: "#1d1c19" } : undefined}>{text}</text>}
-           </g>;
-         })}
-         {stoneLayer}
-         {/* 打标角标（用户 10-01 新增：环形菜单标注页的三档评价）。读的是当前可见路径上
-             每一手的 evaluation，所以前进后退、切变化都跟着走；三档之外的旧数据（IT/study 等）
-             不画，避免在盘上出现没教过的符号。 */}
-         {path.filter((node) => node.move && (node.evaluation === "good" || node.evaluation === "bad" || node.evaluation === "doubtful")).map((node) => {
-           const point = node.move!;
-           const { x, y } = visualXY(point);
-           const radius = Math.max(5.5, stoneRadius * .44);
-           const cx = x + stoneRadius * .84, cy = y - stoneRadius * .84;
-           return <g key={`evaluation-${node.id}`} className={`evaluation-mark ${node.evaluation}`} aria-label={`${coordinateName(point, boardSize)} 标为${evaluationLabel(node.evaluation)}`}>
-             <circle cx={cx} cy={cy} r={radius}/>
-             <text x={cx} y={cy + radius * .62} style={{ fontSize: `${radius * 1.45}px` }}>{node.evaluation === "good" ? "+" : node.evaluation === "bad" ? "－" : "?"}</text>
-           </g>;
-        })}
-         {current.renLibMark && (current.move || current.anchor) && !displayMarkKeys.has(currentPointKey) && (() => {
-           const point = current.move || current.anchor!;
-           const { x, y } = visualXY(point);
-          return <circle cx={x} cy={y} r="11" className="renlib-explicit-mark" filter={markHighlightFilter}/>;
-        })()}
-         {openingCandidates.map((point, index) => {
-           const { x, y } = visualXY(point);
-          return <g key={`opening-candidate-${point.row}-${point.col}`} className="opening-candidate" aria-label={`第5手打点 A${index + 1}`}><circle className="opening-candidate-glow" cx={x} cy={y} r={stoneRadius * 1.22}/><circle className="opening-candidate-stone" cx={x} cy={y} r={stoneRadius}/><text x={x} y={y + stoneRadius * .2}>A{index + 1}</text></g>;
-        })}
-         {feedback && (() => {
-           const { x, y } = visualXY(feedback.position);
-          return <g key={`board-feedback-${feedback.version}`} className={`board-feedback ${feedback.kind}`} aria-label={feedback.kind === "forbidden" ? "禁手位置反馈" : "非法落子反馈"}><circle cx={x} cy={y} r="20"/><line x1={x - 8} y1={y - 8} x2={x + 8} y2={y + 8}/><line x1={x + 8} y1={y - 8} x2={x - 8} y2={y + 8}/></g>;
-         })()}
-         {/* Annotation visuals are deliberately last. A mark may sit on an
-          * occupied point and must remain visible above stones and hints. */}
-         <g className={`board-annotation-layer highlight-${annotationHighlight}`} filter={markHighlightFilter}>
-         {nativeDisplayMarks.map((mark, index) => {
-           if (!mark.label) return null;
-           const { x, y } = visualXY(mark);
-           const text = mark.label;
-           // 原生标注（外来棋谱的盘面文字，如九天指南的「九天」）也走 MarkShape，
-           // 与对局软件的形制一致：浅色底圆盘 + 文字（圆盘盖住交叉点上的网格线）。
-           const labelClass = `renlib-variation-label renlib-native-label ${text.length <= 1 ? "renlib-text-single" : text.length === 2 ? "renlib-text-double" : "renlib-text-compact"}`;
-           return <g key={`native-mark-${index}`} data-board-mark="native" transform={`translate(${x} ${y})`}>
-             <text x={0} y={0} className={labelClass} style={{ fill: "#1d1c19" }}>{text}</text>
-           </g>;
-         })}
-         {userDisplayMarks.map((mark, index) => {
-           const { x, y } = visualXY(mark);
-           const style = styleForMark(mark);
-           const color = mark.color || "#1d1c19";
-           const label = mark.label || "";
-           const textLength = Array.from(label).length;
-           // 用户标注与原生标注同一视觉规格（粗大、居中，用户 09-10 钦定），但**不能带
-           // `renlib-native-label` 这个类**：那条 CSS 是 `fill:var(--renlib-native-label)!important`
-           // （= 墨黑），`!important` 连内联样式都压得住 —— 于是用户选的颜色对**文字类**标注
-           // 永远不生效（图形类不带这个类所以正常）。这正是用户 09-17 报的「切换颜色不生效」。
-           // 改带 `renlib-user-label`：与原生同字体、同字重、**同样不带白色描边**，只有颜色听用户的。
-           // （`.renlib-variation-label` 自带的 3px 白描边是给变化说明护底的；去掉 native 类之后
-           //  它会跟着回来 → 用户看到的就是「我的标注有高亮」，09-17 报的第二个问题。）
-           const labelClass = `renlib-variation-label renlib-user-label ${textLength <= 1 ? "renlib-text-single" : textLength === 2 ? "renlib-text-double" : "renlib-text-compact"}`;
-           // 形状一律走 MarkShape（与面板预览同一份几何）。以前这里的 else 分支把
-           // 圆圈/三角也画成两条交叉线，选「圆圈」在棋盘上却显示成叉。
-           // 半径跟棋子走，缩放/换路数时标注与棋子比例保持一致。
-           // chip：浅色底圆盘（盖住网格线 + 给颜色一层固定底色，任何主题都读得清）。
-           // data-board-mark：棋盘标注的稳定钩子。glyph 本身没有 class（几何全在 MarkShape 里），
-           // 门禁原来按 `.board-mark` 数标注，那个类早已不再挂在棋盘 glyph 上——于是「长按标注」
-           // 这条断言数到 0 变假红（09-17 全量回归扫到）。给个 data-* 钩子，别再靠类名猜。
-           return <g key={index} data-board-mark="user" transform={`translate(${x} ${y})`}>
-             <MarkShape style={style} color={color} r={stoneRadius * 1.18} label={label} labelClassName={labelClass} strokeWidth={2.5}/>
-           </g>;
-         })}
-         </g>
-         {pendingLive && pendingPoint && <circle className="board-pending-ring" {...(() => { const { x, y } = visualXY(pendingPoint); return { cx: x, cy: y }; })()} r={stoneRadius * 0.94} pointerEvents="none" aria-hidden="true" data-board-pending="1"/>}
-         {Array.from({ length: boardSize }, (_, row) => Array.from({ length: boardSize }, (_, col) => {
-           const point = { row, col };
-           const variation = variationNodeByPoint.get(`${row},${col}`);
-            const { x, y } = visualXY(point);
-            const forbiddenReasonText = forbiddenByPoint.get(`${row},${col}`);
-            const forbiddenGlyph = forbiddenReasonText ? (forbiddenReasonText.includes("三三") ? "三" : forbiddenReasonText.includes("四四") ? "四" : "长") : null;
-            return <g key={`cell-${row}-${col}`}>
-             {forbiddenGlyph && !board[row][col] && <g pointerEvents="none"><circle cx={x} cy={y} r={stoneRadius * 0.66} className="forbidden-point" fill="none"/><text x={x} y={y + stoneRadius * 0.2} textAnchor="middle" className="forbidden-point-label" style={{ fontSize: `${Math.max(9, stoneRadius * 0.5)}px`, fill: "var(--red)", fontWeight: 700 }} stroke="none">{forbiddenGlyph}</text></g>}
-             <circle key={`hit-${row}-${col}`} cx={x} cy={y} r={stoneHitRadiusFor(gap, stoneSize)} className="board-hit" role="gridcell" aria-disabled={disabled} aria-label={variation ? `切换到变化 ${coordinateName(point, boardSize)}` : `${coordinateName(point, boardSize)}${board[row][col] ? "已有棋子" : forbiddenByPoint.get(`${row},${col}`) || "空位"}`} onPointerDown={(event) => { if (disabled || isTouchGestureBlocked()) return; lastPointerX.current = event.clientX; lastPointerY.current = event.clientY; const hasStone = Boolean(board[row][col]); longPressTimer.current = window.setTimeout(() => { if (isTouchGestureBlocked()) return; suppressedClickPoint.current = point; // 长按已有棋子=呼出环形菜单（用户 09-17 第二批①）；空位长按仍是老规矩=加标注。
- if (shouldOpenRadialMenu({ enabled: radialMenuEnabled, hasHandler: Boolean(onRadialMenu), source: "longPress", hasStone }) && onRadialMenu) { onRadialMenu(point, lastPointerX.current, lastPointerY.current); return; }
- onMark(point); }, 520); }} onPointerUp={() => { if (longPressTimer.current !== null) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }} onPointerCancel={() => { if (longPressTimer.current !== null) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }} onPointerLeave={() => { if (longPressTimer.current !== null) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }} onPointerMove={(event) => { lastPointerX.current = event.clientX; lastPointerY.current = event.clientY; }} onClick={() => { if (disabled || isTouchGestureBlocked()) return; if (suppressedClickPoint.current?.row === row && suppressedClickPoint.current.col === col) { suppressedClickPoint.current = null; return; } suppressedClickPoint.current = null; if (variation && onVariation) onVariation(variation.id); else if (confirmPlacement && !board[row][col]) {
-             /* 两段式落子（设置「点击确认落子」）：第一下只把圈放到这儿，第二下点**同一格**才落子；
-                点别的空位是把圈挪过去，不是落子。已有子的格子、变化分支、标注与长按都不走这条。 */
-             if (pendingLive && pendingPoint?.row === row && pendingPoint?.col === col) { setPendingPoint(null); onPlay(point); } else setPendingPoint(point);
-           } else onPlay(point); }} onContextMenu={(event) => { event.preventDefault(); if (disabled) return; // 右键呼出环形菜单（用户 09-17 第二批①）；开关关闭时回落老行为=加标注。
- if (onStepBack?.()) return; // 右键＝回退一步（用户 09-26）：能回退的盘面优先回退，处理不了才轮到下面的环形菜单/加标注。
- if (shouldOpenRadialMenu({ enabled: radialMenuEnabled, hasHandler: Boolean(onRadialMenu), source: "contextMenu", hasStone: Boolean(board[row][col]) }) && onRadialMenu) { onRadialMenu(point, event.clientX, event.clientY); return; }
- onMark(point); }}/>
-            </g>;
-          }))}
-       </svg>
-       {/* 引擎候选点与变化预览是高频更新的视觉层。单独放在 SVG 上，避免每一帧
-           修改主棋盘 SVG 后让 Android WebView 重新光栅化网格、棋子和材质；
-           pointer-events 由 CSS 穿透，不影响主棋盘的落子命中层。 */}
-       <BoardAnalysisSurface
-         board={board}
-         boardSize={boardSize}
-         stoneRadius={stoneRadius}
-         visualXY={visualXY}
-         analysisCandidates={analysisCandidates}
-         analysisContextKey={analysisContextKey}
-         analysisCandidateMetric={analysisCandidateMetric}
-         analysisCandidateDecimals={analysisCandidateDecimals}
-         analysisShowCandidates={analysisShowCandidates}
-         analysisPreviewLine={analysisPreviewLine}
-         analysisPreviewSelection={analysisPreviewSelection}
-         analysisPreviewGuide={analysisPreviewGuide}
-         openingCandidates={openingCandidates}
-       />
-      </div>
-       {/* 常驻这个绝对定位节点，启动引擎时只切换可见性，避免 WebView 因插入节点而重绘整块棋盘。 */}
-       <button type="button" data-active={thinking ? "true" : "false"} className={`board-thinking-indicator ${thinkingIndicatorPosition}`} onClick={onStopThinking} role="status" aria-live="polite" aria-hidden={thinking ? undefined : "true"} tabIndex={thinking ? 0 : -1} aria-label="停止思考" title="点击停止思考"><span className="thinking-swap" aria-hidden="true"><i className="s-black"/><i className="s-white"/></span><span>思考中</span></button>
-      {result && !resultDismissed && <div className={`game-result-banner ${result.kind}`} role="status" aria-live="polite"><span>{result.kind === "draw" ? "和" : result.kind === "lost" ? "负" : "胜"}</span><b>{result.label}</b>{result.kind !== "draw" && onReview && <button type="button" className="game-result-review" onClick={onReview} aria-label="复盘本局" title="存档并整局复盘：逐手评估、找败着">复盘本局</button>}<button type="button" className="game-result-dismiss" onClick={() => setResultDismissed(true)} aria-label="关闭结果提示" title="关闭"><X/></button></div>}
-    </div>
-  );
-});
 
 /**
  * 识谱增强包（2026-10-07，内置）：cell-cls 逐格补位（找漏子）+ 长头数字头读号。
@@ -2177,154 +1060,32 @@ export default function App() {
   // 旗舰档是否「真正生效」（选中 + 本机可用）：引擎相关的控件按它二选一显示——
   // rapfi 显示内存/多线程/线程数/DotProd，旗舰显示自己的线程/缓存（见 KataTuning）。
   const kataActive = aiEngineChoice === "kata" && kataEngineReady;
-  // 引擎切换/冷启动的加载进度（kata：准备文件→起进程→加载网络→标定；100% 即就绪）
-  const [engineLoad, setEngineLoad] = useState<EngineLoadState | null>(null);
-  // 加载进度同时存一份 ref：错误处理里要**同步**判断「引擎是不是还在合法加载中」。
-  // 旗舰冷启动要 ~6 秒（模型 3.4MB + ORT 初始化），加载期出现的 error 多半是
-  // 瞬态噪音，此时绝不能对用户说「启动失败」（用户 09-26 报「每次 1 秒左右就说
-  // 启动失败，我还以为真的失败了呢」）。state 在回调里是旧值，必须用 ref。
-  const engineLoadRef = useRef<{ percent: number; label: string } | null>(null);
-  useEffect(() => { engineLoadRef.current = engineLoad; }, [engineLoad]);
-  // 引擎切换覆盖层与实际 worker 生命周期分开管理：选择器可以先更新，但只有
-  // worker 回报加载完成/ready，覆盖层才会进入成功态，避免「选中」被误报成「可用」。
-  const [engineSwitch, setEngineSwitch] = useState<EngineSwitchState | null>(null);
-  const engineSwitchIdRef = useRef(0);
-  const engineSwitchTargetRef = useRef<AiEngineChoice | null>(null);
-  const engineSwitchStatusRef = useRef<EngineSwitchStatus | null>(null);
-  const engineSwitchTimerRef = useRef<number | null>(null);
-  const engineSwitchWatchdogRef = useRef<number | null>(null);
-  /* 旗舰/云端切换时「备用引擎先就绪」的宽限计时器（见 handleEngineReadyEvent）：
-     冷启动期间不许把备用引擎的 ready 当成切换失败。 */
-  const engineSwitchFallbackTimerRef = useRef<number | null>(null);
-  /** 本轮切换的发起时刻：settle 时算总耗时写进 kata_diag（真机排障用，见 kataDiag）。 */
-  const engineSwitchStartRef = useRef(0);
+  const onEngineSwitchToast = useStableCallback((message: string) => setToast(message));
+  const {
+    engineSwitch,
+    setEngineSwitch,
+    engineSwitchMinimized,
+    setEngineSwitchMinimizedState,
+    engineSwitchIdRef,
+    engineSwitchTargetRef,
+    engineSwitchStatusRef,
+    engineSwitchTimerRef,
+    engineSwitchWatchdogRef,
+    engineSwitchFallbackTimerRef,
+    engineSwitchStartRef,
+    updateEngineSwitch,
+    settleEngineSwitch,
+    armEngineSwitchWatchdog,
+    askEngineFallback,
+    handleEngineLoadingEvent,
+    handleEngineReadyEvent,
+    dismissEngineSwitch,
+  } = useEngineSwitch({ onToast: onEngineSwitchToast });
   /** 切走旗舰后的「保留进程」宽限计时器（KATA_KEEPWARM_MS，见引擎互斥 effect）。 */
   const kataKeepWarmTimerRef = useRef<number | null>(null);
   useEffect(() => () => {
-    if (engineSwitchTimerRef.current !== null) window.clearTimeout(engineSwitchTimerRef.current);
-    if (engineSwitchWatchdogRef.current !== null) window.clearTimeout(engineSwitchWatchdogRef.current);
-    if (engineSwitchFallbackTimerRef.current !== null) window.clearTimeout(engineSwitchFallbackTimerRef.current);
     if (kataKeepWarmTimerRef.current !== null) window.clearTimeout(kataKeepWarmTimerRef.current);
   }, []);
-  const updateEngineSwitch = (patch: Partial<EngineSwitchState>) => {
-    setEngineSwitch((current) => {
-      if (!current || current.id !== engineSwitchIdRef.current) return current;
-      if (current.status === "config" && patch.status === "loading") return current;
-      // 进度不能覆盖最终结果，但当前切换的真实 ready 可以纠正超时判断。
-      if ((current.status === "success" || current.status === "failure" || current.status === "same")
-        && patch.status && patch.status !== current.status
-        && !(current.status === "failure" && patch.status === "success")) return current;
-      return { ...current, ...patch };
-    });
-  };
-
-  /**
-   * KataGo 起不来时的**选择**弹窗（2026-10-15 用户要求：「如果真的切换失败要换到 rapfi 兜底，
-   * 可不可以先出一个提示弹窗让人选择，不要直接就调用了」）。
-   *
-   * 行为：把「已经用内置引擎继续本局」这件事**明确告诉用户**，并给两个按钮——
-   * ① 重试切换：重新探测并启动 KataGo（会取消当前计算，让下一轮重新发起）；
-   * ② 改用 rapfi：老老实实把档位切到 rapfi（界面随之更新，不再出现「显示 KataGo、跑的是 rapfi」）。
-   * 注意**不自动切档位**：用户不选就保持现状（KataGo 档位不变，只是本局用内置引擎算完）。
-   */
-  const askEngineFallback = useCallback((error: string, options: { retry?: () => void; fallback?: () => void }) => {
-    const id = ++engineSwitchIdRef.current;
-    engineSwitchStatusRef.current = "failure";
-    setEngineSwitch({
-      id, from: "kata", to: "kata", channel: engineSwitchChannelFor("kata"),
-      status: "failure", percent: 0, phase: "", error, canCancel: true,
-      retryAction: options.retry, fallbackAction: options.fallback, fallbackLabel: "改用 rapfi 继续",
-    });
-  }, []);
-
-  const settleEngineSwitch = (status: EngineSwitchStatus, patch: Partial<EngineSwitchState> = {}) => {
-    if (!engineSwitchTargetRef.current) return;
-    // 收到 ready 之后的搜索错误不能取消成功态的自动关闭计时器。
-    if (engineSwitchStatusRef.current === "success" || engineSwitchStatusRef.current === "same") return;
-    engineSwitchStatusRef.current = status;
-    const id = engineSwitchIdRef.current;
-    kataDiag(`switch: settle id=${id} status=${status} after ${Date.now() - engineSwitchStartRef.current}ms`);
-    updateEngineSwitch({ status, ...patch });
-    if (engineSwitchTimerRef.current !== null) window.clearTimeout(engineSwitchTimerRef.current);
-    if (status === "success" || status === "failure" || status === "config" || status === "same") {
-      if (engineSwitchFallbackTimerRef.current !== null) {
-        window.clearTimeout(engineSwitchFallbackTimerRef.current);
-        engineSwitchFallbackTimerRef.current = null;
-      }
-      if (engineSwitchWatchdogRef.current !== null) {
-        window.clearTimeout(engineSwitchWatchdogRef.current);
-        engineSwitchWatchdogRef.current = null;
-      }
-    }
-    if (status === "config") engineSwitchTargetRef.current = null;
-    if (status === "success" || status === "same") {
-      engineSwitchTimerRef.current = window.setTimeout(() => {
-        setEngineSwitch((current) => current?.id === id ? null : current);
-        if (engineSwitchIdRef.current === id) engineSwitchTargetRef.current = null;
-        engineSwitchTimerRef.current = null;
-      }, 700);   // 成功态停留 0.7s（2026-10-07 真机实测后从 1.25s 收紧：引擎就绪本身只要 ~1.4s，收尾再拖 1.25s 让切换显得比实际慢）
-    }
-  };
-  const armEngineSwitchWatchdog = (id: number, value: AiEngineChoice, phase: "loading" | "download" = "loading") => {
-    if (engineSwitchWatchdogRef.current !== null) window.clearTimeout(engineSwitchWatchdogRef.current);
-    // 下载/恢复阶段可能跨越一次网络重连，给它更长的窗口；无论哪条链路都
-    // 必须有上限，避免选择器已经持久化成功而覆盖层永远停在 loading。
-    // 上限按实测定：KataGo 热启动 1.4s，冷机/降频/内存紧张时用户实测可到四五十秒
-    // （2026-10-08 用户：「目测我切换要四五十秒……加到 90 秒吧，反正要切换的」）。
-    // 90s 给足余量且仍有明确上限；超时后给失败 + 重试按钮，不会无声干等。
-    const waitMs = phase === "download" ? 120_000 : value === "kata" ? 90_000 : 35_000;
-    engineSwitchWatchdogRef.current = window.setTimeout(() => {
-      if (engineSwitchIdRef.current === id) settleEngineSwitch("failure", {
-        error: phase === "download" ? "引擎资源准备超时" : "引擎就绪确认超时，可关闭此窗口后重试",
-        canCancel: false,
-      });
-      engineSwitchWatchdogRef.current = null;
-    }, waitMs);
-  };
-  const handleEngineLoadingEvent = (event: { engine?: string; percent?: number; label?: string; done?: boolean }) => {
-    const target = engineSwitchTargetRef.current;
-    if (target && ((target === "kata" && event.engine && event.engine !== "kata")
-      || (target !== "kata" && event.engine === "kata")
-      || (target === "ikatago" && event.engine && event.engine !== "ikatago")
-      || (target !== "ikatago" && event.engine === "ikatago"))) return;
-    const percent = Number(event.percent) || 0;
-    setEngineLoad(event.done ? null : { percent, label: String(event.label || "") });
-    if (!engineSwitchTargetRef.current) return;
-    // done 也用于关闭失败加载进度，不能把它当成启动成功；只认 ready/有效结果。
-    if (event.done) updateEngineSwitch({ percent, phase: String(event.label || "等待引擎就绪确认") });
-    else updateEngineSwitch({ status: "loading", percent, phase: String(event.label || "正在准备引擎…") });
-  };
-  const handleEngineReadyEvent = (variant: string | undefined, requestedChoice: AiEngineChoice) => {
-    if (!variant) return;
-    const target = engineSwitchTargetRef.current;
-    if (!target || target !== requestedChoice) return;
-    const matches = target === "kata" ? variant === "kata" : target === "ikatago" ? variant === "ikatago" : variant !== "kata" && variant !== "ikatago";
-    if (matches) {
-      if (engineSwitchFallbackTimerRef.current !== null) {
-        window.clearTimeout(engineSwitchFallbackTimerRef.current);
-        engineSwitchFallbackTimerRef.current = null;
-      }
-      settleEngineSwitch("success", { percent: 100, phase: "引擎已经接管棋局" });
-      return;
-    }
-    /* 目标是旗舰/云端、但先到的是**备用引擎**的 ready（旧档位残留，或旗舰还不具备条件时的兜底预热）。
-       这时既不能说成功，也**不能立刻判失败**——KataGo 冷启动要 ~6 秒；真机上「切到 kata 先弹失败、
-       过一会又能用」，就是被这一句提前宣告的（用户 10-06 报）。给一个宽限期：
-       期间真目标就绪就走上面的 success 分支（并把这里的计时器清掉），宽限到期仍只有备用引擎才判失败。 */
-    if ((target === "kata" || target === "ikatago") && variant !== "kata" && variant !== "ikatago") {
-      updateEngineSwitch({ phase: `${aiEngineChoiceLabel(target)} 正在冷启动…`, percent: 100 });
-      if (engineSwitchFallbackTimerRef.current !== null) window.clearTimeout(engineSwitchFallbackTimerRef.current);
-      const id = engineSwitchIdRef.current;
-      engineSwitchFallbackTimerRef.current = window.setTimeout(() => {
-        engineSwitchFallbackTimerRef.current = null;
-        if (engineSwitchIdRef.current !== id) return;
-        if (engineSwitchStatusRef.current === "success" || engineSwitchStatusRef.current === "same") return;
-        settleEngineSwitch("failure", {
-          error: `${aiEngineChoiceLabel(target)} 未能就绪，当前已启用本机 Rapfi 备用引擎`, canCancel: false,
-        });
-      }, ENGINE_SWITCH_FALLBACK_GRACE_MS);
-    }
-  };
   /** 「rapfi 可用」= wasm 引擎包已装 或 本机原生引擎就绪。UI、预热、分析自动启动
    *  都看它——这样原生端不需要下载 40MB 的 wasm 引擎包。 */
   const strongEngineReady = enginePackReady || nativeEngineReady;
@@ -2354,8 +1115,19 @@ export default function App() {
   // 运行器用独立 worker + 独立 controller，与持续分析 / 人机思考互斥。
   const [gameReview, setGameReview] = useState<GameReviewState>({ status: "idle" });
   // 分析面板的三个页签（用户 09-19，对标智子）：计算=原主面板；复盘=整局复盘；
-  // 胜率=常态胜率图（分析缓存自动积累，复盘数据优先）。会话内记忆最后一次所在页签。
-  const [analysisPanelTab, setAnalysisPanelTab] = useState<"compute" | "review" | "winrate">("compute");
+  // 胜率=常态胜率图（分析缓存自动积累，复盘数据优先）。切过的页签落盘，下次打开
+  // 分析面板直接回到上次看的那一页（桌面端尤其重要：不再每次都跳回「计算」重来）。
+  const [analysisPanelTab, setAnalysisPanelTabState] = useState<"compute" | "review" | "winrate">(() => {
+    try {
+      const saved = localStorage.getItem("banbu-analysis-panel-tab-v1");
+      if (saved === "review" || saved === "winrate" || saved === "compute") return saved;
+    } catch { /* 隐私模式等：拿不到就默认计算页 */ }
+    return "compute";
+  });
+  const setAnalysisPanelTab = (next: "compute" | "review" | "winrate") => {
+    setAnalysisPanelTabState(next);
+    try { localStorage.setItem("banbu-analysis-panel-tab-v1", next); } catch { /* best-effort */ }
+  };
   // 分析缓存写入计数（用户 09-19：「胜率图不是实时的」）：胜率图的数据一半来自分析缓存，
   // 而写缓存是 localStorage 操作、不触发 React 重算——原来只有等 viewDocument 变化（走下一手）
   // 才会把新点画上去，于是永远落后一手。写入即 bump，图表当场重算。
@@ -2392,7 +1164,23 @@ export default function App() {
   const [aiOpeningRule, setAiOpeningRule] = useState<OpeningRule>("free");
   const [aiFloatPanel, setAiFloatPanel] = useState<AiFloatPanel>(null);
   const [aiOpeningN] = useState(3);
-  const [dockPanel, setDockPanel] = useState<DockPanel>(null);
+  // Desktop 记住上次打开的右栏面板（分析/标注/编辑/更多），重开应用直接接着用；
+  // 手机端仍从收起状态开始，避免小屏一进来就被面板占掉半屏。
+  const [dockPanel, setDockPanel] = useState<DockPanel>(() => {
+    if (!isTauri()) return null;
+    try {
+      const saved = localStorage.getItem("banbu-desktop-dock-panel-v1");
+      if (saved === "analysis" || saved === "annotation" || saved === "notes" || saved === "view") return saved;
+    } catch { /* ignore */ }
+    return null;
+  });
+  useEffect(() => {
+    if (!isTauri()) return;
+    try {
+      if (dockPanel) localStorage.setItem("banbu-desktop-dock-panel-v1", dockPanel);
+      else localStorage.removeItem("banbu-desktop-dock-panel-v1");
+    } catch { /* best-effort */ }
+  }, [dockPanel]);
   const [workspaceSelectorOpen, setWorkspaceSelectorOpen] = useState(false);
   // 长按环形菜单（用户 09-17 第二批①）：记录呼出点的屏幕坐标与棋盘坐标。
   // 10-01 内环分页：page 记住当前是哪一页；每次呼出都回到「通用」（用户定的默认页）。
@@ -2532,6 +1320,9 @@ export default function App() {
   // 会话内（不重启）用户手动开启后照常滚动续算，不受影响。
   useEffect(() => {
     if (!enhancementSettings.analysisAuto) return;
+    // Desktop：把上次会话开着的分析状态原样带回来（重启后继续算，开关与真实状态一致）。
+    // 手机端仍按 09-26 的口径在冷启动落回关闭，避免后台耗电发热。
+    if (isTauri()) return;
     const next = { ...enhancementSettings, analysisAuto: false };
     setEnhancementSettings(next);
     saveEnhancementSettings(next);
@@ -3026,7 +1817,9 @@ export default function App() {
   const readAnalysisArmed = (): boolean => {
     try { return sessionStorage.getItem(ANALYSIS_ARMED_KEY) === "1"; } catch { return false; }
   };
-  const analysisAutoArmedRef = useRef<boolean>(readAnalysisArmed());
+  // Desktop 把落盘的「持续分析」视为已武装：上次退出时开着，这次打开就继续算；
+  // 手机端仍只认本次会话的显式开启（sessionStorage 为空 → 不自动跑）。
+  const analysisAutoArmedRef = useRef<boolean>(readAnalysisArmed() || (isTauri() && enhancementSettings.analysisAuto));
   // 持续分析自愈保活（09-27 加）：记录「最后一次观察到没有任何一轮在跑」的时刻，
   // 以及连续补发却没把分析跑起来的次数（退避用，防止引擎彻底坏时每 1.5s 一次风暴）。
   const analysisIdleSinceRef = useRef<number>(0);
@@ -3044,7 +1837,7 @@ export default function App() {
    * 超时那一刻进度条会被收掉，之后的 error 自然按真失败处理。
    */
   const isKataLoadInFlight = () => {
-    const load = engineLoadRef.current;
+    const load = engineLoadStore.getSnapshot();
     return load !== null && load.percent < 100;
   };
   // 加载期宽限的重投次数上限：防止「报错→等 800ms→重投」在引擎始终不就绪时
@@ -3145,55 +1938,59 @@ export default function App() {
       if (info) setNativeProbed(true);
       if (info?.available === true) setNativeEngineReady(true);
     });
-    void probeNativeEngine();
-    // KataGo 旗舰引擎探测（仅安卓）：与 Rapfi 探测同退避策略。结果进模块缓存
-    // （nativeKataGoInfo），engineVariantFor 据此决定 "kata" 是否真正生效。
-    const refreshKataProbe = () => {
-      void probeNativeKataGo().then((info) => { if (info) setKataEngineReady(info.available === true); });
-    };
-    /**
-     * KataGo 探测改为**按需**（2026-10-15 用户要求）。
-     *
-     * 原实现：启动时无条件探测 + 4 次退避重试。而探测本身会去把**原生 KataGo 进程拉起来**
-     * （见 native-engine 里 check()/prepare() 的说明，进程能吃 ~850MB），于是「用户在跑 rapfi，
-     * 后台却同时起 KataGo」——既拖慢启动，又会在探测失败时弹出「引擎切换失败 / KataGo 启动失败」，
-     * 而用户根本没打算用 KataGo，那两句话纯属噪音。
-     *
-     * 现在只在**本局确实要用 KataGo** 时才在启动阶段探测；另外两种情况（用户切到 kata、
-     * 打开会列出引擎档位的界面）由下面那个 effect 触发——档位列表要靠探测结果决定
-     * 要不要给出「KataGo」这一项，所以那两个界面一打开就必须探。
-     */
+    const desktop = isTauri();
+    if (!desktop) void probeNativeEngine();
     const kataRetryTimers = [] as number[];
+    const refreshKataProbe = () => {
+      void probeNativeKataGo().then((info) => {
+        if (info) {
+          setKataEngineReady(info.available === true);
+          for (const timer of kataRetryTimers) window.clearTimeout(timer);
+          kataRetryTimers.length = 0;
+          if (!info.available && desktop && aiEngineChoice === "kata") {
+            engineLoadStore.publish({
+              engine: "kata",
+              phase: "error",
+              percent: 0,
+              label: "未检测到桌面端 KataGo 引擎",
+              detail: "请检查安装完整性或在设置中切换至 Rapfi 引擎",
+              error: "missing-engine",
+            });
+          }
+        }
+      });
+    };
     if (aiEngineChoice === "kata") {
+      if (desktop && !isKataProcessReady() && !engineLoadStore.getSnapshot()) {
+        engineLoadStore.publish({
+          engine: "kata",
+          phase: "probing",
+          percent: 6,
+          label: "正在探测本地 KataGo 引擎与显卡…",
+          detail: "准备期间可先浏览界面或直接做题",
+          startedAt: Date.now(),
+        });
+      }
       for (const delay of [1200, 3000, 7000, 15000]) kataRetryTimers.push(window.setTimeout(refreshKataProbe, delay));
       refreshKataProbe();
     }
-    // 用户**动手把档位切到 kata** 的那一刻也探测（启动时不是 kata、后来切过去的情况）。
-    // 注意：**不能**用「打开了设置页/分析面板」当触发条件（用户 2026-10-15 指出）——
-    // rapfi 的配置也住在同样的面板里，只是打开面板看一眼就又变成「后台把 KataGo 拉起来」。
-    // KataGo 档位改为在这些选择列表里**恒定列出**（见下面两处 `Capacitor.isNativePlatform()`），
-    // 于是不必靠探测结果决定「要不要给出这一项」；探测只发生在「真被选中/真在用」。
-    const nativeRetryTimers = [1200, 3000, 7000, 15000, 30000].map((delay) =>
-      window.setTimeout(() => { void probeNativeEngine(); }, delay));
-    // 注意：本组件作用域里的 `document` 是棋谱文档，全局 document 要显式走 window。
-    const onNativeVisibility = () => { if (window.document.visibilityState === "visible") void probeNativeEngine(); };
-    window.document.addEventListener("visibilitychange", onNativeVisibility);
-    // 引擎随包分发（用户 09-13）：启动时把包内自带的引擎静默装好，装完即用、
-    // 不再依赖应用内下载。用户在设置里主动删包后不会被装回（opt-out 标记）。
-    // 安装与「恢复已存包 URL」串行执行，避免两个 objectURL 互相覆盖（见上）。
-    void installBundledEnginePack().then((installed) => {
-      if (installed) {
-        const snapshot = enginePackSnapshot();
-        // 同步 ref：预热 effect 读 enginePackUrlRef.current；只更新 state 会让
-        // 预热拿到 null（worker 加载 blob 失败）。
-        enginePackUrlRef.current = snapshot.objectUrl;
-        enginePackStateRef.current = snapshot.state;
-        setEnginePackState(snapshot.state);
-        setEnginePackReady(Boolean(snapshot.objectUrl));
-      }
-      // 自带包不存在（Web 部署）或已被安装时，才是「恢复已存包」的时机。
-      if (!enginePackSnapshot().objectUrl) void ensureEnginePackUrl();
-    });
+    const nativeRetryTimers = desktop
+      ? []
+      : [1200, 3000, 7000, 15000, 30000].map((delay) => window.setTimeout(() => { void probeNativeEngine(); }, delay));
+    const onNativeVisibility = () => { if (!desktop && window.document.visibilityState === "visible") void probeNativeEngine(); };
+    if (!desktop) window.document.addEventListener("visibilitychange", onNativeVisibility);
+    if (!desktop || aiEngineChoice !== "kata") {
+      void installBundledEnginePack().then((installed) => {
+        if (installed) {
+          const snapshot = enginePackSnapshot();
+          enginePackUrlRef.current = snapshot.objectUrl;
+          enginePackStateRef.current = snapshot.state;
+          setEnginePackState(snapshot.state);
+          setEnginePackReady(Boolean(snapshot.objectUrl));
+        }
+        if (!enginePackSnapshot().objectUrl) void ensureEnginePackUrl();
+      });
+    }
     return () => {
       unsubscribe();
       unsubscribeNative();
@@ -3201,6 +1998,31 @@ export default function App() {
       for (const timer of kataRetryTimers) window.clearTimeout(timer);
       window.document.removeEventListener("visibilitychange", onNativeVisibility);
     };
+  }, []);
+  /**
+   * Desktop 加载进度看门狗：进度条停在某个百分比（典型是「模型已加载，正在初始化
+   * 推理上下文 94%」）且长时间不再有任何更新时，自动收成可重试的错误态。
+   * 触发场景：启动链被 worker 重建/停止掐断、事件丢失，而 UI 仍显示「正在加载…」。
+   * 不会打断正常启动（OpenCL 首次调优会持续吐 Tuning 行，阈值放宽到 180s）。
+   */
+  useEffect(() => {
+    if (!isTauri()) return undefined;
+    const timer = window.setInterval(() => {
+      const snapshot = engineLoadStore.getSnapshot();
+      if (!snapshot || snapshot.phase === "error") return;
+      const idleMs = Date.now() - engineLoadStore.lastActivityAt();
+      const limitMs = snapshot.phase === "tuning-opencl" ? 180_000 : 45_000;
+      if (idleMs <= limitMs) return;
+      engineLoadStore.publish({
+        engine: snapshot.engine ?? "kata",
+        phase: "error",
+        percent: snapshot.percent,
+        label: "引擎初始化超时",
+        detail: `已有 ${Math.round(idleMs / 1000)} 秒没有收到新的进度。可重试启动、改用 CPU 后端或切换至 Rapfi。`,
+        error: "stalled",
+      });
+    }, 5000);
+    return () => window.clearInterval(timer);
   }, []);
   // 引擎资产自检（2026-09-14）：WASM 引擎本体（public/rapfi，约 2.4MB）**没有
   // 下载兜底**，只能随包分发；测试包为了体积可能被剥掉。此时任何 AI 入口
@@ -3435,6 +2257,7 @@ export default function App() {
     const missingPack = enginePackMissingFor(value);
     const needsPackPreparation = engineNeedsPack(value) && !nativeEngineReady && !enginePackReady;
     engineSwitchStatusRef.current = missingConfig ? "config" : needsPackPreparation ? "download" : "loading";
+    setEngineSwitchMinimizedState(false);
     setEngineSwitch({
       id,
       from: aiEngineChoice,
@@ -5138,9 +3961,11 @@ export default function App() {
     const kind = options.kind || "game";
     // 盘面尺寸参与选型：旗舰档（KataGo）只支持 15 路以内，超限自动按强力档走。
     const engineChoiceRaw = effectiveEngineChoice(options.engineChoice || aiEngineChoice, board.length);
-    // 与 startThink 同一口径（用户 10-01）：katago 还在加载时，做题的应手这一轮先用 rapfi，
-    // 就绪后下一手自动回到 katago。不写回选择、不落盘。
-    const engineChoice = engineChoiceRaw === "kata" && !kataEngineReady ? "strong" : engineChoiceRaw;
+    // 与 startThink 同一口径（用户 10-01）：katago 还在加载/首次 OpenCL 调优时，
+    // 做题的应手这一轮先用快速本地引擎即时应答，就绪后下一手自动回到 katago，避免首手干等。
+    const engineChoice = engineChoiceRaw === "kata" && (!kataEngineReady || (kind === "puzzle" && !isKataProcessReady()))
+      ? "strong"
+      : engineChoiceRaw;
     const enginePackUrl = engineNeedsPack(engineChoice) ? enginePackUrlRef.current : null;
     aiAnalysisEngineRef.current = engineVariantFor(engineChoice, enginePackUrl, board.length);
     setAiAnalysis({ status: "thinking", engine: aiAnalysisEngineRef.current, mover: aiPlayer, depth: 0, nodes: 0, speed: undefined, score: undefined, scoreAvailable: false, winRate: undefined, candidates: [], move: null, contextKey: `${afterDocument.id}/${afterId}/${positionKey(board, aiPlayer, false)}` });
@@ -7484,7 +6309,7 @@ export default function App() {
     };
     const useFallback = () => {
       if (generation !== thinkGeneration.current || !controller.isCurrent(handle)) return;
-      setEngineLoad(null);
+      engineLoadStore.clear();
       // Use this request's actual engine, including the temporary Rapfi used
       // while KataGo warms up. A previous switch target is not the failure source.
       const failedEngine = aiEngineChoiceLabel(thinkEngineChoice);
@@ -7529,7 +6354,7 @@ export default function App() {
       if (generation !== thinkGeneration.current || !controller.isCurrent(handle, event.data.requestId || handle.requestId, event.data.generation ?? handle.generation)) return;
       // 引擎切换/冷启动进度（kata）：画进度条，100% 时清掉
       if (event.data.type === "engine-loading") { handleEngineLoadingEvent(event.data); return; }
-      if (event.data.type === "result" || event.data.type === "ready" || event.data.type === "progress") { setEngineLoad(null); handleEngineReadyEvent(event.data.variant, thinkEngineChoice); }
+      if (event.data.type === "result" || event.data.type === "ready" || event.data.type === "progress") { engineLoadStore.clear(); handleEngineReadyEvent(event.data.variant, thinkEngineChoice); }
       // O1：持续分析模式下强力未就绪的一次性提示（用户选了强力但实际在跑轻量）。
       // blocked 场景已在 useFallback 弹过、提示模式由 runHintMove 先行提示，不重复。
       if (!options.playMove && engineNeedsPack(aiEngineChoice) && !rapfiAnalysisBlockedRef.current && (event.data.type === "progress" || event.data.type === "result") && event.data.variant === "fallback" && !analysisPackNotifiedRef.current) {
@@ -7663,6 +6488,10 @@ export default function App() {
     if (!(enhancementSettings.analysisAuto && enhancementSettings.analysisSelfPlay) || enhancementSettings.analysisHintMode) { selfPlayKeyRef.current = ""; return; }
     // 与持续分析同一道会话闸门：本次会话没主动开过就不自动对弈
     if (!analysisAutoArmedRef.current) { selfPlayKeyRef.current = ""; return; }
+    // 桌面旗舰：等启动探测落定再开轮。否则初始化阶段 kataEngineReady 还是 false，
+    // 会先拿 Rapfi 兜底起一轮、探测完成后预热/分析双槽又互相顶掉，把正在进行的
+    // KataGo 启动链掐断（进度卡在 94% 的直接诱因之一）。
+    if (isTauri() && aiEngineChoice === "kata" && !kataEngineReady) return undefined;
     if (tab !== "record" || mode !== "record" || aiGame) return;
     if (!engineSupportsBoardSize(viewDocument.metadata.boardSize || 15)) return;
     if (thinkRunning || aiThinking) return;
@@ -7677,7 +6506,7 @@ export default function App() {
     selfPlayKeyRef.current = currentPositionKey;
     const timer = window.setTimeout(() => { setPlacementLocked(false); startThink({ playMove: "selfplay", timeMsOverride: enhancementSettings.analysisSelfPlayTimeMs }); }, 200);
     return () => window.clearTimeout(timer);
-  }, [enhancementSettings.analysisAuto, enhancementSettings.analysisSelfPlay, enhancementSettings.analysisSelfPlayTimeMs, tab, mode, aiGame, viewDocument, currentPositionKey, thinkRunning, aiThinking, boardWinningLines.length, board, appVisible]);
+  }, [enhancementSettings.analysisAuto, enhancementSettings.analysisSelfPlay, enhancementSettings.analysisSelfPlayTimeMs, tab, mode, aiGame, viewDocument, currentPositionKey, thinkRunning, aiThinking, boardWinningLines.length, board, appVisible, kataEngineReady]);
   useEffect(() => {
     kataDiag(`app:autoEffect auto=${enhancementSettings.analysisAuto} armed=${analysisAutoArmedRef.current} tab=${tab} mode=${mode} thinkRunning=${thinkRunning} autoKey=${autoAnalysisKey.current} curKey=${currentPositionKey}`);
     if (!enhancementSettings.analysisAuto) { autoAnalysisKey.current = ""; return undefined; }
@@ -7688,6 +6517,9 @@ export default function App() {
     // 本次会话用户没开过持续分析 → **不自动开跑**（设置值保留，开关照旧显示「开」，
     // 用户点一下才真正开始算）。用户 09-26 报「每次重进去都自动打开自动进行」。
     if (!analysisAutoArmedRef.current) return undefined;
+    // 桌面旗舰：等 KataGo 探测落定再开轮（与自对弈同一条护栏，避免先以 Rapfi
+    // 兜底起轮 / 预热槽位互顶，导致启动链被中途终止后进度停在 94%）。
+    if (isTauri() && aiEngineChoice === "kata" && !kataEngineReady) return undefined;
     // 引擎包没就绪时要不要等（2026-09-18 修「网页版/点分析没反应」）：
     //   包在（enginePackState，只是还在预热或下载完正在加载）→ 等它，几秒后自然开跑；
     //   这个环境根本没有这个包（网页版不随包、`/app/` 也没有该目录）= 等不来 →
@@ -7739,7 +6571,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
     // enginePackState / nativeEngineReady 必须进依赖：上面的「等包还是不等」判据读它们。
     // 同一局面重入会在最前面的 autoAnalysisKey 守卫处直接返回，不会打断正在跑的一轮。
-  }, [currentPositionKey, enhancementSettings.analysisAuto, enhancementSettings.analysisCandidateCount, enhancementSettings.analysisSelfPlay, tab, mode, aiGame, aiThinking, thinkRunning, aiEngineChoice, enginePackReady, enginePackState, nativeEngineReady, appVisible]);
+  }, [currentPositionKey, enhancementSettings.analysisAuto, enhancementSettings.analysisCandidateCount, enhancementSettings.analysisSelfPlay, tab, mode, aiGame, aiThinking, thinkRunning, aiEngineChoice, enginePackReady, enginePackState, nativeEngineReady, appVisible, kataEngineReady]);
   // **持续分析的自愈保活**（09-27 真机定位「引擎只有第一次开在计算」后加的兜底）：
   // 开关开着、模式/局面都满足，却长时间**没有任何一轮在跑**（thinkRunning 为假且
   // 分析槽 controller 无活动请求）＝ 某个触发环节丢了（换手 effect 被守卫挡下、
@@ -10651,8 +9483,9 @@ export default function App() {
   const statusTurnLabel = mode !== "puzzle"
     ? aiGame?.outcome ? "对局结束" : `${nextPlayer === "black" ? "黑" : "白"}方落子`
     : puzzleSetup ? `${activePlacementPlayer === "black" ? "黑" : "白"}棋摆放` : puzzleOutcome ? "本题结束" : `${(puzzleSideOverride ?? currentPuzzle?.player) === "black" ? "黑" : "白"}方应战`;
-  const statusStateKind = playback.isPlaying ? "playing" : hasDraft(draft) ? "draft" : saved ? "saved" : "neutral";
-  const statusStateLabel = playback.isPlaying ? "自动演示"
+  const statusStateKind = eraseStone ? "draft" : playback.isPlaying ? "playing" : hasDraft(draft) ? "draft" : saved ? "saved" : "neutral";
+  const statusStateLabel = eraseStone ? "去子中 · 点击棋子即删除"
+    : playback.isPlaying ? "自动演示"
     : mode === "puzzle" ? puzzleSetup ? "摆棋中" : puzzleOutcome === "won" ? "挑战成功" : puzzleOutcome === "lost" ? "本题失败" : "练习中"
     : annotationActive ? `标注中 · ${currentAnnotationLabel || "自定义"}`
     : mode === "review" ? "只读浏览"
@@ -10910,13 +9743,6 @@ export default function App() {
     });
     setToast("已载入上次分析结果（缓存）");
   };
-  const formatCacheTime = (ts: number) => {
-    const date = new Date(ts);
-    const now = new Date();
-    return date.toDateString() === now.toDateString()
-      ? `今天 ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`
-      : `${date.getMonth() + 1}月${date.getDate()}日`;
-  };
   const reviewCurvePoints = useMemo(() => (gameReview.samples ? buildReviewCurve(gameReview.samples) : []), [gameReview.samples]);
   const reviewSummary = useMemo(() => (gameReview.entries?.length
     ? buildReviewSummary(gameReview.entries, { openingLastMove: openingProcedureLastMove(viewDocument.metadata.openingRule), openingRuleLabel: viewDocument.metadata.openingRule ? recordRuleDisplayName(viewDocument.metadata).split(" · ")[0] : "", formatCoordinate: (position) => coordinateName(position, viewDocument.metadata.boardSize || 15), totalMoves: gameReview.total || 0 })
@@ -11025,70 +9851,51 @@ export default function App() {
     </div>;
   };
   const workspaceDockPanel = dockPanel && !(mode === "puzzle" && (dockPanel === "analysis" || dockPanel === "play")) && (<div className={`dock-panel dock-panel-${dockPanel}`}>
-            {dockPanel === "analysis" && <div className="ai-analysis-panel" aria-label="AI 分析">
-              {/* 三个页签（用户 09-19，对标智子）：计算=原主面板；复盘=整局复盘；胜率=常态胜率图。 */}
-              <div className="ai-panel-tabs" role="tablist" aria-label="分析面板视图">
-                <button type="button" role="tab" data-panel-tab="compute" aria-selected={analysisPanelTab === "compute"} className={analysisPanelTab === "compute" ? "selected" : ""} onClick={() => setAnalysisPanelTab("compute")}>计算</button>
-                <button type="button" role="tab" data-panel-tab="winrate" aria-selected={analysisPanelTab === "winrate"} className={analysisPanelTab === "winrate" ? "selected" : ""} onClick={() => setAnalysisPanelTab("winrate")}>胜率</button>
-                <button type="button" role="tab" data-panel-tab="review" aria-selected={analysisPanelTab === "review"} className={analysisPanelTab === "review" ? "selected" : ""} onClick={() => setAnalysisPanelTab("review")}>复盘</button>
-              </div>
-              {analysisPanelTab === "compute" && <>
-              <div className="ai-analysis-head"><div className="ai-analysis-row ai-analysis-row--main"><label className={`analysis-toggle ${enhancementSettings.analysisAuto ? "on" : ""}`}><input type="checkbox" checked={enhancementSettings.analysisAuto} onChange={(event) => toggleAnalysis(event.target.checked)} aria-label={enhancementSettings.analysisSelfPlay ? "自对弈" : "持续分析"}/><i aria-hidden="true"/></label><PanelSelect ariaLabel="分析模式" value={getAnalysisMode(enhancementSettings)} options={[["continuous", "持续"], ["selfplay", "自对弈"], ["hint", "提示"]] as const} onChange={(mode) => { if (changeEnhancementSettings(withAnalysisMode(enhancementSettings, mode as AnalysisMode))) { setAnalysisPreview(null); } }}/><PanelSelect ariaLabel="切换引擎" value={aiEngineChoice === "ikatago" ? "ikatago" : kataActive ? "katago" : "rapfi"} options={([["rapfi", "rapfi"], ...(isNativePlatform() ? [["katago", "katago"]] : []), ["ikatago", "ikatago"]] as [string, string][]).map((pair) => [pair[0], pair[1]] as const)} onChange={(value) => updateAiEngineChoice(value === "katago" ? "kata" : value === "ikatago" ? "ikatago" : "strong")}/><PanelSelect ariaLabel="选点数量" value={String(enhancementSettings.analysisCandidateCount)} options={[[1,"1 选"],[2,"2 选"],[3,"3 选"],[4,"4 选"],[5,"5 选"],[6,"6 选"],[8,"8 选"],[10,"10 选"],[15,"15 选"],[20,"20 选"],[30,"30 选"],[50,"全部"]].map(([count, label]) => [String(count), label as string] as const)} onChange={(value) => changeEnhancementSettings({ ...enhancementSettings, analysisCandidateCount: Number(value) })}/><PanelSelect ariaLabel="选点显示内容" value={kataActive && (enhancementSettings.analysisCandidateMetric === "depth" || enhancementSettings.analysisCandidateMetric === "score") ? "winRate" : enhancementSettings.analysisCandidateMetric} options={(kataActive ? [["winRate", "胜率"], ["drawRate", "和棋率"], ["nodes", "访问量"]] : [["winRate", "胜率"], ["score", "评估分"], ["depth", "深度"], ["nodes", "计算量"]]) as ReadonlyArray<readonly [string, string]>} onChange={(value) => changeEnhancementSettings({ ...enhancementSettings, analysisCandidateMetric: value as AnalysisCandidateMetric })}/><PanelSelect ariaLabel="选点小数位数" value={String(enhancementSettings.analysisCandidateDecimals)} options={([[0, "0 位"], [1, "1 位"], [2, "2 位"], [3, "3 位"], [4, "4 位"], [5, "5 位"]] as const).map(([count, label]) => [String(count), label] as const)} onChange={(value) => changeEnhancementSettings({ ...enhancementSettings, analysisCandidateDecimals: Number(value) })}/></div><div className="ai-analysis-row ai-analysis-row--engine">{aiEngineChoice === "ikatago" ? <IkatagoTuning onNotice={setToast}/> : kataActive ? <KataTuning variant="panel" onNotice={setToast}/> : <>{<button type="button" className={`ai-analysis-mt ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} title="多线程引擎：开启后引擎使用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { const next = !enhancementSettings.engineMultiThread; changeEnhancementSettings({ ...enhancementSettings, engineMultiThread: next }); cancelActiveAiComputation("settings-change"); }}><small>多线程</small><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>}{(enhancementSettings.engineMultiThread || nativeEngineReady) && <PanelSelect ariaLabel="引擎线程数" value={String(enhancementSettings.engineThreads)} options={engineThreadOptionsCompact(undefined, nativeEngineInfo()?.bigCores)} onChange={(value) => changeEnhancementSettings({ ...enhancementSettings, engineThreads: Number(value) })}/>}{nativeEngineReady && nativeEngineInfo()?.dotprodPreference !== undefined && (() => { const info = nativeEngineInfo(); const capable = info?.dotprodCapable === true; const preference = info?.dotprodPreference ?? "auto"; const on = preference !== "off" && capable; return <button type="button" className={`ai-analysis-dotprod ${on ? "on" : ""}`} aria-pressed={on} disabled={!capable} title={capable ? "NEON DotProd：NNUE 的 int8 点积硬件加速。切换后引擎会重启，下一轮搜索生效" : "本机 CPU 不支持 NEON DotProd（armv8.2+ 才有），无法开启"} onClick={() => { void setNativeDotprod(on ? "off" : "auto").then((ok) => { if (!ok) { setToast("切换失败：本机原生引擎不支持该开关"); return; } cancelActiveAiComputation("settings-change"); setToast(on ? "已关闭 NEON DotProd，引擎已重启" : "已启用 NEON DotProd，引擎已重启"); }); }}><small>DotProd</small><b>{capable ? (on ? "开" : "关") : "不支持"}</b></button>; })()}<label className="ai-analysis-memory"><span>内存</span><output>{fmtAnalysisMemory(enhancementSettings.analysisMaxMemoryMb)}</output><input aria-label="分析内存滑杆" type="range" min="64" max="2048" step="32" value={enhancementSettings.analysisMaxMemoryMb} onChange={(event) => { const v = Math.min(2048, Math.max(64, Number(event.target.value))); changeEnhancementSettings({ ...enhancementSettings, analysisMaxMemoryMb: v }); }}/></label></>}</div></div>
-              {analysisStrengthNotice && <p className="ai-strength-notice" role="note" aria-label="棋力说明"><Info size={13}/><span>{analysisStrengthNotice}</span></p>}
-              {/* 缺引擎包时的常驻说明（2026-09-18）：网页版不随包、只装到内置引擎，
-                  这时分析照跑但棋力弱，且 toast 一闪就没——常驻一行把「为什么弱」和
-                  「去哪装强的」都说出来。等原生探测落定再显示，免得启动瞬间闪一下。 */}
-              {nativeProbed && !strongEngineReady && <p className="ai-strength-notice" role="note" aria-label="引擎说明"><Info size={13}/><span>当前用内置引擎（自带轻量网络）计算；设置 →「AI 引擎」里可下载 38.4MB 冠军网络包提升棋力</span></p>}
-              {getAnalysisMode(enhancementSettings) === "hint"
-                ? <div className="ai-hint-panel" aria-label="提示模式说明"><Gauge size={18}/><p><b>提示模式</b><span>点击分析区域外任意位置或「分析」按钮，引擎会为当前行棋方算一手并直接落子（算出杀棋会立刻落）。</span></p><p className="ai-hint-panel-sub"><span>需要回到持续分析时，把上方模式切回「持续」即可；也可以在快捷中心的「分析模式」里切换。</span></p></div>
-                : <>{getAnalysisMode(enhancementSettings) === "selfplay" && <label className="quick-think-slider"><span><b>自对弈每步时限</b><small>到点即落子；提前算出杀棋会立刻落下，五连或满盘自动结束</small></span><output>{(enhancementSettings.analysisSelfPlayTimeMs / 1000).toFixed(1)} 秒</output><input aria-label="自对弈每步时限" type="range" min="1000" max="10000" step="500" value={enhancementSettings.analysisSelfPlayTimeMs} onChange={(event) => changeEnhancementSettings({ ...enhancementSettings, analysisSelfPlayTimeMs: Number(event.target.value) })}/></label>}</>}
-              {cachedAnalysisEntry && <div className="ai-analysis-cached" aria-label="上次分析缓存"><small>上次分析 · {formatCacheTime(cachedAnalysisEntry.ts)} · 深度 {cachedAnalysisEntry.depth}{cachedAnalysisEntry.winRate !== undefined ? ` · ${moverWinRateLabel(cachedAnalysisEntry.mover)} ${Math.round(cachedAnalysisEntry.winRate * 100)}%` : ""}</small><button type="button" onClick={restoreCachedAnalysis}>载入上次结果</button></div>}
-              <EngineLoadStatus load={engineLoad}/>
-              <AnalysisLiveReadout board={board} currentPositionKey={currentPositionKey} analysisContextKey={aiAnalysis.contextKey} aiGame={Boolean(aiGame)} nextPlayer={nextPlayer} analysisShownMetric={analysisShownMetric} analysisCandidateCount={enhancementSettings.analysisCandidateCount} analysisCandidateDecimals={enhancementSettings.analysisCandidateDecimals} analysisShowCandidates={enhancementSettings.analysisShowCandidates} analysisPreview={analysisPreview} onToggleCandidate={toggleCandidatePreview}/>
-              </>}
-              {analysisPanelTab === "review" && (!aiGame || aiGame.outcome) && <div className="ai-review-panel" aria-label="整局复盘">
-                <div className="ai-review-head">
-                  <b>整局复盘</b>
-                  {gameReview.status === "running"
-                    ? <span className="ai-review-progress" role="status">评估中 {gameReview.done || 0}/{gameReview.total || "?"}</span>
-                    : <PanelSelect ariaLabel="复盘每手预算" value={String(enhancementSettings.gameReviewBudgetMs)} options={[["400", "快"], ["800", "标准"], ["1500", "深"]] as const} onChange={(value) => changeEnhancementSettings({ ...enhancementSettings, gameReviewBudgetMs: Number(value) })}/>}
-                  <button type="button" className="ai-review-start" data-review-toggle="true" onClick={() => { if (gameReview.status === "running") cancelGameReview(true); else startGameReview(); }}>{gameReview.status === "running" ? "停止" : gameReview.entries?.length ? "重新复盘" : "开始复盘"}</button>
-                </div>
-                {gameReview.status === "running" && <div className="ai-review-bar" aria-hidden="true"><i style={{ width: `${Math.round(((gameReview.done || 0) / Math.max(1, gameReview.total || 1)) * 100)}%` }}/></div>}
-                {gameReview.status === "running" && <p className="ai-review-note">逐手评估主线，随时可停；已完成的部分会保留。</p>}
-                {gameReview.status === "error" && gameReview.message && <p className="ai-review-note">{gameReview.message}</p>}
-                {renderWinrateChart(reviewCurvePoints, reviewTotalForScale, gameReview.entries, false, "黑方胜率曲线 · 点/拖可跳到对应局面", winrateCursorIndex, winrateCursorOnBranch)}
-                {reviewSummary && <div className="ai-review-summary">
-                  <div className="ai-review-grades" aria-label="失误分档统计">
-                    {(["best", "inaccuracy", "mistake", "blunder", "opening"] as ReviewGrade[]).map((grade) => reviewSummary.counts[grade] > 0 ? <span key={grade} className={`ai-review-grade ${grade}`}>{REVIEW_GRADE_LABELS[grade]} {reviewSummary.counts[grade]}</span> : null)}
-                    {reviewSummary.counts.missedWin > 0 && <span className="ai-review-grade blunder">{REVIEW_GRADE_LABELS.missedWin} {reviewSummary.counts.missedWin}</span>}
-                  </div>
-                  {reviewSummary.worst.length > 0 && <ul className="ai-review-worst">
-                    {reviewSummary.worst.map((entry) => <li key={entry.nodeId}><button type="button" onClick={() => setCurrentId(entry.nodeId)}>第 {entry.moveNumber} 手 {entry.mover === "black" ? "黑" : "白"} {entry.played ? coordinateName(entry.played, viewDocument.metadata.boardSize || 15) : "过手"} · {entry.grade ? REVIEW_GRADE_LABELS[entry.grade] : ""} · -{Math.round(entry.lossForMover || 0)}</button></li>)}
-                  </ul>}
-                  {/* 讲解词默认收起（用户 09-19：胜率图那块文字太啰嗦，最多两行）——
-                      分档 chips 与最差三手已经在一屏内说明问题，整段讲解要看再展开。 */}
-                  <details className="ai-review-text-details">
-                    <summary>展开讲解</summary>
-                    <pre className="ai-review-text">{reviewSummary.text}</pre>
-                  </details>
-                  <div className="ai-review-actions"><button type="button" className="ai-review-copy" onClick={() => { const clipboard = navigator.clipboard; if (!clipboard?.writeText) { setToast("当前环境不允许访问剪贴板"); return; } void clipboard.writeText(reviewSummary.text).then(() => setToast("讲解已复制到剪贴板"), () => setToast("复制失败")); }}>复制讲解</button></div>
-                  <p className="ai-review-note">分档基于本地引擎估算，仅供参考。</p>
-                </div>}
-              </div>}
-              {analysisPanelTab === "winrate" && (!aiGame || aiGame.outcome) && <div className="ai-review-panel ai-winrate-panel" aria-label="胜率图">
-                <LiveWinratePanel
-                  positions={winratePositions.map((nodeId) => ({ nodeId }))}
-                  reviewSamples={gameReview.samples}
-                  cacheRates={cachedWinrateRates}
-                  currentPositionKey={currentPositionKey}
-                  currentId={currentId}
-                  nextPlayer={nextPlayer}
-                  onOpenReview={() => setAnalysisPanelTab("review")}
-                  renderChart={(points) => renderWinrateChart(points, Math.max(1, winratePositions.length - 1), gameReview.entries, true, "黑方胜率 · 点/拖竖线，棋盘同步走到该局面", winrateCursorIndex, winrateCursorOnBranch)}
-                />
-              </div>}
-            </div>}
+            {dockPanel === "analysis" && <AnalysisDockPanel
+              board={board}
+              boardSize={viewDocument.metadata.boardSize || 15}
+              currentPositionKey={currentPositionKey}
+              currentId={currentId}
+              nextPlayer={nextPlayer}
+              aiGameActive={Boolean(aiGame)}
+              aiGameEndedOrNone={!aiGame || Boolean(aiGame.outcome)}
+              analysisPanelTab={analysisPanelTab}
+              onAnalysisPanelTabChange={setAnalysisPanelTab}
+              enhancementSettings={enhancementSettings}
+              onEnhancementSettingsChange={changeEnhancementSettings}
+              onToggleAnalysis={toggleAnalysis}
+              onClearAnalysisPreview={() => setAnalysisPreview(null)}
+              aiEngineChoice={aiEngineChoice}
+              kataActive={kataActive}
+              nativeEngineReady={nativeEngineReady}
+              enginePackReady={enginePackReady}
+              switchMinimized={engineSwitchMinimized}
+              onExpandSwitch={() => setEngineSwitchMinimizedState(false)}
+              onUpdateAiEngineChoice={updateAiEngineChoice}
+              onCancelActiveAiComputation={cancelActiveAiComputation}
+              analysisStrengthNotice={analysisStrengthNotice}
+              nativeProbed={nativeProbed}
+              strongEngineReady={strongEngineReady}
+              cachedAnalysisEntry={cachedAnalysisEntry}
+              onRestoreCachedAnalysis={restoreCachedAnalysis}
+              analysisContextKey={aiAnalysis.contextKey}
+              analysisShownMetric={analysisShownMetric}
+              analysisPreview={analysisPreview}
+              onToggleCandidate={toggleCandidatePreview}
+              gameReview={gameReview}
+              onStartGameReview={startGameReview}
+              onCancelGameReview={cancelGameReview}
+              reviewSummary={reviewSummary}
+              onSelectNode={setCurrentId}
+              reviewCurvePoints={reviewCurvePoints}
+              reviewTotalForScale={reviewTotalForScale}
+              winratePositions={winratePositions}
+              cachedWinrateRates={cachedWinrateRates}
+              winrateCursorIndex={winrateCursorIndex}
+              winrateCursorOnBranch={winrateCursorOnBranch}
+              renderWinrateChart={renderWinrateChart}
+              onToast={setToast}
+            />}
             {!isPuzzleMode && dockPanel === "annotation" && <div className="mark-studio" ref={markStudioRef} aria-label="当前局面标注工具">
               <div className="mark-studio-grid">
                 <div className="mark-studio-preview" aria-label="标注预览"><MarkGlyph style={annotationStyle} color={annotationColor} value={currentAnnotationLabel}/><small>预览</small></div>
@@ -11135,7 +9942,8 @@ export default function App() {
     <button onClick={undoPuzzleTurn} disabled={depthOf(document, currentId) <= puzzleInitialDepth} aria-label="悔棋"><Undo2/><span>悔棋</span></button>
     <button onClick={restartPuzzle} aria-label="重启"><RotateCw/><span>重启</span></button>
   </div>;
-  const puzzleStatusCopy = <div className="puzzle-status-copy"><span>{puzzleSetup ? "自由摆棋" : puzzleOutcome === "won" ? "挑战成功" : puzzleOutcome === "lost" ? "本题失败" : puzzleOutcome === "stopped" ? "思考已停止" : aiThinking ? "陪练思考中" : `${(puzzleSideOverride ?? currentPuzzle?.player) === "black" ? "黑" : "白"}方由你落子`}</span><small>{puzzleSetup ? "回退后重新落子会覆盖旧后续" : puzzleOutcome ? "可悔棋或重启本题" : currentPuzzle?.prompt}</small></div>;
+  const desktopMode = isTauri();
+  const puzzleStatusCopy = <div className="puzzle-status-copy"><span>{puzzleSetup ? "自由摆棋" : puzzleOutcome === "won" ? "挑战成功" : puzzleOutcome === "lost" ? "本题失败" : puzzleOutcome === "stopped" ? "思考已停止" : aiThinking ? (isKataProcessReady() || aiEngineChoice !== "kata" ? "陪练思考中" : "快速陪练应手中") : `${(puzzleSideOverride ?? currentPuzzle?.player) === "black" ? "黑" : "白"}方由你落子`}</span><small>{puzzleSetup ? "回退后重新落子会覆盖旧后续" : puzzleOutcome ? "可悔棋或重启本题" : (desktopMode && (currentPuzzle?.prompt === "黑先，击败陪练" || currentPuzzle?.prompt === "白先，击败陪练") ? "" : currentPuzzle?.prompt)}</small></div>;
   // 做题默认常驻区只有禁手规则选择器：此时把「应战状态」文案并进同一行，
   // 给棋盘让出垂直空间。用户把其它按钮搬进常驻区后退回普通两行布局。
   const compactPuzzleHeader = isPuzzleMode && actionLayout.top.length > 0 && actionLayout.top.every((id) => id === "rule");
@@ -11143,8 +9951,8 @@ export default function App() {
   const puzzleColorSwitchSlot = <div className="puzzle-color-switch-slot">{puzzleColorSwitch}</div>;
   const puzzleStatusRow = (copy: ReactNode) => <div className="workspace-status puzzle-mode">{copy}{puzzleColorSwitchSlot}</div>;
   const renderTopRow = (ids: ActionId[]) => ids.length > 0 && (compactPuzzleHeader
-    ? <div className="workspace-status puzzle-mode"><ActionRailBar zone="top" label="常驻做题工具" enabled={enhancementSettings.buttonOverflow === "scroll"}><div className="puzzle-mode-selectors action-top-row action-puzzle-default rail-scroll" aria-label="常驻做题工具">{ids.map((id) => renderWorkspaceAction(id, "top"))}</div></ActionRailBar>{puzzleStatusCopy}{puzzleColorSwitchSlot}</div>
-    : <div className={`workspace-status ${isPuzzleMode ? "puzzle-mode" : ""}`}><ActionRailBar zone="top" label={isPuzzleMode ? "常驻做题工具" : "常驻打谱工具"} enabled={enhancementSettings.buttonOverflow === "scroll"}><div className="record-command-bar action-top-row rail-scroll" aria-label={isPuzzleMode ? "常驻做题工具" : "常驻打谱工具"}>{ids.map((id) => renderWorkspaceAction(id, "top"))}</div></ActionRailBar></div>);
+    ? <div className="workspace-status puzzle-mode"><ActionRailBar zone="top" label="常驻做题工具" enabled={!desktopMode && enhancementSettings.buttonOverflow === "scroll"}><div className="puzzle-mode-selectors action-top-row action-puzzle-default rail-scroll" aria-label="常驻做题工具">{ids.map((id) => renderWorkspaceAction(id, "top"))}</div></ActionRailBar>{puzzleStatusCopy}{puzzleColorSwitchSlot}</div>
+    : <div className={`workspace-status ${isPuzzleMode ? "puzzle-mode" : ""}`}><ActionRailBar zone="top" label={isPuzzleMode ? "常驻做题工具" : "常驻打谱工具"} enabled={!desktopMode && enhancementSettings.buttonOverflow === "scroll"}><div className="record-command-bar action-top-row rail-scroll" aria-label={isPuzzleMode ? "常驻做题工具" : "常驻打谱工具"}>{ids.map((id) => renderWorkspaceAction(id, "top"))}</div></ActionRailBar></div>);
   /* ── 自定义开局：摆子阶段的三个动作（撤销摆子 / 清空 / 开始对局）─────────────
      摆下去的子是**真的棋谱节点**（`play()` 的摆子分支用 `addMoveAs` 追加），所以撤销直接用
      现成的 `deleteVariation`（同一个 document.id，只删子树）。**不走** `deleteCurrentVariation`
@@ -11304,7 +10112,7 @@ export default function App() {
   // 公用效果：全局动效关或总开关关时传 null —— Board 既不 spawn 也不给棋子挂进场类。
   const placeEffectScheme = motionEnabled && motionEffects.placeOn ? findPlaceEffect(motionEffects.placeId) : null;
   const dropEffectScheme = motionEnabled && motionEffects.dropOn ? findDropEffect(motionEffects.dropId) : null;
-  const boardElement = <Board document={reviewDocument} currentId={currentId} currentBookmarked={activeBookmarks.some((bookmark) => bookmark.nodeId === currentId)} showNumbers={showNumbers} showCoordinates={showCoordinates} showLastMove={showLastMove} moveNumberScale={moveNumberScale} gridLineWidth={gridLineWidth} coordinateFontSize={coordinateFontSize} boardMargin={boardMargin} stoneSize={stoneSize} largeBoard={largeBoard} rotation={rotation} mirrored={mirrored} boardTheme={boardTheme} stoneTheme={stoneTheme} boardOpacity={boardOpacity} stoneOpacity={stoneOpacity} annotationHighlight={annotationHighlight} initialDepth={isPuzzleMode ? puzzleSetup ? 0 : puzzleInitialDepth : 0} confirmPlacement={placementConfirm} forbiddenMarkers={boardForbiddenMarkers} winningLines={boardWinningLines} openingCandidates={aiGame?.opening.candidates || EMPTY_POSITIONS} analysisCandidates={boardAnalysisCandidates} analysisContextKey={aiAnalysis.contextKey} analysisCandidateMetric={analysisShownMetric} analysisCandidateDecimals={enhancementSettings.analysisCandidateDecimals} analysisShowCandidates={enhancementSettings.analysisShowCandidates} analysisPreviewLine={analysisPreviewLine} analysisPreviewSelection={analysisPreview} analysisPreviewGuide={enhancementSettings.analysisPreviewGuide} openingStage={aiOpeningStage} thinking={machineThinking} thinkingIndicatorPosition={enhancementSettings.thinkingIndicatorPosition} onStopThinking={stableStopUnifiedThinking} motion={boardMotion} placeEffect={placeEffectScheme} dropEffect={dropEffectScheme} feedback={boardFeedback} result={boardResultForScreen} gestureZoomEnabled={enhancementSettings.pinchZoom} gestureSwipeEnabled={enhancementSettings.gestureSwipe} gestureRotateEnabled={enhancementSettings.boardRotateGesture} onRotateStep={stableRotateStep} radialMenuEnabled={!duelSetupPhase && enhancementSettings.radialMenu} onRadialMenu={stableOpenRadialMenu} onStepBack={duelSetupPhase ? undefined : stableStepBack} disabled={dynamicNavigationBusy || (isPuzzleMode && !puzzleSetup && (aiThinking || !!puzzleOutcome)) || aiBoardDisabled} onPlay={stablePlay} onVariation={duelSetupPhase ? duelSetupVariation : !isPuzzleMode && !aiGame && !continuationEditMode && !annotationActive && !eraseStone ? stableNavigateVariation : undefined} onMark={(mode === "record" || mode === "review") && !aiGame ? stableMark : NOOP_MARK} onGestureStep={!isPuzzleMode && !duelSetupPhase ? stableGestureStep : undefined} onReview={aiGame?.outcome ? openReviewStable : undefined}/>;
+  const boardElement = <Board document={reviewDocument} currentId={currentId} currentBookmarked={activeBookmarks.some((bookmark) => bookmark.nodeId === currentId)} showNumbers={showNumbers} showCoordinates={showCoordinates} showLastMove={showLastMove} moveNumberScale={moveNumberScale} gridLineWidth={gridLineWidth} coordinateFontSize={coordinateFontSize} boardMargin={boardMargin} stoneSize={stoneSize} largeBoard={largeBoard} rotation={rotation} mirrored={mirrored} boardTheme={boardTheme} stoneTheme={stoneTheme} boardOpacity={boardOpacity} stoneOpacity={stoneOpacity} annotationHighlight={annotationHighlight} initialDepth={isPuzzleMode ? puzzleSetup ? 0 : puzzleInitialDepth : 0} confirmPlacement={placementConfirm && !annotationActive && !annotationErase && !eraseStone} forbiddenMarkers={boardForbiddenMarkers} winningLines={boardWinningLines} openingCandidates={aiGame?.opening.candidates || EMPTY_POSITIONS} analysisCandidates={boardAnalysisCandidates} analysisContextKey={aiAnalysis.contextKey} analysisCandidateMetric={analysisShownMetric} analysisCandidateDecimals={enhancementSettings.analysisCandidateDecimals} analysisCandidateCount={enhancementSettings.analysisCandidateCount} analysisShowCandidates={enhancementSettings.analysisShowCandidates} analysisPreviewLine={analysisPreviewLine} analysisPreviewSelection={analysisPreview} analysisPreviewGuide={enhancementSettings.analysisPreviewGuide} openingStage={aiOpeningStage} thinking={machineThinking} thinkingIndicatorPosition={enhancementSettings.thinkingIndicatorPosition} onStopThinking={stableStopUnifiedThinking} motion={boardMotion} placeEffect={placeEffectScheme} dropEffect={dropEffectScheme} feedback={boardFeedback} result={boardResultForScreen} gestureZoomEnabled={enhancementSettings.pinchZoom} gestureSwipeEnabled={enhancementSettings.gestureSwipe} gestureRotateEnabled={enhancementSettings.boardRotateGesture} onRotateStep={stableRotateStep} radialMenuEnabled={!duelSetupPhase && enhancementSettings.radialMenu} onRadialMenu={stableOpenRadialMenu} onStepBack={duelSetupPhase ? undefined : stableStepBack} disabled={dynamicNavigationBusy || (isPuzzleMode && !puzzleSetup && (aiThinking || !!puzzleOutcome)) || aiBoardDisabled} onPlay={stablePlay} onVariation={duelSetupPhase ? duelSetupVariation : !isPuzzleMode && !aiGame && !continuationEditMode && !annotationActive && !eraseStone ? stableNavigateVariation : undefined} onMark={(mode === "record" || mode === "review") && !aiGame ? stableMark : NOOP_MARK} onGestureStep={!isPuzzleMode && !duelSetupPhase ? stableGestureStep : undefined} onReview={aiGame?.outcome ? openReviewStable : undefined}/>;
 
   // ── 对弈界面的显示数据（都在 App 里算好，GameScreen 只管摆，不含任何对局规则）──────
   const duelMoveList = path.filter((item) => item.move || item.passPlayer);
@@ -11431,7 +10239,8 @@ export default function App() {
     const engineLabel = duelEngineLabel();
     // 换引擎后的第一手特别慢（KataGo 要起进程 + 铺模型，Rapfi 强力档要冷加载权重包），
     // 用户设的是 0.6 秒却一直转，不写清楚就像卡死（用户 10-04：把现成的「正在加载」接进对局）。
-    if (engineLoad) return `${engineLabel} 正在加载：${engineLoad.label || "准备引擎"}（${engineLoad.percent}%）· 就绪后自动落这一手`;
+    const liveEngineLoad = engineLoadStore.getSnapshot();
+    if (liveEngineLoad) return `${engineLabel} 正在加载：${liveEngineLoad.label || "准备引擎"}（${liveEngineLoad.percent}%）· 就绪后自动落这一手`;
     const read = aiAnalysis.contextKey === currentPositionKey ? aiAnalysis : null;
     const depth = read && read.depth ? ` · 第 ${read.selDepth && read.selDepth !== read.depth ? `${read.depth}-${read.selDepth}` : read.depth} 层` : "";
     const nodes = read && read.nodes ? ` · ${formatEngineCount(read.nodes)}` : "";
@@ -11724,11 +10533,12 @@ export default function App() {
   // 走棋导航行（用户 10-04：双栏横屏要「放到棋盘下面、一屏显示」）。同一份元素按屏幕形态
   // 决定挂在哪：双栏挂在棋盘正下方，竖屏/窄横屏仍留在右栏原来的位置（DOM 顺序不变）。
   const movesBarElement = isPuzzleMode
-    ? <ActionRailBar zone="moves" label="走棋导航" enabled={enhancementSettings.buttonOverflow === "scroll"}>{puzzleNavRow}</ActionRailBar>
-    : actionLayout.moves.length > 0 && <ActionRailBar zone="moves" label="走棋导航" enabled={enhancementSettings.buttonOverflow === "scroll"}><div className="moves-row rail-scroll" aria-label="走棋导航" data-moves-labels={actionLayout.movesLabels && !actionLayout.iconsOnly ? "on" : "off"}>{actionLayout.moves.map((id) => renderWorkspaceAction(id, "moves"))}</div></ActionRailBar>;
+    ? <ActionRailBar zone="moves" label="走棋导航" enabled={!desktopMode && enhancementSettings.buttonOverflow === "scroll"}>{puzzleNavRow}</ActionRailBar>
+    : actionLayout.moves.length > 0 && <ActionRailBar zone="moves" label="走棋导航" enabled={!desktopMode && enhancementSettings.buttonOverflow === "scroll"}><div className="moves-row rail-scroll" aria-label="走棋导航" data-moves-labels={actionLayout.movesLabels && !actionLayout.iconsOnly ? "on" : "off"}>{actionLayout.moves.map((id) => renderWorkspaceAction(id, "moves"))}</div></ActionRailBar>;
   useDesktopEnhancements({
     onImportRecordFiles: (files) => { void handleFiles(files); },
     onToggleAnalysis: () => toggleAnalysis(!enhancementSettings.analysisAuto),
+    canToggleAnalysis: () => tab === "record" && mode === "record",
     onUndoMove: () => { goPrev(); },
     onToast: setToast,
   });
@@ -11747,17 +10557,29 @@ export default function App() {
     <input ref={imageFileInput} type="file" hidden accept="image/*,image/heic,image/heif" onChange={(event) => { const picked = event.target.files?.[0]; if (picked) void rememberRecentImport(picked, "image"); beginBoardImageImport(picked); event.target.value = ""; }}/>
     <input ref={backupFileInput} type="file" hidden accept=".json,.zip,application/json,application/zip" onChange={(event) => { void handleBackupFile(event.target.files?.[0]); event.target.value = ""; }}/>
     <input ref={backgroundFileInput} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/*" onChange={(event) => { handleBackgroundImage(event.target.files?.[0]); event.target.value = ""; }}/>
-    <header className={`topbar${tab === "record" ? " record-topbar" : ""}${tab === "duel" && generatorOpen ? " generator-topbar" : ""}`}><div className="topbar-left"><div className="brand"><button type="button" className={`brand-trigger${latestUpdate ? " has-update" : ""}`} onClick={() => setQuickDrawerOpen(true)} aria-label={latestUpdate ? "打开快捷中心（有新版本）" : "打开快捷中心"} aria-expanded={quickDrawerOpen} aria-controls="quick-drawer"><img className="brand-mark" src="./icon.svg" alt="" aria-hidden="true"/>{latestUpdate && <span className="update-dot" aria-hidden="true"/>}{tab === "record" && <span className="brand-hint">快捷中心</span>}</button>{tab !== "record" && <div><b>半步五子棋打谱</b><small>本地棋谱研究工具</small></div>}</div>{enhancementSettings.chromeCollapseToggle && <button type="button" className="chrome-collapse-toggle" data-chrome-level={chromeLevel} onClick={() => setChromeLevel(level => (level + 1) % 4)} aria-expanded={chromeLevel === 0} aria-label={CHROME_LEVEL_LABELS[chromeLevel]} title={CHROME_LEVEL_LABELS[chromeLevel]}>{chromeLevel === 0 ? <ChevronUp size={17} aria-hidden="true"/> : chromeLevel === 1 ? <ChevronDown size={17} aria-hidden="true"/> : chromeLevel === 2 ? <ChevronsDown size={17} aria-hidden="true"/> : <TripleChevronDown size={17}/>}</button>}</div>{/* 顶栏左组 .topbar-left（用户 10-07 定稿）：「快捷中心」在前、折叠按钮在后（右邻，gap 7px）。
-        快捷中心那段文字现在**在 .brand-trigger 按钮里面**（原来在按钮外面）：折叠成紧凑条时
-        图标一收，文字自己就是可点的文字按钮；展开态图标+文字叠着看，与旧外观一致。
-        折叠按钮四档都停在快捷中心右边（用户 10-07 二次口径：「折叠后这个按钮不再变到左边」）；
-        每点一次进一档、图标跟着换（收起 → 一道 → 两道 → 三道下箭头），第四档再点回到未折叠，
-        每档收起什么见 .chrome-compact / .chrome-collapsed / .chrome-nav-off 三组 CSS。
-        竖屏也能用（不再限 landscapeViewport）。按钮本身是「可选增强功能 → 顶栏折叠开关」，
-        关闭时不渲染，已折叠的界面由上方 effect 自动展开。 */}
-      {tab === "record" && <div className="topbar-mode-toggle" role="tablist" aria-label="工作模式"><button type="button" role="tab" aria-selected={mode === "record"} className={mode === "record" ? "selected" : ""} onClick={() => switchMode("record")} aria-label="打谱模式"><PenTool aria-hidden="true"/><span>打谱</span></button><button type="button" role="tab" aria-selected={mode === "review"} className={mode === "review" ? "selected" : ""} onClick={() => switchMode("review")} aria-label="读谱模式"><BookOpen aria-hidden="true"/><span>读谱</span></button><button type="button" role="tab" aria-selected={mode === "puzzle"} className={mode === "puzzle" ? "selected" : ""} onClick={() => switchMode("puzzle")} aria-label="做题模式"><PuzzleIcon aria-hidden="true"/><span>做题</span></button></div>}<div className="top-actions">{tab === "duel" && generatorOpen ? null : tab === "record" ? <><button className="icon-button" onClick={openExportSheet} aria-label="打开导出方式"><Upload size={20}/></button><button className={`icon-button save-action${mode === "review" ? " review-blocked" : ""}`} onClick={mode === "review" ? reviewBlocked : openSaveDialog} aria-label={mode === "review" ? "读谱模式无法保存棋谱" : "保存棋谱"}><Save size={20}/></button></> : <><button className="icon-button" onClick={openImportSheet} aria-label="打开导入方式"><Download size={20}/></button><button className="icon-button" onClick={openExportSheet} aria-label="打开导出方式"><Upload size={20}/></button><button className={`icon-button save-action${mode === "review" ? " review-blocked" : ""}`} onClick={mode === "review" ? reviewBlocked : openSaveDialog} aria-label={mode === "review" ? "读谱模式无法保存棋谱" : "保存棋谱"}><Save size={20}/></button></>}</div>{/* 折叠按钮已挪进顶栏左组 .topbar-left（最前一段），这里不再重复渲染。 */}
+    {desktopMode ? (
+      <DesktopTitleBar
+        tab={tab}
+        mode={mode}
+        generatorOpen={tab === "duel" && generatorOpen}
+        onSwitchMode={switchMode}
+        aiEngineChoice={aiEngineChoice}
+        kataActive={kataActive}
+        nativeEngineReady={nativeEngineReady}
+        enginePackReady={strongEngineReady}
+        hasUpdate={Boolean(latestUpdate)}
+        quickDrawerOpen={quickDrawerOpen}
+        onOpenQuickDrawer={() => setQuickDrawerOpen(true)}
+        onOpenExport={openExportSheet}
+        onSaveRecord={mode === "review" ? reviewBlocked : openSaveDialog}
+        onOpenImport={openImportSheet}
+      />
+    ) : (
+      <header className={`topbar${tab === "record" ? " record-topbar" : ""}${tab === "duel" && generatorOpen ? " generator-topbar" : ""}`}><div className="topbar-left"><div className="brand"><button type="button" className={`brand-trigger${latestUpdate ? " has-update" : ""}`} onClick={() => setQuickDrawerOpen(true)} aria-label={latestUpdate ? "打开快捷中心（有新版本）" : "打开快捷中心"} aria-expanded={quickDrawerOpen} aria-controls="quick-drawer"><img className="brand-mark" src="./icon.svg" alt="" aria-hidden="true"/>{latestUpdate && <span className="update-dot" aria-hidden="true"/>}{tab === "record" && <span className="brand-hint">快捷中心</span>}</button>{tab !== "record" && <div><b>半步五子棋打谱</b><small>本地棋谱研究工具</small></div>}</div>{enhancementSettings.chromeCollapseToggle && <button type="button" className="chrome-collapse-toggle" data-chrome-level={chromeLevel} onClick={() => setChromeLevel(level => isTauri() ? (level === 0 ? 1 : 0) : (level + 1) % 4)} aria-expanded={chromeLevel === 0} aria-label={isTauri() ? (chromeLevel === 0 ? "专注看盘（收起顶栏）" : "恢复顶栏") : CHROME_LEVEL_LABELS[chromeLevel]} title={isTauri() ? (chromeLevel === 0 ? "专注看盘（收起顶栏）" : "恢复顶栏") : CHROME_LEVEL_LABELS[chromeLevel]}>{chromeLevel === 0 ? <ChevronUp size={17} aria-hidden="true"/> : chromeLevel === 1 ? <ChevronDown size={17} aria-hidden="true"/> : chromeLevel === 2 ? <ChevronsDown size={17} aria-hidden="true"/> : <TripleChevronDown size={17}/>}</button>}</div>{/* 顶栏左组 .topbar-left */}
+        {tab === "record" && <div className="topbar-mode-toggle" role="tablist" aria-label="工作模式"><button type="button" role="tab" aria-selected={mode === "record"} className={mode === "record" ? "selected" : ""} onClick={() => switchMode("record")} aria-label="打谱模式"><PenTool aria-hidden="true"/><span>打谱</span></button><button type="button" role="tab" aria-selected={mode === "review"} className={mode === "review" ? "selected" : ""} onClick={() => switchMode("review")} aria-label="读谱模式"><BookOpen aria-hidden="true"/><span>读谱</span></button><button type="button" role="tab" aria-selected={mode === "puzzle"} className={mode === "puzzle" ? "selected" : ""} onClick={() => switchMode("puzzle")} aria-label="做题模式"><PuzzleIcon aria-hidden="true"/><span>做题</span></button></div>}<div className="top-actions">{tab === "duel" && generatorOpen ? null : tab === "record" ? <><button className="icon-button" onClick={openExportSheet} aria-label="打开导出方式"><Upload size={20}/></button><button className={`icon-button save-action${mode === "review" ? " review-blocked" : ""}`} onClick={mode === "review" ? reviewBlocked : openSaveDialog} aria-label={mode === "review" ? "读谱模式无法保存棋谱" : "保存棋谱"}><Save size={20}/></button></> : <><button className="icon-button" onClick={openImportSheet} aria-label="打开导入方式"><Download size={20}/></button><button className="icon-button" onClick={openExportSheet} aria-label="打开导出方式"><Upload size={20}/></button></>}</div>
       </header>
-    <QuickDrawer
+    )}
+    {quickDrawerOpen && <QuickDrawer
       onOpenLayout={openLayoutEditor}
       suspended={layoutEditorOpen}
       onNotice={setToast}
@@ -11832,7 +10654,7 @@ export default function App() {
       onOpenManual={() => setSheet("manual")}
       onOpenFeedback={() => setSheet("feedback")}
       onOpenAbout={openAboutMain}
-    />
+    />}
      {layoutEditorOpen && <ActionLayoutEditor value={actionLayouts} mode={mode} onApply={applyActionLayout} actionOpacity={actionOpacity} onActionOpacityChange={setActionOpacity} onClose={() => setLayoutEditorOpen(false)}/>}
      <main id="main-content" className={`app-main ${tab === "settings" ? "settings-main" : ""}`.trim()}>
       {tab === "record" && <div className={`record-page action-layout-page ${recordToolsCount >= 2 ? "record-tools-stacked" : ""} ${commentExpandedWithTools ? "comment-expanded-with-tools" : ""}`.trim()}>
@@ -11851,6 +10673,10 @@ export default function App() {
           onExitAiGame={exitAiGame}
           annotationErase={annotationErase}
           onExitAnnotationErase={() => setAnnotationErase(false)}
+          eraseStone={eraseStone}
+          onExitEraseStone={() => setEraseStone(false)}
+          hintMode={mode !== "puzzle" && enhancementSettings.analysisHintMode}
+          onExitHintMode={() => changeEnhancementSettings(withAnalysisMode(enhancementSettings, "continuous"))}
         />
          {tab === "record" && aiGame && <div className="duel-in-record-notice" role="status" data-duel-in-record>
             <span>人机对局进行中 · 第 {duelMoveList.length} 手{aiThinking ? " · AI 正在算" : aiGame.outcome ? " · 已结束" : aiHumanTurn ? " · 轮到你" : ""}</span>
@@ -11871,7 +10697,7 @@ export default function App() {
           {enhancementSettings.moveRail && !isPuzzleMode && <BoardMoveRail total={mainLineLength(viewDocument)} current={depthOf(viewDocument, currentId)} onSeek={stableRailSeek}/>}
           {/* 做题的状态文字 + 黑白切换在首行功能区之上（用户 09-10）；常驻操作区做题默认为空。 */}
           {isPuzzleMode && !compactPuzzleHeader && puzzleStatusRow(puzzleStatusCopy)}
-          {actionLayout.bottom.length > 0 && <ActionRailBar zone="bottom" label="首行功能区" enabled={enhancementSettings.buttonOverflow === "scroll"}><nav className="dock-tabs action-bottom-row rail-scroll" aria-label="首行功能区">{actionLayout.bottom.map((id) => renderWorkspaceAction(id, "bottom"))}</nav></ActionRailBar>}
+          {actionLayout.bottom.length > 0 && <ActionRailBar zone="bottom" label="首行功能区" enabled={!desktopMode && enhancementSettings.buttonOverflow === "scroll"}><nav className="dock-tabs action-bottom-row rail-scroll" aria-label="首行功能区">{actionLayout.bottom.map((id) => renderWorkspaceAction(id, "bottom"))}</nav></ActionRailBar>}
           {/* 注释框挪到首行功能区下面一行（用户 10-03：「点开后出现在首行功能区的下面一行，
               就是中间功能区的上面」）。原先它排在走棋行与子功能区**之后**，也就是整块最底：
               手机竖屏点开「注释框」常要往下滚才看得见，正是群友说"看不到"的那个框。 */}
@@ -11879,6 +10705,68 @@ export default function App() {
           {renderTopRow(actionLayout.top)}
         {/* 走棋区的具体内容由 movesBarElement 决定；双栏横屏时它渲染在棋盘正下方，这里不重复挂。 */}
         {!wideSplitViewport && movesBarElement}
+        {desktopMode && (() => {
+          const collectionPuzzles = currentPuzzleCollection?.puzzles ?? [];
+          const puzzleItems = mode === "puzzle" && currentPuzzleCollection
+            ? collectionPuzzles.map((item, idx) => {
+                const entry = puzzleProgress[puzzleProgressKey(currentPuzzleCollection.id, item.id)];
+                return {
+                  index: idx,
+                  id: item.id,
+                  title: item.title || `第 ${idx + 1} 题`,
+                  solved: Boolean(entry?.solved),
+                  failed: Boolean(entry && !entry.solved && entry.attempts > 0),
+                };
+              })
+            : [];
+          return (
+            <DesktopInspector
+              mode={mode}
+              dockPanel={dockPanel}
+              aiEngineChoice={aiEngineChoice}
+              kataActive={kataActive}
+              aiThinking={aiThinking}
+              onOpenQuickSettings={() => setQuickDrawerOpen(true)}
+              onOpenEngineSettings={() => setDockPanel("analysis")}
+              onSwitchToRapfi={() => updateAiEngineChoice("strong")}
+              onRetryKata={() => {
+                cancelActiveAiComputation("settings-change");
+                void stopNativeKataGo("manual-retry").then(() => refreshNativeKataGoProbe()).then((info) => {
+                  if (info) setKataEngineReady(info.available === true);
+                  if (tab === "record" && dockPanel === "analysis" && enhancementSettings.analysisAuto) startThink();
+                });
+              }}
+              onOpenDockPanel={(panel) => {
+                if (panel === "tree") setSheet("tree");
+                else setDockPanel(panel);
+              }}
+              puzzleCollectionTitle={currentPuzzleCollection?.title || "题库"}
+              puzzleTitle={currentPuzzle?.title || `第 ${puzzleIndex + 1} 题`}
+              puzzlePrompt={currentPuzzle?.prompt}
+              puzzleIndex={puzzleIndex}
+              puzzleTotal={collectionPuzzles.length}
+              puzzleSolvedCount={puzzleItems.filter((item) => item.solved).length}
+              puzzleRuleLabel={currentPuzzleRule.mode === "forbidden" ? "有禁手" : "无禁手"}
+              puzzlePlayer={puzzleSideOverride ?? currentPuzzle?.player ?? "black"}
+              puzzleOutcome={puzzleOutcome}
+              puzzleSetupActive={Boolean(puzzleSetup)}
+              puzzleInitialDepth={puzzleInitialDepth}
+              puzzleItems={puzzleItems}
+              onSelectPuzzle={(idx) => guardedOpenPuzzle(puzzleCollectionIndex, idx)}
+              recordTitle={viewDocument.metadata.title || "未命名棋谱"}
+              boardSize={viewDocument.metadata.boardSize || 15}
+              recordRuleLabel={statusRuleLabel || "连珠"}
+              nextPlayer={nextPlayer}
+              currentId={currentId}
+              currentDepth={depthOf(viewDocument, currentId)}
+              totalMoves={mainLineLength(viewDocument)}
+              branchCount={current.children.length}
+              nodeComment={current.comment || ""}
+              pathNodes={path}
+              onSelectNode={setCurrentId}
+            />
+          );
+        })()}
         {dockPanel && <section className="context-dock action-subpanels" aria-label="子功能区">
           <div className="action-tool-panel">{workspaceDockPanel}</div>
         </section>}
@@ -11953,6 +10841,7 @@ export default function App() {
         setupPhase={duelSetupPhase}
         setupActions={duelSetupPhase ? duelSetupActionsElement : undefined}
         canUndo={Boolean((!aiGame.outcome || duelIsCustom) && !aiThinking && current.parentId && !duelUndoLocked)}
+        undoCost={duelUndoCost}
         undoTitle={duelUndoTitle}
         // ‹ › 只在终局后当「回看」用：对局进行中 goPrev 的语义是悔棋（用户 09-13 定案），
         // 把它画成浏览按钮会让人误以为在翻看，实际却退掉了两手棋。
@@ -12185,7 +11074,7 @@ export default function App() {
         onTickSound={() => playSound("warning")}
         onFlagSound={() => playSound("error")}
       />}
-    <nav className="bottom-nav" aria-label="主导航"><button aria-current={tab === "record" ? "page" : undefined} className={tab === "record" ? "active" : ""} onClick={() => setTab("record")}><Home/><span>{mode === "puzzle" ? "做题" : "打谱"}</span></button><button aria-current={tab === "library" ? "page" : undefined} className={tab === "library" ? "active" : ""} onClick={() => setTab("library")}><Library/><span>棋谱库</span></button><button className="nav-center" onClick={openImportSheet}><Download/><span>导入</span></button><button aria-current={tab === "duel" ? "page" : undefined} className={tab === "duel" || aiGame ? "active" : ""} onClick={() => setTab("duel")}><Bot/><span>对弈</span></button><button aria-current={tab === "settings" ? "page" : undefined} className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}><Settings/><span>设置</span></button></nav>
+    <nav className="bottom-nav" aria-label="主导航"><button aria-current={tab === "record" ? "page" : undefined} className={tab === "record" ? "active" : ""} onClick={() => setTab("record")}><Home/><span>{mode === "puzzle" ? "做题" : mode === "review" ? "读谱" : "打谱"}</span></button><button aria-current={tab === "library" ? "page" : undefined} className={tab === "library" ? "active" : ""} onClick={() => setTab("library")}><Library/><span>棋谱库</span></button><button className="nav-center" onClick={openImportSheet}><Download/><span>导入</span></button><button aria-current={tab === "duel" ? "page" : undefined} className={tab === "duel" ? "active" : ""} onClick={() => setTab("duel")}><Bot/><span>对弈</span>{aiGame && !aiGame.outcome && tab !== "duel" && <i className="nav-running-dot" aria-hidden="true"/>}</button><button aria-current={tab === "settings" ? "page" : undefined} className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}><Settings/><span>设置</span></button></nav>
       {importProgress && <ImportProgressCard state={importProgress}/>}
        {enhancementSettings.coachMarks && coachMark && <CoachMark id={coachMark} onAction={handleCoachMarkAction}/>}
      <AppToast message={toast} onClose={() => setToast("")}/>
@@ -12397,7 +11286,7 @@ export default function App() {
           <div className="ai-engine-status"><b>{aiEngineChoice === "kata" ? (kataEngineReady ? "KataGo" : "rapfi") : "rapfi"}</b><small>{aiEngineChoice === "kata" ? (kataEngineReady ? "KataGo 引擎（作者网）· 已启用" : "KataGo 未就绪 · 当前用 rapfi 计算（可在分析面板重试）") : nativeEngineReady ? "本机原生引擎 · 已生效" : strongEngineReady ? "冠军网络 · 已生效" : "内置引擎（自带轻量网络）"}</small></div>
           {/* 引擎调优一行装完（用户 09-19）：内存只留一个「可拖又可读」的控件，
               右侧补多线程/线程数与 ARM 加速开关——不再让说明小字各占一行。 */}
-          <EngineLoadStatus load={engineLoad}/>
+          <EngineLoadStatus/>
           {/* 对局引擎在这里直接选（用户 10-04）：以前只能在设置或分析头里换，对弈页连选项都没有。
               切换有上面那条进度条兜着，冷启动的等待看得见，所以当场换引擎不再像卡住。 */}
           <PanelSelect ariaLabel="对局引擎" value={aiEngineChoice === "ikatago" ? "ikatago" : kataActive ? "katago" : "rapfi"} options={([["rapfi", "rapfi"], ...(isNativePlatform() ? [["katago", "KataGo"]] : []), ["ikatago", "iKataGo"]] as [string, string][]).map((pair) => [pair[0], pair[1]] as [string, string])} onChange={(value) => updateAiEngineChoice(value === "katago" ? "kata" : value === "ikatago" ? "ikatago" : "strong")}/>
@@ -12667,7 +11556,7 @@ export default function App() {
         <RuleGuide onOpenManual={() => setSheet("manual")}/>
       )}
     </BottomSheet>}
-    {engineSwitch && createPortal(
+    {engineSwitch && !engineSwitchMinimized && createPortal(
       <EngineSwitchOverlay
         from={aiEngineChoiceLabel(engineSwitch.from)}
         to={aiEngineChoiceLabel(engineSwitch.to)}
@@ -12677,11 +11566,13 @@ export default function App() {
         phase={engineSwitch.phase}
         error={engineSwitch.error}
         canCancel={engineSwitch.canCancel}
+        canMinimize={engineSwitch.status === "loading" || engineSwitch.status === "download" || engineSwitch.status === "restoring"}
+        onMinimize={() => { setEngineSwitchMinimizedState(true); setToast(`正在后台加载 ${aiEngineChoiceLabel(engineSwitch.to)}，完成后通知您`); }}
         fallbackLabel={engineSwitch.fallbackLabel}
         onRetry={engineSwitch.retryAction}
         onFallback={engineSwitch.fallbackAction}
-        onCancel={() => { if (!engineSwitch.canCancel) return; if (engineSwitchWatchdogRef.current !== null) window.clearTimeout(engineSwitchWatchdogRef.current); setEngineSwitch(null); engineSwitchTargetRef.current = null; }}
-        onClose={() => { if (engineSwitchWatchdogRef.current !== null) { window.clearTimeout(engineSwitchWatchdogRef.current); engineSwitchWatchdogRef.current = null; } setEngineSwitch(null); engineSwitchTargetRef.current = null; }}
+        onCancel={() => { if (engineSwitch.canCancel) dismissEngineSwitch(); }}
+        onClose={dismissEngineSwitch}
       />,
       window.document.body,
     )}

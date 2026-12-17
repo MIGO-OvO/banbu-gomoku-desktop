@@ -262,3 +262,53 @@ html[data-theme="baroque"] .dailyp-page {
   .dailyp-board { max-height: 60vh; width: auto; margin: 0 auto; }
   .dailyp-foot { display: none; }
 }
+
+/* ══ Tauri 桌面外壳（2026-12-17，用户报「棋盘太小、两侧大片空白」）══════════════
+   `.dailyp-page` 的 `max-width: 560px` 是从挑战页抄来的**手机列宽**。桌面外壳早就把
+   `.app-shell` 的 520px 解开了（desktop.css `max-width: none`），页面自己却还卡在 560 ——
+   1090 宽的窗口里棋盘只有约 470px，左右各空 230px 纯浪费。
+
+   桌面改成**两栏**：左栏是标题/状态/提示/按钮/说明（它们本来就不需要宽度），
+   右栏把**整列高度**让给棋盘 —— 棋盘是正方形，宽度上限由可用高度反推，
+   于是它从「按 560 列宽」变成「按窗口高度」，两侧空白全部还给棋盘。
+   ⚠ 只在 Tauri + 宽屏生效：手机与网页版那条 560 列一字不动。 */
+@media (min-width: 900px) {
+  html[data-platform="tauri"] .dailyp-page {
+    display: grid;
+    grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+    grid-template-areas:
+      "top    board"
+      "status board"
+      "hint   board"
+      "note   board"
+      "spacer board"
+      "actions board"
+      "foot   board";
+    column-gap: 28px;
+    row-gap: 10px;
+    /* 第 5 行是**空的 spacer**（`minmax(0,1fr)`）：它吃掉所有富余高度，
+       把「悔棋/重来」和底部说明顶到列底，棋盘则在自己那一整列里垂直居中。
+       ⚠ 不能省掉这一行 —— 全是 auto 行时网格只按内容高，富余高度无处可去，
+       棋盘（跨 1~7 行）就只剩左栏那点高度，又会缩回「很小」的状态。 */
+    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto;
+    max-width: 1120px;
+    min-height: calc(100dvh - var(--desktop-titlebar-h, 40px));
+    padding: 20px 24px 18px;
+    box-sizing: border-box;
+  }
+  html[data-platform="tauri"] .dailyp-top { grid-area: top; }
+  html[data-platform="tauri"] .dailyp-status { grid-area: status; }
+  html[data-platform="tauri"] .dailyp-hint { grid-area: hint; }
+  html[data-platform="tauri"] .dailyp-done-note { grid-area: note; }
+  html[data-platform="tauri"] .dailyp-actions { grid-area: actions; align-self: end; }
+  html[data-platform="tauri"] .dailyp-foot { grid-area: foot; text-align: start; }
+  /* 棋盘：正方形，边长 = min(右栏可用宽, 可用高)。
+     高度里扣掉的是标题栏 40 + 上下内边距 38 + 一点余量 6。 */
+  html[data-platform="tauri"] .dailyp-board {
+    grid-area: board;
+    align-self: center;
+    justify-self: center;
+    width: min(100%, calc(100dvh - var(--desktop-titlebar-h, 40px) - 44px));
+    max-width: 100%;
+  }
+}

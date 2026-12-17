@@ -5,11 +5,12 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
-use tokio::sync::Mutex;
+use tokio::process::{ChildStdin, Command};
+use tokio::sync::{oneshot, Mutex};
 
 const EMBEDDED_DEFAULT_CFG: &str = include_str!("../../config/kata_desktop.cfg");
 const CHOICE_FILE: &str = "engine.choice";
@@ -63,6 +64,7 @@ pub struct KataProbeResult {
     pub active_backend: String,
     pub opencl_available: bool,
     pub cpu_available: bool,
+    pub opencl_tuned: bool,
     pub gpu_name: String,
     pub active_model_name: String,
     pub active_model_path: String,
@@ -93,28 +95,26 @@ struct KataExitEvent {
 }
 
 struct RunningProcess {
-    child: Child,
-    stdin: ChildStdin,
+    stdin: Arc<Mutex<Option<ChildStdin>>>,
+    kill_tx: Option<oneshot::Sender<()>>,
     generation: u64,
 }
 
 pub struct KataGoState {
     inner: Arc<Mutex<KataGoInner>>,
+    generation: Arc<AtomicU64>,
     job_guard: Option<EngineJobGuard>,
 }
 
 struct KataGoInner {
     running: Option<RunningProcess>,
-    generation: u64,
 }
 
 impl KataGoState {
     pub fn new() -> Self {
         Self {
-            inner: Arc::new(Mutex::new(KataGoInner {
-                running: None,
-                generation: 0,
-            })),
+            inner: Arc::new(Mutex::new(KataGoInner { running: None })),
+            generation: Arc::new(AtomicU64::new(0)),
             job_guard: EngineJobGuard::new(),
         }
     }
@@ -158,21 +158,101 @@ fn resolve_work_dir(app: &AppHandle) -> PathBuf {
     std::env::temp_dir().join("banbu-gomoku-desktop").join("katago")
 }
 
+fn set_cfg_key(source: &str, key: &str, value: &str) -> String {
+    let mut replaced = false;
+    let mut lines: Vec<String> = source
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim_start();
+            if let Some(rest) = trimmed.strip_prefix(key) {
+                if rest.trim_start().starts_with('=') {
+                    replaced = true;
+                    return format!("{key} = {value}");
+                }
+            }
+            line.to_string()
+        })
+        .collect();
+    if !replaced {
+        lines.push(format!("{key} = {value}"));
+    }
+    let mut out = lines.join("\n");
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
+fn adapt_default_cfg(raw: &str, active_backend: &str) -> String {
+    let hw = probe_hardware();
+    let (threads, cache_power, batch) = if active_backend == "opencl" {
+        (hw.recommended_threads, hw.recommended_cache_power, 64)
+    } else {
+        (hw.recommended_threads.min(16), hw.recommended_cache_power.min(20), 16)
+    };
+    let mut out = set_cfg_key(raw, "numSearchThreads", &threads.to_string());
+    out = set_cfg_key(&out, "nnCacheSizePowerOfTwo", &cache_power.to_string());
+    out = set_cfg_key(&out, "nnMaxBatchSize", &batch.to_string());
+    out
+}
+
+fn has_opencl_tuning_cache(work_dir: &Path) -> bool {
+    let dir = work_dir.join("KataGoData").join("opencltuning");
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries
+        .flatten()
+        .any(|entry| entry.path().is_file() && entry.metadata().map(|m| m.len() > 0).unwrap_or(false))
+}
+
+fn seed_bundled_opencl_tuning(root: &Path, work_dir: &Path) {
+    let dest = work_dir.join("KataGoData").join("opencltuning");
+    if has_opencl_tuning_cache(work_dir) {
+        return;
+    }
+    let src = root.join("opencl").join("KataGoData").join("opencltuning");
+    let Ok(entries) = fs::read_dir(src) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() {
+            if let Some(name) = path.file_name() {
+                let _ = fs::copy(&path, dest.join(name));
+            }
+        }
+    }
+}
+
 fn ensure_work_dir_ready(app: &AppHandle) -> Result<PathBuf, String> {
     let work_dir = resolve_work_dir(app);
     fs::create_dir_all(&work_dir).map_err(|e| format!("创建引擎工作目录失败: {e}"))?;
     fs::create_dir_all(work_dir.join("gtp_logs"))
         .map_err(|e| format!("创建日志目录失败: {e}"))?;
+    fs::create_dir_all(work_dir.join("KataGoData").join("opencltuning"))
+        .map_err(|e| format!("创建调优缓存目录失败: {e}"))?;
+
+    let root = resolve_engine_root(app);
+    seed_bundled_opencl_tuning(&root, &work_dir);
 
     let cfg_path = work_dir.join(CFG_FILE);
     if !cfg_path.is_file() {
-        let root = resolve_engine_root(app);
         let template_path = root.join(CFG_FILE);
         let content = fs::read_to_string(&template_path)
             .unwrap_or_else(|_| EMBEDDED_DEFAULT_CFG.to_string());
-        fs::write(&cfg_path, content).map_err(|e| format!("写入 kata_desktop.cfg 失败: {e}"))?;
+        let requested_backend = read_trimmed(&work_dir.join(BACKEND_FILE))
+            .map(|s| normalize_backend(&s))
+            .unwrap_or_else(|| "auto".to_string());
+        let (active_backend, _) = resolve_active_backend(&root, &requested_backend);
+        let adapted = adapt_default_cfg(&content, active_backend);
+        fs::write(&cfg_path, adapted).map_err(|e| format!("写入 kata_desktop.cfg 失败: {e}"))?;
     }
     Ok(work_dir)
+}
+
+pub fn prewarm_work_dir(app: &AppHandle) -> Result<(), String> {
+    ensure_work_dir_ready(app).map(|_| ())
 }
 
 fn read_trimmed(path: &Path) -> Option<String> {
@@ -342,16 +422,22 @@ fn append_diag(work_dir: &Path, text: &str) {
 
 async fn stop_running_process(state: &KataGoState, reason: &str) {
     let old = {
+        state.generation.fetch_add(1, Ordering::AcqRel);
         let mut guard = state.inner.lock().await;
-        guard.generation += 1;
         guard.running.take()
     };
     if let Some(mut proc) = old {
-        let _ = proc.stdin.write_all(b"quit\n").await;
-        let _ = proc.stdin.flush().await;
-        let _ = tokio::time::timeout(std::time::Duration::from_millis(600), proc.child.wait()).await;
-        let _ = proc.child.kill().await;
-        let _ = proc.child.wait().await;
+        let stdin_arc = Arc::clone(&proc.stdin);
+        let mut stdin_guard = stdin_arc.lock().await;
+        if let Some(ref mut stdin) = *stdin_guard {
+            let _ = stdin.write_all(b"quit\n").await;
+            let _ = stdin.flush().await;
+        }
+        *stdin_guard = None;
+        drop(stdin_guard);
+        if let Some(tx) = proc.kill_tx.take() {
+            let _ = tx.send(());
+        }
     }
     let _ = reason;
 }
@@ -370,6 +456,7 @@ fn build_probe(app: &AppHandle) -> KataProbeResult {
 
     let opencl_available = opencl_binary_path(&root).is_some();
     let cpu_available = cpu_binary_path(&root).is_some();
+    let opencl_tuned = has_opencl_tuning_cache(&work_dir);
     let zz_available = models.iter().any(|m| m.tier == "full" && m.exists);
     let freestyle_available = models
         .iter()
@@ -380,7 +467,15 @@ fn build_probe(app: &AppHandle) -> KataProbeResult {
         .unwrap_or_else(|| "auto".to_string());
     let (active_backend, binary_opt) = resolve_active_backend(&root, &requested_backend);
 
-    let default_profile = if zz_available { "zz" } else { "own" };
+    let default_profile = if active_backend == "opencl" && opencl_tuned && zz_available {
+        "zz"
+    } else if models.iter().any(|m| m.tier == "fast" && m.exists) {
+        "own"
+    } else if zz_available {
+        "zz"
+    } else {
+        "own"
+    };
     let raw_profile = read_trimmed(&work_dir.join(CHOICE_FILE))
         .unwrap_or_else(|| default_profile.to_string());
     let profile = if raw_profile == "zz" && zz_available {
@@ -431,6 +526,7 @@ fn build_probe(app: &AppHandle) -> KataProbeResult {
         active_backend: active_backend.to_string(),
         opencl_available,
         cpu_available,
+        opencl_tuned,
         gpu_name: hw.gpu_names.first().cloned().unwrap_or_default(),
         active_model_name: selected_model.as_ref().map(|m| m.name.clone()).unwrap_or_default(),
         active_model_path: selected_model.as_ref().map(|m| m.path.clone()).unwrap_or_default(),
@@ -596,8 +692,9 @@ async fn start_internal(
     }
 
     let mut guard = state.inner.lock().await;
-    if let Some(ref mut existing) = guard.running {
-        if let Ok(None) = existing.child.try_wait() {
+    if let Some(ref existing) = guard.running {
+        let stdin_alive = existing.stdin.lock().await.is_some();
+        if stdin_alive {
             return Ok(KataStartResult {
                 running: true,
                 spawned: false,
@@ -608,19 +705,27 @@ async fn start_internal(
         guard.running = None;
     }
 
-    guard.generation += 1;
-    let generation = guard.generation;
+    let generation = state.generation.fetch_add(1, Ordering::AcqRel) + 1;
 
     let binary = PathBuf::from(&probe.binary_path);
     let binary_dir = binary.parent().map(Path::to_path_buf).unwrap_or_else(|| work_dir.clone());
     let cfg_path = work_dir.join(CFG_FILE);
+    let home_data_dir = work_dir
+        .join("KataGoData")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let override_cfg = if probe.active_backend == "opencl" {
+        format!("reportAnalysisWinratesAs=SIDETOMOVE,homeDataDir={home_data_dir},openclUseFP16=auto")
+    } else {
+        format!("reportAnalysisWinratesAs=SIDETOMOVE,homeDataDir={home_data_dir}")
+    };
 
     let mut cmd = Command::new(&binary);
     cmd.arg("gtp")
         .arg("-config")
         .arg(&cfg_path)
         .arg("-override-config")
-        .arg("reportAnalysisWinratesAs=SIDETOMOVE")
+        .arg(&override_cfg)
         .arg("-model")
         .arg(&probe.active_model_path)
         .current_dir(&work_dir)
@@ -648,16 +753,20 @@ async fn start_internal(
         job.assign_child(&child);
     }
 
-    let stdin = child.stdin.take().ok_or("无法打开 KataGo stdin 管道")?;
+    let stdin = Arc::new(Mutex::new(Some(
+        child.stdin.take().ok_or("无法打开 KataGo stdin 管道")?,
+    )));
     let stdout = child.stdout.take().ok_or("无法打开 KataGo stdout 管道")?;
     let stderr = child.stderr.take().ok_or("无法打开 KataGo stderr 管道")?;
+    let (kill_tx, mut kill_rx) = oneshot::channel::<()>();
 
     guard.running = Some(RunningProcess {
-        child,
-        stdin,
+        stdin: Arc::clone(&stdin),
+        kill_tx: Some(kill_tx),
         generation,
     });
     let inner_arc = Arc::clone(&state.inner);
+    let gen_arc = Arc::clone(&state.generation);
     drop(guard);
 
     append_diag(
@@ -670,11 +779,11 @@ async fn start_internal(
 
     // Stream stdout
     let app_out = app.clone();
-    let inner_out = Arc::clone(&inner_arc);
+    let gen_out = Arc::clone(&gen_arc);
     tokio::spawn(async move {
         let mut lines = BufReader::new(stdout).lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            if inner_out.lock().await.generation != generation {
+            if gen_out.load(Ordering::Acquire) != generation {
                 break;
             }
             let _ = app_out.emit(
@@ -689,12 +798,12 @@ async fn start_internal(
 
     // Stream stderr (KataGo emits "Loaded model" / "GTP ready" / OpenCL tuning on stderr)
     let app_err = app.clone();
-    let inner_err = Arc::clone(&inner_arc);
+    let gen_err = Arc::clone(&gen_arc);
     let work_err = work_dir.clone();
     tokio::spawn(async move {
         let mut lines = BufReader::new(stderr).lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            if inner_err.lock().await.generation != generation {
+            if gen_err.load(Ordering::Acquire) != generation {
                 break;
             }
             if line.contains("GTP ready") || line.contains("Loaded model") || line.contains("Error") || line.contains("Tuning") {
@@ -710,30 +819,26 @@ async fn start_internal(
         }
     });
 
-    // Exit watcher
+    // Event-driven exit & shutdown watcher (zero polling, zero stdout lock contention)
     let app_exit = app.clone();
     let inner_exit = Arc::clone(&inner_arc);
+    let gen_exit = Arc::clone(&gen_arc);
     tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-            let mut guard = inner_exit.lock().await;
-            if guard.generation != generation {
-                break;
+        let code = tokio::select! {
+            status = child.wait() => status.ok().and_then(|s| s.code()).unwrap_or(-1),
+            _ = &mut kill_rx => {
+                let _ = tokio::time::timeout(std::time::Duration::from_millis(600), child.wait()).await;
+                let _ = child.kill().await;
+                child.wait().await.ok().and_then(|s| s.code()).unwrap_or(0)
             }
-            let exited_code = match guard.running.as_mut() {
-                Some(proc) if proc.generation == generation => match proc.child.try_wait() {
-                    Ok(Some(status)) => Some(status.code().unwrap_or(-1)),
-                    Ok(None) => None,
-                    Err(_) => Some(-1),
-                },
-                _ => break,
-            };
-            if let Some(code) = exited_code {
-                guard.running = None;
-                drop(guard);
-                let _ = app_exit.emit("katago://exit", KataExitEvent { code });
-                break;
-            }
+        };
+        let mut guard = inner_exit.lock().await;
+        if guard.running.as_ref().map(|p| p.generation) == Some(generation) {
+            guard.running = None;
+        }
+        drop(guard);
+        if gen_exit.load(Ordering::Acquire) == generation {
+            let _ = app_exit.emit("katago://exit", KataExitEvent { code });
         }
     });
 
@@ -766,21 +871,28 @@ pub async fn kata_write(
     state: tauri::State<'_, KataGoState>,
     line: String,
 ) -> Result<(), String> {
-    let mut guard = state.inner.lock().await;
-    let proc = guard
-        .running
-        .as_mut()
-        .ok_or_else(|| "KataGo 引擎未运行".to_string())?;
+    let stdin_arc = {
+        let guard = state.inner.lock().await;
+        let proc = guard
+            .running
+            .as_ref()
+            .ok_or_else(|| "KataGo 引擎未运行".to_string())?;
+        Arc::clone(&proc.stdin)
+    };
     let payload = if line.ends_with('\n') {
         line
     } else {
         format!("{line}\n")
     };
-    proc.stdin
+    let mut stdin_guard = stdin_arc.lock().await;
+    let stdin = stdin_guard
+        .as_mut()
+        .ok_or_else(|| "KataGo 引擎未运行".to_string())?;
+    stdin
         .write_all(payload.as_bytes())
         .await
         .map_err(|e| format!("写入 KataGo 管道失败: {e}"))?;
-    proc.stdin
+    stdin
         .flush()
         .await
         .map_err(|e| format!("刷新 KataGo 管道失败: {e}"))?;
@@ -799,4 +911,42 @@ pub async fn kata_stop(
 #[tauri::command]
 pub async fn desktop_hardware_info() -> Result<crate::engine::hardware::HardwareCapabilities, String> {
     Ok(probe_hardware().clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_rule_and_backend_handles_variants() {
+        assert_eq!(normalize_rule("FREESTYLE"), "freestyle");
+        assert_eq!(normalize_rule("standard"), "standard");
+        assert_eq!(normalize_rule("unknown"), "renju");
+        assert_eq!(normalize_backend("OpenCL"), "opencl");
+        assert_eq!(normalize_backend("CPU"), "cpu");
+        assert_eq!(normalize_backend("other"), "auto");
+    }
+
+    #[test]
+    fn adapt_default_cfg_clamps_cpu_batch_and_cache() {
+        let adapted_cpu = adapt_default_cfg(EMBEDDED_DEFAULT_CFG, "cpu");
+        assert!(adapted_cpu.contains("nnMaxBatchSize = 16"));
+        let adapted_ocl = adapt_default_cfg(EMBEDDED_DEFAULT_CFG, "opencl");
+        assert!(adapted_ocl.contains("nnMaxBatchSize = 64"));
+    }
+
+    #[test]
+    fn opencl_tuning_cache_check_detects_non_empty_files() {
+        let tmp = std::env::temp_dir().join(format!(
+            "banbu-katago-test-{}",
+            std::process::id()
+        ));
+        let tuning = tmp.join("KataGoData").join("opencltuning");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tuning).unwrap();
+        assert!(!has_opencl_tuning_cache(&tmp));
+        fs::write(tuning.join("tune11_test.txt"), b"tuned").unwrap();
+        assert!(has_opencl_tuning_cache(&tmp));
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

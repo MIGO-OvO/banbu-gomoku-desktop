@@ -74,6 +74,14 @@
 .unified-status-mode { grid-area: mode; min-width: 0; display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 4px; }
 .unified-status-mode .exit-ai-game { width: 56px; min-height: 34px; flex: 0 0 56px; margin: 0; }
 .unified-status-mode .exit-annotation-erase { min-height: 34px; padding: 0 10px; border: 1px solid #dcc49b; border-radius: 9px; background: #fdf4e2; color: #9b6c2d; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.unified-status-mode .exit-erase-stone { min-height: 34px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--red) 45%, var(--line)); border-radius: 9px; background: color-mix(in srgb, var(--red) 12%, var(--paper)); color: var(--red); font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.unified-status-mode .exit-hint-mode { min-height: 34px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--green) 42%, var(--line)); border-radius: 9px; background: color-mix(in srgb, var(--jade) 75%, var(--paper)); color: var(--green-2, var(--green)); font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.unified-status.draft { border-color: color-mix(in srgb, var(--gold, #c79c4a) 55%, var(--line)); }
+.unified-status.draft .unified-status-kind { background: color-mix(in srgb, var(--gold, #c79c4a) 22%, var(--paper)); color: #8c5c12; }
+.unified-status.playing .unified-status-kind { background: color-mix(in srgb, var(--green) 18%, var(--paper)); color: var(--green); }
+.unified-status.review-mode .unified-status-kind { background: color-mix(in srgb, #2872b8 14%, var(--paper)); color: #2872b8; }
+.unified-status.erase-active { border-color: color-mix(in srgb, var(--red) 55%, var(--line)); }
+.unified-status.erase-active .unified-status-kind { background: color-mix(in srgb, var(--red) 16%, var(--paper)); color: var(--red); }
 .unified-status.ai-thinking .unified-status-kind {
   background: #e8f3ff;
   color: #2872b8;

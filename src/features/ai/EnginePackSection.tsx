@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, Check, Download, Loader2, Trash2 } from "lucide-react";
+import { isTauri } from "../../platform/runtime";
 import { SettingsLink, SettingsSection } from "../settings/SettingsPage";
 import { deleteEnginePack, downloadEnginePack, enginePackSnapshot, ENGINE_PACK_SIZE, ENGINE_PACK_VERSION, subscribeEnginePack, type DownloadProgress, type EnginePackSnapshot } from "./engine-pack";
 
@@ -73,6 +74,7 @@ export function EnginePackSection({ order, search, nativeReady = false, kataRead
   // src/features/ai/engine-pack-section.test.tsx（原生面直接喂 nativeReady，桌面浏览器
   // 的探针永远是 false，够不到这一面）。
   if (nativeReady) return null;
+  if (isTauri() && kataReady) return null;
 
   // KataGo 旗舰引擎卡（2026-09-25 实装）：二进制+作者网随 APK 分发（arm64），
   // 引擎常驻 + 启动标定（每手等待恒等于档位设定，机器快慢只体现在搜索量）。

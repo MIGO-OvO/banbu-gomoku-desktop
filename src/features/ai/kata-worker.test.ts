@@ -247,6 +247,21 @@ describe("rapfi-worker kata 变体", () => {
     expect(worker.find("kata-calibrated")).toBeFalsy();
   });
 
+  it("空闲 worker 不消费广播的 kata-phase，避免把 94% 进度写回已就绪界面", () => {
+    // 场景：多个 worker（分析槽/对局/预热）共用同一个 KataGo 进程，原生桥把 stdout
+    // 广播给所有 worker。空闲 worker 没发过 kata-start（没有 pendingKata），若也跟着
+    // postKataLoading，就会在 GTP ready 清空进度之后把「Loaded model 94%」重新写回
+    // 主线程，且它永远等不到自己的 kata-ready，界面永久卡在初始化推理上下文。
+    const worker = loadWorkerSandbox();
+    worker.send({ type: "kata-phase", phase: "loaded-model", percent: 94, label: "模型已加载，正在初始化推理上下文" });
+    worker.send({ type: "kata-phase", phase: "tuning", percent: 60, label: "首次 OpenCL 显卡调优" });
+    expect(worker.posted.filter((m) => m.type === "engine-loading")).toHaveLength(0);
+
+    // 已就绪（pendingKata 已清空）后再收到迟到的广播阶段，同样不应写出进度。
+    worker.send({ type: "kata-phase", phase: "start" });
+    expect(worker.posted.filter((m) => m.type === "engine-loading")).toHaveLength(0);
+  });
+
   it("标定完成后以 kata 变体就绪，落子应答换算正确", async () => {
     const worker = loadWorkerSandbox();
     worker.send({

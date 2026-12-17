@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error Node is available to Vitest, not the browser application.
 import { readFileSync } from "node:fs";
 
-const source = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
+const source = readFileSync(new URL("./features/board/Board.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
 const previews = readFileSync(new URL("./library.css", import.meta.url), "utf8");
 

@@ -1,4 +1,5 @@
-/* Desktop (Tauri Windows) ergonomics and updater banner styling.
+/* Desktop (Tauri Windows) ergonomics, custom title bar, sidebar hierarchy,
+   inspector workbench, and updater banner styling.
    Scoped under html[data-platform="tauri"] so web and Android layouts stay untouched. */
 
 .desktop-updater-banner {
@@ -6,11 +7,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 16px;
-  background: linear-gradient(90deg, rgba(54, 94, 75, 0.14), rgba(54, 94, 75, 0.06));
-  border-bottom: 1px solid rgba(54, 94, 75, 0.22);
-  font-size: 13px;
+  padding: 7px 16px;
+  background: color-mix(in srgb, var(--jade) 68%, var(--paper));
+  border-bottom: 1px solid color-mix(in srgb, var(--green) 24%, var(--line));
+  font-size: 12.5px;
   line-height: 1.4;
+  flex-shrink: 0;
 }
 
 .desktop-updater-copy {
@@ -33,9 +35,9 @@
   gap: 6px;
   padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid var(--accent, #365e4b);
-  background: var(--accent, #365e4b);
-  color: #fff;
+  border: 1px solid var(--green);
+  background: var(--green);
+  color: var(--on-accent, #fff);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -63,14 +65,9 @@
   background: rgba(127, 127, 127, 0.15);
 }
 
-@media (prefers-color-scheme: dark) {
-  .desktop-updater-banner {
-    background: linear-gradient(90deg, rgba(72, 138, 108, 0.22), rgba(72, 138, 108, 0.08));
-    border-bottom-color: rgba(110, 185, 148, 0.26);
-  }
-}
-
 html[data-platform="tauri"] {
+  --desktop-titlebar-h: 40px;
+  --desktop-sidebar-w: 68px;
   user-select: none;
 }
 
@@ -81,24 +78,2001 @@ html[data-platform="tauri"] code {
   user-select: text;
 }
 
+/* Restrained desktop scrollbars */
 html[data-platform="tauri"] ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
+}
+
+html[data-platform="tauri"] ::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 html[data-platform="tauri"] ::-webkit-scrollbar-thumb {
-  background: rgba(128, 128, 128, 0.35);
+  background: color-mix(in srgb, var(--muted) 26%, transparent);
   border-radius: 999px;
 }
 
 html[data-platform="tauri"] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 128, 128, 0.55);
+  background: color-mix(in srgb, var(--muted) 48%, transparent);
 }
 
-@media (min-width: 1100px) {
-  html[data-platform="tauri"] .workspace-shell,
-  html[data-platform="tauri"] .record-workspace {
-    max-width: 1440px;
-    margin-inline: auto;
+/* Custom Frameless Title Bar ------------------------------------------------ */
+.desktop-titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--desktop-titlebar-h, 40px);
+  z-index: 85;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 0 12px;
+  background: color-mix(in srgb, var(--paper) 94%, var(--surface, #fff));
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  color: var(--ink);
+}
+
+.desktop-titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+}
+
+.desktop-titlebar-logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+.desktop-titlebar-brand {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-titlebar-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.desktop-titlebar-section {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.desktop-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--line) 42%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+}
+
+.desktop-mode-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.desktop-mode-tabs button:hover:not(.selected) {
+  color: var(--ink);
+}
+
+.desktop-mode-tabs button.selected {
+  background: var(--surface, var(--paper));
+  color: var(--green-2, var(--green));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.desktop-titlebar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+}
+
+.desktop-engine-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  max-width: 220px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  background: var(--surface, var(--paper));
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-engine-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-engine-chip.is-ready {
+  border-color: color-mix(in srgb, var(--green) 35%, var(--line));
+  color: var(--green-2, var(--green));
+  background: color-mix(in srgb, var(--jade) 42%, var(--surface, var(--paper)));
+}
+
+.desktop-engine-chip.is-loading {
+  border-color: color-mix(in srgb, var(--green) 50%, var(--line));
+  background: color-mix(in srgb, var(--jade) 65%, var(--paper));
+  color: var(--green-2, var(--green));
+}
+
+.desktop-engine-chip.is-warming {
+  border-color: color-mix(in srgb, var(--gold) 45%, var(--line));
+  color: var(--ink);
+}
+
+.desktop-engine-chip.is-error {
+  border-color: color-mix(in srgb, var(--red) 55%, var(--line));
+  background: color-mix(in srgb, var(--red) 12%, var(--paper));
+  color: var(--red-2, var(--red));
+}
+
+.desktop-titlebar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 4px;
+  border-left: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+}
+
+.desktop-bar-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.desktop-bar-btn:hover {
+  background: color-mix(in srgb, var(--jade) 55%, transparent);
+  color: var(--ink);
+}
+
+.desktop-bar-btn.is-muted {
+  opacity: 0.45;
+}
+
+.desktop-bar-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.desktop-win-controls {
+  display: inline-flex;
+  align-items: stretch;
+  height: 100%;
+  margin-left: 2px;
+}
+
+.desktop-win-btn {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.desktop-win-btn:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+.desktop-win-btn--close:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+/* Shell, Sidebar Hierarchy & Zero Stray Scrollbars -------------------------- */
+html[data-platform="tauri"] .bottom-nav button {
+  position: relative;
+}
+
+.nav-running-dot {
+  position: absolute;
+  top: 7px;
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+@media (min-width: 900px) {
+  html[data-platform="tauri"] .app-shell {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    height: 100dvh;
+    margin: 0;
+    padding-top: var(--desktop-titlebar-h);
+    padding-left: var(--desktop-sidebar-w);
+    padding-right: 0;
+    padding-bottom: 0;
+    overflow: hidden;
   }
+
+  html[data-platform="tauri"] .app-main {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  html[data-platform="tauri"] .app-shell.split-layout-enabled:has(> .app-main > .record-page.action-layout-page) > .app-main {
+    height: auto;
+    overflow: hidden;
+  }
+
+  html[data-platform="tauri"] .bottom-nav {
+    left: 0;
+    right: auto;
+    top: var(--desktop-titlebar-h);
+    bottom: 0;
+    width: var(--desktop-sidebar-w);
+    max-width: none;
+    height: auto;
+    transform: none;
+    padding: 10px 6px 12px;
+    border-top: 0;
+    border-left: 0;
+    border-right: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  /* Clear primary vs utility hierarchy: 做题/打谱 -> 对弈 -> 棋谱库 | (bottom) 导入 -> 设置 */
+  html[data-platform="tauri"] .bottom-nav > button:nth-child(1) { order: 1; }
+  html[data-platform="tauri"] .bottom-nav > button:nth-child(4) { order: 2; }
+  html[data-platform="tauri"] .bottom-nav > button:nth-child(2) { order: 3; }
+  html[data-platform="tauri"] .bottom-nav > button:nth-child(3) { order: 4; margin-top: auto; }
+  html[data-platform="tauri"] .bottom-nav > button:nth-child(5) { order: 5; }
+
+  html[data-platform="tauri"] .bottom-nav button {
+    min-height: 52px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    font-size: 11px;
+    line-height: 1.2;
+    gap: 4px;
+    color: var(--muted);
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  html[data-platform="tauri"] .bottom-nav button.active {
+    color: var(--green-2, var(--green));
+    background: color-mix(in srgb, var(--jade) 58%, transparent);
+    font-weight: 700;
+  }
+
+  html[data-platform="tauri"] .bottom-nav button svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  /* Demote Android oversized green FAB on "导入" to quiet secondary rail tool */
+  html[data-platform="tauri"] .bottom-nav .nav-center {
+    padding-top: 10px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+    border-radius: 10px;
+  }
+
+  html[data-platform="tauri"] .bottom-nav .nav-center svg {
+    width: 19px;
+    height: 19px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent !important;
+    color: inherit !important;
+    box-shadow: none !important;
+  }
+
+  html[data-platform="tauri"] .bottom-nav button:hover:not(.active) {
+    background: color-mix(in srgb, var(--jade) 38%, transparent);
+    color: var(--ink);
+  }
+
+  html[data-platform="tauri"] .bottom-nav button.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--green);
+  }
+
+  html[data-platform="tauri"] .record-page.action-layout-page {
+    max-width: 1480px;
+    height: 100%;
+    margin-inline: auto;
+    padding: 8px 20px 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 400px);
+    gap: 0 20px;
+  }
+
+  html[data-platform="tauri"] .record-page .board-scroller:not(.is-zoomed) {
+    overflow: hidden !important;
+  }
+
+  html[data-platform="tauri"] .record-page > .record-rail {
+    overflow-x: hidden !important;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+
+  html[data-platform="tauri"] .record-page .rail-scroll {
+    overflow: visible !important;
+    padding-inline: 0 !important;
+  }
+
+  html[data-platform="tauri"] .record-page .moves-row,
+  html[data-platform="tauri"] .record-page .puzzle-nav-row {
+    overflow: visible !important;
+  }
+
+  html[data-platform="tauri"] .toast,
+  html[data-platform="tauri"] .app-toast,
+  html[data-platform="tauri"] .coach-mark {
+    left: calc(50% + var(--desktop-sidebar-w) / 2);
+  }
+
+  /* 棋魂奖励条 / 成就解锁卡：这两条是按**网页 68px 顶栏**定位的（`top:26px; right:28px`），
+     Tauri 下顶栏整块换成了 40px 的 `.desktop-titlebar`，它们就正好落在标题栏那条带子里 ——
+     压住窗口控制按钮并被窗口右缘切掉（2026-12-17 用户截图里「+12」那条）。
+     ① 纵向：落到标题栏**下面**（40 + 12）；
+     ② 横向：`right` 抬到 44px —— `.soul-gain-mist` 衬底比盒子右外扩 10px，
+        再叠 SVG 滤镜的外溢，28px 会贴到窗口边；
+     ③ 层级：标题栏是 z-index 85，这两条原来也是 85（同值靠 DOM 顺序决胜，
+        奖励条在后面 ⇒ 画在标题栏之上）。压到 84，让窗口控制按钮永远在上。 */
+  html[data-platform="tauri"] .soul-gain,
+  html[data-platform="tauri"] .achievement-unlock {
+    top: calc(var(--desktop-titlebar-h, 40px) + 12px);
+    right: 44px;
+    z-index: 84;
+  }
+
+  html[data-platform="tauri"] .bottom-sheet {
+    align-items: center;
+    padding: 24px;
+  }
+
+  html[data-platform="tauri"] .sheet-card {
+    max-width: 680px;
+    margin: auto;
+    border-radius: 16px;
+    max-height: min(84dvh, 740px);
+  }
+}
+
+/* Desktop Slide-Over Quick Settings Drawer (replaces mobile centered sheet) */
+html[data-platform="tauri"] .quick-drawer-scrim {
+  top: var(--desktop-titlebar-h, 40px);
+}
+
+html[data-platform="tauri"] .quick-drawer-panel {
+  left: auto;
+  right: 0;
+  top: var(--desktop-titlebar-h, 40px);
+  bottom: 0;
+  width: min(400px, 90vw);
+  max-width: 400px;
+  padding: 16px;
+  border-right: 0;
+  border-left: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.14);
+  animation: desktop-drawer-in 180ms cubic-bezier(0.22, 0.8, 0.22, 1);
+}
+
+@keyframes desktop-drawer-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* Desktop Right-Rail Inspector Workbench ----------------------------------- */
+.desktop-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.desktop-engine-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--green) 42%, var(--line));
+  background: color-mix(in srgb, var(--jade) 42%, var(--surface, var(--paper)));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.desktop-engine-card.is-error {
+  border-color: color-mix(in srgb, var(--red) 48%, var(--line));
+  background: color-mix(in srgb, var(--red) 10%, var(--surface, var(--paper)));
+}
+
+.desktop-engine-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.desktop-engine-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.desktop-engine-card.is-error .desktop-engine-card-title {
+  color: var(--red-2, var(--red));
+}
+
+.desktop-engine-card-meta {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--green-2, var(--green));
+  flex-shrink: 0;
+}
+
+.desktop-engine-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 75%, transparent);
+  overflow: hidden;
+}
+
+.desktop-engine-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green);
+  transition: width 240ms ease;
+}
+
+.desktop-engine-card-detail {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.desktop-engine-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.desktop-engine-card-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
+  background: var(--surface, var(--paper));
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desktop-engine-card-actions button:hover:not(:disabled) {
+  border-color: var(--green);
+  color: var(--green-2, var(--green));
+}
+
+.desktop-engine-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface-2, var(--paper)) 85%, transparent);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.desktop-engine-strip-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.desktop-engine-strip-info > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-engine-strip-info svg {
+  color: var(--green);
+  flex-shrink: 0;
+}
+
+.desktop-engine-strip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
+  background: var(--surface, var(--paper));
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desktop-engine-strip-btn:hover {
+  border-color: var(--green);
+  color: var(--green-2, var(--green));
+}
+
+.desktop-workbench {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.desktop-card {
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface, var(--paper)) 90%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.desktop-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.desktop-card-head h3,
+.desktop-card-head h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.desktop-card-eyebrow {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.desktop-card-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-pill {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--jade) 62%, var(--paper));
+  color: var(--green-2, var(--green));
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.desktop-puzzle-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.desktop-card-note {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-2, var(--paper)) 85%, transparent);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
+.desktop-card-status {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--green-2, var(--green));
+  font-weight: 600;
+}
+
+.desktop-card-empty {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.desktop-move-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.desktop-move-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  background: var(--surface, var(--paper));
+  color: var(--ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.desktop-move-chip.active {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--jade) 65%, var(--paper));
+  color: var(--green-2, var(--green));
+  font-weight: 700;
+}
+
+.desktop-stone-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.desktop-stone-dot.black {
+  background: #24211c;
+  border: 1px solid #111;
+}
+
+.desktop-stone-dot.white {
+  background: #f8f7f3;
+  border: 1px solid #9b958b;
+}
+
+.desktop-puzzle-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.desktop-puzzle-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 30px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: var(--surface, var(--paper));
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.desktop-puzzle-num.solved {
+  border-color: color-mix(in srgb, var(--green) 42%, var(--line));
+  background: color-mix(in srgb, var(--jade) 42%, var(--paper));
+  color: var(--green-2, var(--green));
+}
+
+.desktop-puzzle-num.current {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--on-accent, #fff);
+}
+
+.desktop-quick-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.desktop-quick-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 86%, transparent);
+  background: var(--surface, var(--paper));
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desktop-quick-tools button:hover {
+  border-color: var(--green);
+  color: var(--green-2, var(--green));
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Desktop right-rail workbench
+   The app's action dock (分析 / 标注 / 编辑 / 更多) was designed as a phone
+   bottom panel: chunky 54px tiles spread across a 4-column grid. Inside the
+   fixed desktop rail that turns every tool into a giant lonely block. These
+   overrides keep the same DOM and behaviour but restyle the rail as a quiet
+   inspector column: one card, compact list rows, dense labelled controls.
+   Scoped to html[data-platform="tauri"] so web / Android stay untouched.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+@media (min-width: 900px) {
+  html[data-platform="tauri"] .app-shell .record-page.action-layout-page > .record-rail .action-layout-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+    padding-bottom: 4px;
+  }
+
+  /* Tighter workspace chrome above the panel so the analysis workbench fits
+     without scrolling on a typical 840px-tall window.
+     ⚠ 2026-12-17：这一行原本是**无框透明**的（action-layout.css 用 `!important` 把底/边框/
+     投影全清掉），而右栏里它下面那条命令条（`.workspace-status`）与再下面的
+     `.context-dock` 都是带底色/边框的卡片 —— 于是「分析 / 标注 / 编辑 / 分支树 / 更多」
+     看起来**浮在卡片之外**，用户截图里就是「工具行脱离面板、偏右、上面空一大块」。
+     现在给它同样的卡片底色与边框，让右栏读成一摞对齐的卡片而不是「一行飘着的按钮」。
+
+     ⚠ 选择器用**后代**而不是 `>`：桌面端 `ActionRailBar` 恒 disabled（直接返回 children），
+     工具行确实是 `.action-layout-workspace` 的直接子元素；但网页/窄屏模式下它会被
+     `.action-railbar > .action-rail-track` 包一层，`>` 就落空了。 */
+  html[data-platform="tauri"] .app-shell .record-page .record-rail .action-layout-workspace .action-bottom-row {
+    min-height: 0;
+    padding: 5px 6px;
+    gap: 3px;
+    border: 1px solid var(--action-border, var(--line));
+    border-radius: 14px;
+    background: var(--action-surface, var(--surface, var(--paper)));
+  }
+
+  /* ⚠ 列模板：基样式是 `repeat(auto-fit, minmax(56px, 1fr))` —— 在 340~400px 宽的右栏里
+     能排下 6 列，而首行只有 5 枚按钮 ⇒ 尾部留一整列空轨，工具行比下面的通栏卡片
+     「短一截且偏左」。改成按**实际按钮数**等分（auto-flow 列 + 1fr），永远铺满、永远对齐。 */
+  html[data-platform="tauri"] .app-shell .record-page .record-rail .action-layout-workspace .action-bottom-row {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-template-columns: none;
+  }
+  html[data-platform="tauri"] .app-shell .record-page .record-rail .action-layout-workspace[data-icons-only="true"] .action-bottom-row {
+    grid-template-columns: none;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page .record-rail .action-layout-workspace .action-bottom-row > button {
+    min-height: 32px;
+    padding: 3px 5px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page .record-rail .action-layout-workspace .action-bottom-row > button svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 2px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status .record-command-bar {
+    gap: 3px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status .record-command-bar > button {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    border-radius: 9px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status .record-command-bar > button svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status .rule-toggle,
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status .stone-color-switch {
+    height: 34px;
+    min-height: 34px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status .rule-toggle button {
+    min-height: 24px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status .stone-color-switch button {
+    min-height: 28px;
+  }
+
+  /* The open tool panel becomes the rail's single card instead of a full-height
+     white sheet with floating phone tiles. */
+  html[data-platform="tauri"] .app-shell .record-page.action-layout-page > .record-rail .action-layout-workspace > .context-dock {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid var(--action-border, var(--line)) !important;
+    border-radius: 14px;
+    background: var(--action-surface, var(--surface, var(--paper))) !important;
+    box-shadow: 0 10px 28px rgba(68, 58, 40, 0.08) !important;
+    overflow: visible;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock > .action-tool-panel {
+    display: block;
+    flex: 0 0 auto;
+    min-height: 0;
+    padding: 0;
+  }
+
+  /* ── 更多 / 编辑 / 摆棋: vertical list rows ─────────────────────────────── */
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex: 0 0 auto;
+    gap: 2px;
+    min-height: 0;
+    padding: 0;
+    overflow: visible;
+    animation: none;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > button,
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > label {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex: 0 0 auto;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    height: auto;
+    margin: 0;
+    padding: 8px 10px;
+    border: 0 !important;
+    border-radius: 9px;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--ink) !important;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > button:hover:not(:disabled),
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > label:hover {
+    background: color-mix(in srgb, var(--jade) 58%, transparent) !important;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > button:focus-visible,
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > label:focus-within {
+    outline: 2px solid var(--green);
+    outline-offset: -2px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > button:disabled {
+    opacity: 0.42;
+    cursor: default;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > button > svg,
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > label > svg {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    color: var(--green);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > button > span,
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > label > span {
+    min-width: 0;
+    max-width: none;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    font-size: 13px;
+    color: inherit;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > button.active,
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--jade) 72%, transparent) !important;
+    color: var(--green-2, var(--green)) !important;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > label.dock-board-size {
+    width: 100%;
+    max-width: none;
+    cursor: default;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > label.dock-board-size > span {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel > label.dock-board-size select {
+    flex: 0 0 auto;
+    width: 104px;
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface, var(--paper));
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* active striped tools keep their semantic pattern inside the row layout */
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .dock-panel button.erase-stone-button.active[aria-pressed="true"] {
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--green) 12%, var(--paper)) 0 5px, color-mix(in srgb, var(--jade) 26%, var(--paper)) 5px 10px) !important;
+    box-shadow: inset 0 0 0 2px var(--green) !important;
+    color: color-mix(in srgb, var(--green) 76%, var(--ink)) !important;
+  }
+
+  /* annotation studio: compact toolbar card */
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .mark-studio-grid {
+    height: 46px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .mark-studio-hint {
+    margin: 8px 2px 0;
+    text-align: left;
+  }
+
+  /* ── AI analysis workbench (desktop layout) ────────────────────────────── */
+  html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock .ai-analysis-panel.desk-ai {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 2px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-title > div {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-mark {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--jade);
+    color: var(--green);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-title b {
+    display: block;
+    color: var(--ink);
+    font: 700 16px/1.25 var(--font-display);
+    letter-spacing: 0.01em;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-title small {
+    display: block;
+    max-width: 100%;
+    margin-top: 1px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface, var(--paper)) 80%, transparent);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-state.is-on {
+    border-color: color-mix(in srgb, var(--green) 36%, var(--line));
+    background: var(--jade);
+    color: var(--green-2, var(--green));
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-state.is-on::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .engine-status-pill {
+    margin-bottom: 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--surface-2, var(--paper)) 82%, transparent);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-panel-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    margin-bottom: 0;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--muted) 10%, var(--paper));
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-panel-tabs button {
+    min-height: 28px;
+    padding: 0 8px;
+    border: 1px solid transparent !important;
+    border-radius: 7px;
+    background: transparent !important;
+    color: var(--muted) !important;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-panel-tabs button:hover {
+    color: var(--ink) !important;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-panel-tabs button.selected {
+    border-color: color-mix(in srgb, var(--green) 30%, var(--line)) !important;
+    background: var(--surface, var(--paper)) !important;
+    color: var(--green-2, var(--green)) !important;
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 9px 10px;
+    border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--surface-2, var(--paper)) 46%, transparent);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-card-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-card-title svg {
+    color: var(--green);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-run-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .analysis-toggle.desk-ai-switch {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: none;
+    min-height: 34px;
+    padding: 2px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-run-copy {
+    min-width: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-run-copy b {
+    display: block;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-run-copy small {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+    gap: 6px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-stats span {
+    min-width: 0;
+    padding: 6px 8px 5px;
+    border: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--surface, var(--paper)) 84%, transparent);
+    text-align: left;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-stats small {
+    font-size: 10.5px;
+    line-height: 1.2;
+    text-align: left;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-stats b {
+    margin-top: 2px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-candidates {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-candidates > small {
+    grid-column: 1 / -1;
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-candidates .analysis-candidate-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 5px 9px;
+    border: 1px solid color-mix(in srgb, var(--line) 75%, transparent) !important;
+    border-radius: 8px;
+    background: var(--surface, var(--paper)) !important;
+    color: var(--ink) !important;
+    cursor: pointer;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-candidates .analysis-candidate-chip:hover {
+    border-color: var(--green) !important;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-candidates .analysis-candidate-chip.selected {
+    border-color: var(--green) !important;
+    background: var(--jade) !important;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-candidates .analysis-candidate-chip b {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-candidates .analysis-candidate-chip em {
+    margin: 0;
+    color: var(--green);
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 8px;
+    align-items: end;
+    width: 100%;
+    min-width: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-field--full {
+    grid-column: 1 / -1;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-label {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-grid .panel-select {
+    width: 100%;
+    min-width: 0;
+    margin-left: 0;
+    gap: 4px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .panel-select > small {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .panel-select-trigger {
+    width: 100%;
+    min-width: 0;
+    min-height: 30px;
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--line) !important;
+    border-radius: 8px;
+    background: var(--surface, var(--paper)) !important;
+    color: var(--ink) !important;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .panel-select-trigger:hover {
+    border-color: var(--green) !important;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-mode-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-mode-row > .desk-ai-label {
+    flex: 0 0 auto;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-mode-row .desk-ai-modes {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-modes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--muted) 10%, var(--paper));
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-modes button {
+    min-height: 28px;
+    padding: 0 8px;
+    border: 1px solid transparent !important;
+    border-radius: 7px;
+    background: transparent !important;
+    color: var(--muted) !important;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-modes button:hover {
+    color: var(--ink) !important;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-modes button.selected {
+    border-color: color-mix(in srgb, var(--green) 30%, var(--line)) !important;
+    background: var(--surface, var(--paper)) !important;
+    color: var(--green-2, var(--green)) !important;
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-slider {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+    align-items: center;
+    padding: 9px 10px;
+    border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--surface, var(--paper)) 70%, transparent);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-slider > span b {
+    display: block;
+    color: var(--ink);
+    font-size: 12px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-slider > span small {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-slider output {
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-slider input[type="range"] {
+    grid-column: 1 / -1;
+    width: 100%;
+    accent-color: var(--green);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-note,
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-strength-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--jade) 45%, transparent);
+    color: var(--ink);
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-note svg,
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-strength-notice svg {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    color: var(--green);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-cached {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border: 1px dashed color-mix(in srgb, var(--line) 90%, transparent);
+    border-radius: 9px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-analysis-cached button {
+    flex: 0 0 auto;
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid var(--line) !important;
+    border-radius: 7px;
+    background: var(--surface, var(--paper)) !important;
+    color: var(--green-2, var(--green)) !important;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .engine-load {
+    margin: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .engine-load.inactive {
+    display: none;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-review-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--surface-2, var(--paper)) 46%, transparent);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-review-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .ai-review-head .panel-select {
+    margin-left: auto;
+  }
+
+  /* ── Rapfi controls inside the desktop analysis panel ─────────────────── */
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-rapfi {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-rapfi .ai-analysis-mt,
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-rapfi .ai-analysis-dotprod {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 34px;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--line) !important;
+    border-radius: 8px;
+    background: var(--surface, var(--paper)) !important;
+    color: var(--ink) !important;
+    cursor: pointer;
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-rapfi .ai-analysis-memory {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  html[data-platform="tauri"] .app-shell .record-rail .context-dock .desk-ai .desk-ai-rapfi .ai-analysis-memory input {
+    width: 100%;
+    accent-color: var(--green);
+  }
+
+  /* ── KataGo desktop tuning block ────────────────────────────────────────
+     ⚠ 作用域只到 `.app-shell`，**不要**再往下加 `.record-rail .context-dock`：
+     这块控件在四个地方复用（分析面板、设置页、快捷中心、人机对战弹窗），
+     而「AI 人机对战」弹窗是 `.app-shell` 的直接后代（App.tsx 的 BottomSheet），
+     不在 `.record-rail` 里。写死那两层祖先时，弹窗里的这一坨**完全没有样式**——
+     6 个下拉退化成裸原生 select、和标题挤在同一行互相压住（2026-12-17 用户报）。
+     `.app-shell` 这一层对四个挂载点都成立，特异度仍高于全局 `.kata-tuning`。 */
+  html[data-platform="tauri"] .app-shell .kata-tuning.kata-tuning--desk {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 6px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    grid-template-columns: none;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-title > div {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-badge {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: var(--jade);
+    color: var(--green);
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-title > div {
+    min-width: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-title b {
+    display: block;
+    color: var(--ink);
+    font-size: 12.5px;
+    line-height: 1.3;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-title small {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-field {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-field > span {
+    flex: 0 0 44px;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-field > select {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+    height: 30px;
+    padding: 0 4px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface, var(--paper));
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-field > select:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 1px;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-btn,
+  html[data-platform="tauri"] .app-shell .kata-desk-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line) !important;
+    border-radius: 8px;
+    background: var(--surface, var(--paper)) !important;
+    color: var(--ink) !important;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-switch {
+    padding-left: 6px;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-btn:hover:not(:disabled),
+  html[data-platform="tauri"] .app-shell .kata-desk-switch:hover:not(:disabled) {
+    border-color: var(--green) !important;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-btn:disabled,
+  html[data-platform="tauri"] .app-shell .kata-desk-switch:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-switch i {
+    position: relative;
+    display: block;
+    flex: 0 0 auto;
+    width: 30px;
+    height: 18px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--muted) 35%, var(--paper));
+    transition: background-color 160ms ease;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-switch i::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    transition: transform 160ms ease;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-switch.on i {
+    background: var(--green);
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-switch.on i::after {
+    transform: translateX(12px);
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-switch b {
+    color: var(--green-2, var(--green));
+    font-weight: 700;
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-desk-btn svg {
+    color: var(--green);
+  }
+
+  html[data-platform="tauri"] .app-shell .kata-tuning-hw {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Desktop record picker (选择棋谱)
+   The mobile bottom sheet centered as a fixed-height 720px slab with a
+   narrow, shrink-wrapped column (align-items: center came from the desktop
+   bottom-sheet rule). On desktop it becomes a proper two-column dialog:
+   current-record / search / back on the left, folder tree on the right.
+   ══════════════════════════════════════════════════════════════════════════ */
+html[data-platform="tauri"] .record-selector-backdrop {
+  align-items: center;
+  padding: 32px;
+  background: rgba(20, 18, 14, 0.42);
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .bottom-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: min(860px, 92vw);
+  max-width: min(860px, 92vw);
+  height: auto;
+  max-height: min(78dvh, 680px);
+  margin: 0;
+  padding: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--surface, var(--paper)) !important;
+  box-shadow: 0 24px 64px rgba(17, 15, 11, 0.28);
+  animation: desktop-dialog-in 160ms cubic-bezier(0.22, 0.8, 0.22, 1);
+}
+
+@keyframes desktop-dialog-in {
+  from { transform: translateY(6px) scale(0.985); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .sheet-handle {
+  display: none;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .sheet-decoration {
+  opacity: 0.5;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  margin: 0;
+  padding: 14px 20px 12px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .sheet-head h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 700 18px/1.25 var(--font-display);
+  letter-spacing: 0.01em;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .sheet-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-sheet {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 12px;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  padding: 16px 20px 18px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-current {
+  grid-column: 1;
+  grid-row: 1;
+  min-height: 56px;
+  padding: 9px 10px;
+  gap: 9px;
+  border-radius: 11px;
+  box-shadow: none;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-current > span {
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+  border-radius: 9px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-search {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--surface, var(--paper));
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-search input {
+  height: 34px;
+  font-size: 12.5px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-list {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  min-height: 0;
+  max-height: min(56dvh, 510px);
+  padding-right: 4px;
+  gap: 6px;
+  overflow-y: auto;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-cancel {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid var(--line) !important;
+  border-radius: 9px;
+  background: transparent !important;
+  color: var(--ink) !important;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-cancel:hover {
+  border-color: var(--green) !important;
+  color: var(--green-2, var(--green)) !important;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-folder {
+  border-radius: 10px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-folder-head {
+  min-height: 40px;
+  padding: 4px 10px;
+  grid-template-columns: 26px minmax(0, 1fr) auto 16px;
+  gap: 8px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-folder-head > span {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-folder-head > span svg {
+  width: 14px;
+  height: 14px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-folder-head b {
+  font-size: 12px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-folder-head small {
+  font-size: 11px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-folder-body {
+  gap: 4px;
+  padding: 0 6px 6px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-folder-body > button,
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-native {
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 6px 8px;
+  grid-template-columns: 30px minmax(0, 1fr) 18px;
+  gap: 8px;
+  border-radius: 9px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-count {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-count svg {
+  width: 14px;
+  height: 14px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-nested-list {
+  gap: 4px;
+  margin: 0 0 2px 6px;
+  padding-left: 6px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-list b {
+  font-size: 12px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-list small {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+html[data-platform="tauri"] .record-selector-backdrop .record-selector-empty {
+  min-height: 160px;
 }

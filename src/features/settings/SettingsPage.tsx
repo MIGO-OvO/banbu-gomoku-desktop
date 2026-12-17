@@ -37,6 +37,7 @@ import { needsOnlineProxySetting } from "../online/online-http";
 
 import { nativeEngineInfo, setNativeDotprod } from "../ai/native-engine";
 import { KataTuning } from "../ai/KataTuning";
+import { IkatagoTuning } from "../ai/IkatagoTuning";
 import { isTauri } from "../../platform/runtime";
 import { isAiVisionConfigured, normalizeAiVisionConfig, testAiVisionConnection, type AiVisionConfig, type AiVisionFormat } from "../record/move-order-ai";
 
@@ -222,7 +223,7 @@ export function SettingsPage(props: SettingsPageProps) {
   // 两次提，第二次明确「去掉那个外面的这个按钮」；详见 EnginePackSection 里 return null
   // 上方那段注释）。搜索索引必须和渲染共用这一个判据：否则搜「引擎」会数出一个根本
   // 不渲染、点了什么都不会发生的分类——「找到 N 个分类」与下面的分区都得认它。
-  const enginePackSectionVisible = props.nativeEngineReady !== true;
+  const enginePackSectionVisible = props.nativeEngineReady !== true && !(isTauri() && props.kataEngineReady === true);
   // 分区标题与关键词同样两处共用一份：索引里写的是分区真正的标题（网页面是「AI 引擎」），
   // 「强力」这个词靠关键词命中，不再靠把一个已经不存在的标题写进索引。
   const enginePackSectionTitle = "AI 引擎";
@@ -375,8 +376,10 @@ export function SettingsPage(props: SettingsPageProps) {
       </SettingsSection>}
 
       {searchable("分析", "持续分析、引擎和棋盘候选点", analysisSectionKeywords) && <SettingsSection icon={<Bot/>} order={65} search={normalizedQuery} title="分析" summary={props.enhancementSettings.analysisSelfPlay ? "自对弈进行中" : props.enhancementSettings.analysisHintMode ? "提示 · 点击分析直接落子" : props.enhancementSettings.analysisAuto ? `持续 · ${props.enhancementSettings.analysisCandidateCount} 个选点` : "持续已关闭"}>
-        <SettingChoiceRow title="分析引擎" text={props.aiEngineChoice === "kata" && props.kataEngineReady ? (isTauri() ? "KataGo 满血桌面引擎已就绪（OpenCL GPU / CPU 双后端）；可在下方切换模型档位、后台思考、访问量上限与线程缓存" : "katago（作者网）已就绪：分析更快更强、也更耗电；线程与缓存在下方调，设置对所有页面生效") : props.aiEngineChoice === "kata" ? "已选 katago，正在探测并加载桌面/本机引擎——就绪后自动切换到 katago" : props.nativeEngineReady ? `本机原生引擎已就绪${nativeEngineVariantLabel()}：速度约为网页版的数倍，内存与线程在下方调` : props.enginePackReady ? "rapfi 已就绪：内存自调与线程数在下方调" : "内置引擎（自带轻量网络）：分析与对弈都能用，下载冠军网络包可提升棋力"} value={props.aiEngineChoice === "kata" ? "katago" : "rapfi"} options={(isTauri() || props.kataEngineReady || props.aiEngineChoice === "kata" ? [["rapfi", "rapfi"], ["katago", "katago"]] : [["rapfi", "rapfi"]]) as readonly (readonly [string, string])[]} onChange={(value) => props.onAiEngineChoiceChange((value === "katago" ? "kata" : "strong") as "kata" | "strong")}/>
-        {props.aiEngineChoice === "kata" && props.kataEngineReady ? (
+        <SettingChoiceRow title="分析引擎" text={props.aiEngineChoice === "kata" && props.kataEngineReady ? (isTauri() ? "KataGo 满血桌面引擎已就绪（OpenCL GPU / CPU 双后端）；可在下方切换模型档位、后台思考、访问量上限与线程缓存" : "katago（作者网）已就绪：分析更快更强、也更耗电；线程与缓存在下方调，设置对所有页面生效") : props.aiEngineChoice === "kata" ? "已选 katago，正在探测并加载桌面/本机引擎——就绪后自动切换到 katago" : props.aiEngineChoice === "ikatago" ? "已选云端 iKataGo：在下方填写服务地址与账号，未连通时可随时切回本地引擎" : props.nativeEngineReady ? `本机原生引擎已就绪${nativeEngineVariantLabel()}：速度约为网页版的数倍，内存与线程在下方调` : props.enginePackReady ? "rapfi 已就绪：内存自调与线程数在下方调" : "内置引擎（自带轻量网络）：分析与对弈都能用，下载冠军网络包可提升棋力"} value={props.aiEngineChoice === "kata" ? "katago" : props.aiEngineChoice === "ikatago" ? "ikatago" : "rapfi"} options={(isTauri() || props.kataEngineReady || props.aiEngineChoice === "kata" ? [["rapfi", "rapfi"], ["katago", "katago"], ["ikatago", "云端"]] : [["rapfi", "rapfi"], ["ikatago", "云端"]]) as readonly (readonly [string, string])[]} onChange={(value) => props.onAiEngineChoiceChange((value === "katago" ? "kata" : value === "ikatago" ? "ikatago" : "strong") as "kata" | "strong" | "ikatago")}/>
+        {props.aiEngineChoice === "ikatago" ? (
+          <IkatagoTuning onNotice={props.onNotice}/>
+        ) : props.aiEngineChoice === "kata" && props.kataEngineReady ? (
           <KataTuning onNotice={props.onNotice}/>
         ) : <>
         {props.nativeEngineReady && nativeEngineInfo()?.dotprodPreference !== undefined && (() => {
@@ -771,7 +774,7 @@ function EnhancementSettingsPanel({ settings, onChange, placementConfirm, onPlac
 
 function AnalysisSettingsPanel({ settings, onChange }: { settings: EnhancementSettings; onChange: (value: EnhancementSettings) => boolean | void }) {
   const update = (patch: Partial<EnhancementSettings>) => onChange({ ...settings, ...patch });
-  const metrics: Array<[AnalysisCandidateMetric, string]> = [["winRate", "胜率"], ["score", "评估分"], ["nodes", "计算量"], ["depth", "深度"]];
+  const metrics: Array<[AnalysisCandidateMetric, string]> = [["winRate", "胜率"], ["drawRate", "和棋率"], ["score", "评估分"], ["nodes", "计算量"], ["depth", "深度"]];
   return <div className="analysis-settings-panel">
     <SettingRow title="首行快捷滑动开关" text="开启后首行功能区出现分析滑动开关（滑块即状态，默认在「分析」左侧，可在功能区布局里移动或隐藏），点一下直接开关分析" checked={settings.analysisQuickToggle} onChange={(analysisQuickToggle) => update({ analysisQuickToggle })}/>
     <SettingRow title={settings.analysisSelfPlay ? "自对弈" : "持续"} text={settings.analysisSelfPlay ? "开启后引擎双方逐回合落子，直到五连或满盘；关闭立即停手" : "开启后持续加深当前局面；落子或切换局面后自动重启，不会自动落子"} checked={settings.analysisAuto} onChange={(analysisAuto) => update({ analysisAuto })}/>
@@ -779,7 +782,7 @@ function AnalysisSettingsPanel({ settings, onChange }: { settings: EnhancementSe
     {settings.analysisSelfPlay && <label className="think-search-row"><span><b>自对弈每步时限</b><small>到点即落子；引擎提前算出杀棋会立刻落下不占满时限</small></span><output>{(settings.analysisSelfPlayTimeMs / 1000).toFixed(1)} 秒</output><input aria-label="自对弈每步时限" type="range" min="1000" max="10000" step="500" value={settings.analysisSelfPlayTimeMs} onChange={(event) => update({ analysisSelfPlayTimeMs: Number(event.target.value) })}/></label>}
     <SettingRow title="棋盘显示实时选点" text="将引擎候选点显示在棋盘空位上；这些提示不会落子，也不会写入棋谱" checked={settings.analysisShowCandidates} onChange={(analysisShowCandidates) => update({ analysisShowCandidates })}/>
     <SettingChoiceRow title="候选点显示内容" text="候选点圆标中的数值和分析面板候选列表使用同一指标" value={settings.analysisCandidateMetric} options={metrics} onChange={(analysisCandidateMetric) => update({ analysisCandidateMetric: analysisCandidateMetric as AnalysisCandidateMetric })}/>
-    <label className="think-search-row"><span><b>候选点数量</b><small>默认只显示当前最佳点，最多同时显示 10 个引擎选点</small></span><output>{settings.analysisCandidateCount} 选</output><input aria-label="候选点数量" type="range" min="1" max="10" step="1" value={settings.analysisCandidateCount} onChange={(event) => update({ analysisCandidateCount: Number(event.target.value) })}/></label>
+    <label className="think-search-row"><span><b>候选点数量</b><small>默认只显示当前最佳点，最多同时显示 50 个引擎选点</small></span><output>{settings.analysisCandidateCount} 选</output><input aria-label="候选点数量" type="range" min="1" max="50" step="1" value={settings.analysisCandidateCount} onChange={(event) => update({ analysisCandidateCount: Number(event.target.value) })}/></label>
     <SettingChoiceRow title="选点小数位数" text="胜率与评估分显示到小数点后几位（0–5）；深度和计算量是计数，不受影响" value={String(settings.analysisCandidateDecimals)} options={[["0", "0 位（整数）"], ["1", "1 位"], ["2", "2 位"], ["3", "3 位"], ["4", "4 位"], ["5", "5 位"]]} onChange={(analysisCandidateDecimals) => update({ analysisCandidateDecimals: Number(analysisCandidateDecimals) })}/>
     <SettingRow title="变化预览连线" text="点击候选点后，在棋盘预览变化图时画出各手之间的连线；默认关闭，带序号的预览棋子已足够看清变化。预览期间候选点上的胜率等指标会暂时隐藏，避免互相干扰" checked={settings.analysisPreviewGuide} onChange={(analysisPreviewGuide) => update({ analysisPreviewGuide })}/>
     <SettingChoiceRow title="最小深度" text={depthHint(settings.analysisDepthMin, settings.analysisDepthMax, 96)} value={String(settings.analysisDepthMin)} options={DEPTH_MIN_OPTIONS} onChange={(value) => update({ analysisDepthMin: Number(value) })}/>

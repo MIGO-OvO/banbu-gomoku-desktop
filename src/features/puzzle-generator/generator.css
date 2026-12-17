@@ -175,6 +175,14 @@
    只有底栏真收起（.chrome-nav-off）才该去掉；第二档只收状态栏，底栏还在。 */
 .app-shell.chrome-nav-off .puzzle-generator-page.generator-workspace{height:calc(100dvh - var(--safe-area-bottom, env(safe-area-inset-bottom)))}
 @media (orientation:landscape){.puzzle-generator-page.generator-workspace{height:100dvh}}
+/* ⚠ Tauri 桌面外壳：横屏这条 `height:100dvh` 是按「网页外壳」写的，而桌面 `.app-shell`
+   顶部还有 40px 的自定义标题栏（desktop.css 的 `padding-top`），`.app-main` 的可视高度
+   只有 `100dvh − 40px`。页面按整屏自锁高 ⇒ 溢出 40px，页面根又是 `overflow:hidden`，
+   于是最底下那排 `.generator-rail`（44px 高）被切掉一半（2026-12-17 用户报「左下角一颗
+   只露出一半的按钮」）。这里按真实 chrome 扣掉。 */
+@media (orientation:landscape){
+  html[data-platform="tauri"] .puzzle-generator-page.generator-workspace{height:calc(100dvh - var(--desktop-titlebar-h, 40px))}
+}
 @media (min-width:700px) and (orientation:portrait){
   .puzzle-generator-page.generator-workspace{height:calc(100dvh - 36px - 78px - var(--safe-area-bottom, env(safe-area-inset-bottom)))}
 }
@@ -208,6 +216,22 @@
    把列撑得比容器还宽 —— `width:100%` 的格子跟着变宽、棋盘比屏幕还大（竖屏实测 420 > 390 被切边，
    矮横屏只剩 93）。显式列 + `justify-items:stretch` 之后宽度永远由容器说了算。 */
 .generator-stage-board{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;justify-items:stretch}
+/* ⚠ 空状态必须在这里再声明一次 `display`：
+   `.generator-empty`（本文件靠前）写的是 `display:flex`，但它和 `.generator-stage-board`
+   是**同一个元素**上的两个 class，而后者在文件里更靠后 ⇒ 网格胜出。于是 svg / p / small
+   三个子元素被 auto-placement 排进三行，`align-content` 默认 stretch 把容器高度**均分**
+   给三行：图标浮在 1/6 处、说明掉到页面最底部（2026-12-17 用户截图里那块「巨大空白」）。
+   这里把空状态钉回「一列、整体居中」，并给一块虚线占位框，让空白读成「棋盘位」而不是「没东西」。 */
+.generator-stage-board.generator-empty{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  min-height:0;padding:24px 16px;text-align:center;color:var(--muted);
+}
+.generator-stage-board.generator-empty>svg{
+  width:44px;height:44px;padding:11px;box-sizing:content-box;border-radius:50%;
+  background:color-mix(in srgb,var(--green) 10%,transparent);color:var(--green);
+}
+.generator-stage-board.generator-empty p{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.generator-stage-board.generator-empty small{max-width:42ch;font-size:12px;line-height:1.7}
 .generator-stage-board .generator-board-wrap{height:100%;min-height:0;width:100%;display:flex;flex-direction:column;gap:4px}
 /* 棋盘尺寸由**容器**定（和打谱页同一招）：高度吃满 → aspect-ratio 反推出宽 → 宽度不够时
    max-width:100% 夹住退回按宽算（`.generator-board` 自身 width:100% 会跟着缩）。 */

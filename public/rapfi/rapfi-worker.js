@@ -107,7 +107,7 @@ let pendingKata = null;
 // 「几分钟了一直加载中」的根因之一）。用户又反馈「宁可得等、也别误报失败」，
 // 所以再放宽到 90s：**正常加载几乎不可能超过**，而超时后仍有完整的失败/重试
 // 链路兜底。宁可等，不要把「正在加载」说成「启动失败」。
-const KATA_START_TIMEOUT_MS = 90000;
+const KATA_START_TIMEOUT_MS = 180000;
 // 标定协议 v1（固定等待上限，最大化搜索）：首启 4 手 genmove@1s（首手弃掉，
 // 含模型加载尾延迟），overhead = median(墙钟) − 1.0。预算 = 档位秒数 − overhead − 余量。
 // 墙钟噪声 ±0.2%，是手机上唯一可信的指标（访问数噪声 ±3.4% 且受热漂移支配）。
@@ -210,7 +210,7 @@ const post = (message) => self.postMessage(message);
 // 诊断通道（默认关闭，零开销）：worker 内关键决策点经主线程桥写进原生插件的外部
 // 日志文件（排查「引擎不动」这类只能真机复现的问题；worker 里没有 alert，console
 // 在 release 也不转发，那是唯一可靠通道）。关着时每次调用只是一次布尔判断。
-const KATA_DIAG_ENABLED = true;
+const KATA_DIAG_ENABLED = false;
 const diag = (text) => { if (KATA_DIAG_ENABLED) self.postMessage({ type: "kata-diag", text }); };
 const ruleId = (rule) => rule === "renju" ? 2 : rule === "standard" ? 1 : 0;
 const protocolPoint = (point, size) => `${point.col},${size - 1 - point.row},${point.player === "black" ? 1 : 2}`;
@@ -1470,18 +1470,24 @@ function rejectNativeReady(reason) {
  *  标定值由主线程桥统一持有：桥带回已存值就跳过标定（多 worker 共用单例进程，
  *  各自标定会互相污染），自己标定则回报给桥缓存+持久化。
  *  全程发 engine-loading 进度（App 画进度条），100% 即就绪。 */
-function postKataLoading(percent, label) {
+function postKataLoading(percent, label, extra) {
   if (percent >= 100) clearKataSlowHint();      // 就绪：慢速提示撤掉
-  post({ type: "engine-loading", engine: "kata", percent, label, done: percent >= 100 });
+  post({
+    type: "engine-loading",
+    engine: "kata",
+    percent,
+    label,
+    done: percent >= 100,
+    ...(extra && extra.phase ? { phase: extra.phase } : {}),
+    ...(extra && extra.detail ? { detail: extra.detail } : {}),
+  });
 }
 const KATA_PHASE_LABEL = {
   prepare: "准备引擎文件",
   start: "启动引擎进程",
-  /* 加载神经网络是最长的一段（模型 + ONNX Runtime 初始化，热机 ~1.5 秒，冷机/降频/内存紧张
-     时实测可到四五十秒）。文案**不许承诺具体秒数**——用户 2026-10-08：「既不是首次启动也不是
-     只要几秒，目测我切换要四五十秒」：旧文案「首次较慢，约几秒」与实际不符，反而像卡死。
-     这里只如实说「冷启动较慢、可能数十秒」；超过 12 秒还会自动升级一句（见 postKataLoadingPhase）。 */
   model: "加载神经网络（冷启动较慢，可能数十秒）",
+  "loaded-model": "神经网络已加载，初始化计算后端",
+  tuning: "首次 OpenCL 显卡调优中（仅此一次，后续秒开）",
 };
 /** 加载超过这么久，把文案升级成「仍在继续」——让长时间等待有明确的「没卡死」反馈。 */
 const KATA_SLOW_HINT_MS = 12000;
@@ -1492,14 +1498,23 @@ function clearKataSlowHint() {
     kataSlowTimer = null;
   }
 }
-function postKataLoadingPhase(phase) {
-  const percent = phase === "prepare" ? 10 : phase === "start" ? 30 : 55;
+function postKataLoadingPhase(phase, extra) {
+  const defaultPercent = phase === "prepare" ? 10 : phase === "start" ? 30 : phase === "tuning" ? 65 : phase === "loaded-model" ? 94 : 55;
+  const percent = extra && typeof extra.percent === "number" ? extra.percent : defaultPercent;
+  const label = (extra && typeof extra.label === "string" && extra.label) ? extra.label : (KATA_PHASE_LABEL[phase] || "加载中");
+  const mappedPhase = phase === "tuning" ? "tuning-opencl" : phase === "loaded-model" || phase === "model" ? "loading-model" : phase === "prepare" ? "preparing" : phase === "start" ? "starting" : undefined;
   clearKataSlowHint();
-  postKataLoading(percent, KATA_PHASE_LABEL[phase] || "加载中");
+  postKataLoading(percent, label, { phase: mappedPhase, detail: extra && typeof extra.detail === "string" ? extra.detail : undefined });
+  if (phase === "tuning" && pendingKata) {
+    clearTimeout(pendingKata.timer);
+    pendingKata.timer = setTimeout(() => {
+      rejectKataReady("KataGo OpenCL 调优超时");
+    }, 240000);
+  }
   if (phase === "model") {
     kataSlowTimer = setTimeout(() => {
       kataSlowTimer = null;
-      postKataLoading(percent, "加载神经网络仍在继续（这次比较慢，请再等一会儿）");
+      postKataLoading(percent, "加载神经网络仍在继续（这次比较慢，请再等一会儿）", { phase: "loading-model" });
     }, KATA_SLOW_HINT_MS);
   }
 }
@@ -1512,13 +1527,11 @@ function startKataVariant() {
       reject(new Error("KataGo 引擎启动超时"));
     }, KATA_START_TIMEOUT_MS);
     pendingKata = { resolve, reject, timer };
-    post({ type: "kata-start" });
+    post({ type: "kata-start", skipCalibrate: true });
   })
     .then((instance) => {
       // **不再标定（E 项）**：弈境根本不标定——持续制下 maxTime 运行时下发，
       // 「本机每手固定开销」这个数只影响预算制的 stop 余量，固定 0.15s 就够。
-      // 旧流程首启要跑 4 轮 genmove@1s（4 秒纯搜索）才就绪，现在直接就绪——
-      // 首启省 4 秒，与「引擎启动太慢」的反馈直接相关。
       kataOverhead = 0.15;
       postKataLoading(100, "就绪");
       return instance;
@@ -1990,7 +2003,15 @@ self.onmessage = (event) => {
     post({ type: "log", message: "旗舰引擎正由另一处启动，稍候复用其就绪结果" });
     return;
   }
-  if (message.type === "kata-phase") { postKataLoadingPhase(message.phase); return; }
+  if (message.type === "kata-phase") {
+    /* 只有正在等这次启动的 worker 才消费加载阶段。原生桥会把 KataGo 的
+       stdout/stderr 广播给所有挂着的 worker（它们共用同一个进程）；空闲/已就绪
+       的 worker 若也跟着 postKataLoading，会把「Loaded model 94%」在
+       GTP ready 已清空进度之后又写回主线程，且它永远等不到自己的 kata-ready，
+       界面就永久停在「模型已加载，正在初始化推理上下文 94% · N 秒」。 */
+    if (pendingKata) postKataLoadingPhase(message.phase, message);
+    return;
+  }
   if (message.type === "kata-stdout") { parseKataOutput(message.line); return; }
   if (message.type === "kata-stopped") {
     // 计划内停旗舰进程（设置变更重启 / 切回 Rapfi）：清失效实例 + 重置失败记忆
@@ -2048,7 +2069,7 @@ self.onmessage = (event) => {
     }
     // 请主线程走一次启动链——**但主动停过就不请**：桥收到 kata-start 会
     // 直接 spawn（进程是我们刚杀的），这就是幽灵进程的另一条复活路径。
-    if (!kataStopIntended) post({ type: "kata-start" });
+    if (!kataStopIntended) post({ type: "kata-start", skipCalibrate: true });
     drain();
     return;
   }
