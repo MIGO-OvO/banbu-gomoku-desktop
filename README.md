@@ -10,7 +10,7 @@
 [![Latest release](https://img.shields.io/github/v/release/MIGO-OvO/banbu-gomoku-desktop)](https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20(Tauri%20v2)-0078d4.svg)](#下载与安装)
 
-当前桌面端版本：**v0.1.0**（2026-12-15）· 安装包、`.sha256` 与更新清单见 [Releases](https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/latest)。
+当前桌面端版本：**v0.2.0**（2026-12-19）· 安装包、`.sha256` 与更新清单见 [Releases](https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/latest)。
 
 ## 桌面版专属增强
 
@@ -21,13 +21,16 @@
   - **解除移动端算力限制**：桌面配置 `kata_desktop.cfg` 解锁高线程（4–64）、大评估缓存（最高 3.2 GB）、Batch 大小调节、后台思考（Pondering）与单手访问量上限（`maxVisits`：400 ~ 50,000 或按时间预算）。
   - **自定义权重管理**：支持通过文件选择框或直接拖放 `.bin.gz` / `.bin` 权重文件到窗口导入本地社区模型。
 - **应用内检查更新与签名热更新**：内置 `tauri-plugin-updater`，启动静默检查及「设置 → 关于」一键拉取新版 NSIS 包，通过 Minisign 公钥验签后自动安装并重启。
-- **桌面交互与快捷键**：支持 `Space` 启停分析、`Ctrl+Z` 悔棋/回退、`F11` 全屏、方向键前后翻手，以及将 `.sgf` / `.lib` / `.renju` / `.pos` 棋谱文件直接拖放进窗口打开。
+- **桌面工作台外壳**：左侧导航栏串联研究、残局、对弈、图库与设置；`Ctrl+K` 命令面板按分组搜索并直达功能；顶栏引擎芯片展开控制浮层，快速切换引擎、模型与后端；棋盘上方提供实时胜率条。
+- **多窗口抓图录题**：枚举桌面窗口或抓取全屏画面，支持在图片上框选棋盘区域、补黑 / 补白 / 去子与整盘平移校正，识别后一键保存到题库或直接载入研究盘；支持 `Ctrl+V` 粘贴截图与拖入本地图片录题。
+- **AI 候选点质量分级与悬停预览**：候选点按最佳 / 好棋 / 欠佳 / 失误 / 恶手分级配色，带访问占比条与胜率损失；悬停即可在棋盘预览变化，点击固定。
+- **桌面交互与快捷键**：支持 `A` 启停分析、`Ctrl+K` 命令面板、`Ctrl+Shift+C` 抓图录题、`Ctrl+Z` 悔棋/回退、`F11` 全屏、方向键前后翻手，以及将 `.sgf` / `.lib` / `.renju` / `.pos` 棋谱文件或图片直接拖放进窗口打开。
 
 ## 下载与安装
 
 | 平台 | 入口 | 说明 |
 | --- | --- | --- |
-| **Windows x64 安装包（NSIS）** | **[最新版本 Releases](https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/latest)** | 下载 `Banbu-Gomoku-Desktop_0.1.0_x64-setup.exe`，内置满血 KataGo 与模型权重，随附 `.sha256` 校验与 `.sig` 签名 |
+| **Windows x64 安装包（NSIS）** | **[最新版本 Releases](https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/latest)** | 下载 `Banbu-Gomoku-Desktop_0.2.0_x64-setup.exe`，内置满血 KataGo 与模型权重，随附 `.sha256` 校验与 `.sig` 签名 |
 | 已有版本升级 | 应用内顶部更新条 / **设置 → 关于 → 检查更新** | 支持自动下载校验与一键热更新重启 |
 
 ## 继承的完整核心功能

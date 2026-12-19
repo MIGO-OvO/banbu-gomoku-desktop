@@ -1,6 +1,6 @@
 [package]
 name = "banbu-gomoku-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "半步五子棋桌面版（内置满血 KataGo / Renju / Gomoku）"
 authors = ["MIGO-OvO", "banbu-gomoku contributors"]
 edition = "2021"

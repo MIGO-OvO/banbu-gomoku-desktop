@@ -10,7 +10,7 @@ A Windows desktop Go-Moku / Renju study, puzzle training, and full-strength AI b
 [![Latest release](https://img.shields.io/github/v/release/MIGO-OvO/banbu-gomoku-desktop)](https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20(Tauri%20v2)-0078d4.svg)](#downloads)
 
-Current release: **v0.1.0** (2026-12-15) · See [Releases](https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/latest) for the NSIS installer, `.sha256`, and `latest.json`.
+Current release: **v0.2.0** (2026-12-19) · See [Releases](https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/latest) for the NSIS installer, `.sha256`, and `latest.json`.
 
 ## Desktop Highlights
 
@@ -20,11 +20,14 @@ Current release: **v0.1.0** (2026-12-15) · See [Releases](https://github.com/MI
   - **Auto GPU (OpenCL) & CPU (AVX2/Eigen) Dual Backends**: Runs OpenCL acceleration out of the box on AMD, NVIDIA, and Intel GPUs with automatic CPU fallback.
   - **Desktop Performance Unlocked**: Configurable threads (up to 64), NN cache (up to 3.2 GB), batch size, background pondering, per-move visit caps (`maxVisits`), and drag-and-drop custom `.bin.gz` weight import.
 - **In-App Check & Signed Hot Updates**: Uses `tauri-plugin-updater` with Minisign signature verification to download, verify, install, and relaunch seamlessly.
-- **Desktop Ergonomics**: Drag-and-drop `.sgf` / `.lib` / `.renju` / `.pos` records or `.bin.gz` models directly into the window, plus `Space` (toggle analysis), `Ctrl+Z` (step back), and `F11` (fullscreen).
+- **Desktop Workbench Shell**: A left sidebar connects study, puzzles, duel, library and settings; a `Ctrl+K` command palette searches actions by group; the title-bar engine chip opens a control popover for engine, model and backend switching; a live win-rate bar sits above the board.
+- **Multi-Window Capture to Puzzle**: Enumerate desktop windows or capture the full screen, marquee-select the board region, correct stones (add black/white, erase, shift the whole board), then save to a puzzle collection or open directly on the study board. Supports `Ctrl+V` screenshot paste and dropping local images into the window.
+- **AI Candidate Quality Tiers & Hover Preview**: Candidates are color-coded from best to blunder with visit-share bars and win-rate loss, and hovering previews the variation on the board while clicking pins it.
+- **Desktop Ergonomics**: `A` toggles analysis, `Ctrl+K` opens the command palette, `Ctrl+Shift+C` opens capture, `Ctrl+Z` steps back, `F11` toggles fullscreen, arrow keys navigate moves, and `.sgf` / `.lib` / `.renju` / `.pos` records or images can be dropped directly into the window.
 
 ## Downloads
 
-- **Windows x64 Installer (NSIS)**: Download `Banbu-Gomoku-Desktop_0.1.0_x64-setup.exe` from [Latest Release](https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/latest).
+- **Windows x64 Installer (NSIS)**: Download `Banbu-Gomoku-Desktop_0.2.0_x64-setup.exe` from [Latest Release](https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/latest).
 
 ## Local Build
 

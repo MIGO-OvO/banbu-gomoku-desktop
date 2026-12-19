@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0",
-  "tag": "v0.1.0",
-  "publishedAt": "2026-12-15T06:25:35.087Z",
-  "url": "https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/tag/v0.1.0",
-  "installer": "https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/download/v0.1.0/Banbu-Gomoku-Desktop_0.1.0_x64-setup.exe",
-  "sha256": "0FEAF62373D3805D08DD7A29A8320394BD8E4F7155A8AA1ABD22F0B94D94D9CA",
+  "version": "0.2.0",
+  "tag": "v0.2.0",
+  "publishedAt": "2026-12-19T12:11:02.183Z",
+  "url": "https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/tag/v0.2.0",
+  "installer": "https://github.com/MIGO-OvO/banbu-gomoku-desktop/releases/download/v0.2.0/Banbu-Gomoku-Desktop_0.2.0_x64-setup.exe",
+  "sha256": "1B0562970043096780E74837809BA1A2BF60EFCF3F75C5014F98CCA2101DC0BA",
   "mirrors": {}
 }

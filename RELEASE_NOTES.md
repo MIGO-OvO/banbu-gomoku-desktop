@@ -1,3 +1,16 @@
+# 半步五子棋桌面版 v0.2.0（2026-12-19）
+
+桌面端工作台版本，聚焦**桌面交互、多窗口抓图录题与 AI 候选点可读性**：
+
+1. **桌面工作台外壳**：新增左侧导航栏 `DesktopSidebar`（研究 / 残局 / 对弈 / 图库 / 抓图 / 导入 / 设置）、顶栏引擎控制浮层 `DesktopEnginePopover`（切换引擎、模型档位、OpenCL / CPU 后端、重试与模型中心）、棋盘上方实时胜率条 `DesktopWinrateBar`，以及 `Ctrl+K` 命令面板 `DesktopCommandPalette`（按工作模式、抓图录入、AI 引擎、研究工具、文件数据、设置帮助分组，支持关键字过滤与键盘上下选择）。
+2. **多窗口抓图录题**：Rust 新增 `src-tauri/src/capture.rs`（`EnumWindows` 枚举可见窗口，`PrintWindow` / `BitBlt` 抓取窗口或全屏像素并返回 data URL）；前端 `DesktopCaptureDialog` 提供窗口列表、刷新、对话框置顶、拖拽框选棋盘区域、点格校正（补黑 / 补白 / 去子 / 整盘平移）与识别结果校验，支持「保存到题库」与「导入研究盘」两种去向；桌面端支持 `Ctrl+V` 粘贴截图、把本地图片拖进窗口直接打开抓图录题。
+3. **AI 候选点升级**：新增五档质量分级（最佳 / 好棋 / 欠佳 / 失误 / 恶手）、访问占比条与相对首选的损失百分点；候选列表悬停通过 `hover-preview-store` 在棋盘上预览变化、点击固定；`AnalysisDockPanel` 将线程 / 缓存 / 权重等底层参数收折为「底层参数调优」。
+4. **权限与快捷键**：开放 `core:window:allow-set-always-on-top` 与 `Win32_UI_WindowsAndMessaging` 特性；全局快捷键调整为 `A` 启停分析（避免与读谱播放的空格冲突）、`Ctrl+K` 命令面板、`Ctrl+Shift+C` 抓图录题。
+
+版本：`0.2.0`。安装包：`Banbu-Gomoku-Desktop_0.2.0_x64-setup.exe`。
+
+---
+
 # 半步五子棋桌面版 v0.1.0（2026-12-15）
 
 基于上游 `banbu-gomoku` 演进的首个 **Rust + TypeScript + Tauri v2 + React 19** Windows x64 桌面正式版本：
