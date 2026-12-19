@@ -3,6 +3,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   AlertTriangle,
   BookOpen,
+  Camera,
+  ChevronDown,
   Copy,
   Download,
   LoaderCircle,
@@ -10,6 +12,7 @@ import {
   PenTool,
   Puzzle,
   Save,
+  Search,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -32,6 +35,10 @@ export interface DesktopTitleBarProps {
   enginePackReady: boolean;
   hasUpdate: boolean;
   quickDrawerOpen: boolean;
+  enginePopoverOpen?: boolean;
+  onToggleEnginePopover?: () => void;
+  onOpenCommandPalette?: () => void;
+  onOpenCapture?: () => void;
   onOpenQuickDrawer: () => void;
   onOpenExport: () => void;
   onSaveRecord: () => void;
@@ -69,6 +76,10 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
     enginePackReady,
     hasUpdate,
     quickDrawerOpen,
+    enginePopoverOpen = false,
+    onToggleEnginePopover,
+    onOpenCommandPalette,
+    onOpenCapture,
     onOpenQuickDrawer,
     onOpenExport,
     onSaveRecord,
@@ -171,6 +182,19 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
       <div className="desktop-titlebar-left" data-tauri-drag-region>
         <img className="desktop-titlebar-logo" src="./icon.svg" alt="" aria-hidden="true" data-tauri-drag-region />
         <span className="desktop-titlebar-brand" data-tauri-drag-region>半步五子棋</span>
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            className="desktop-cmd-trigger"
+            onClick={onOpenCommandPalette}
+            title="打开命令面板 (Ctrl+K)"
+            aria-label="打开命令面板"
+          >
+            <Search size={12} aria-hidden="true" />
+            <span>搜索命令</span>
+            <kbd className="desk-kbd">Ctrl K</kbd>
+          </button>
+        )}
       </div>
 
       <div className="desktop-titlebar-center" data-tauri-drag-region>
@@ -217,10 +241,11 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
       <div className="desktop-titlebar-right">
         <button
           type="button"
-          className={`desktop-engine-chip is-${engineTone}`}
-          onClick={onOpenQuickDrawer}
-          title={load?.label || "查看引擎状态与快捷设置"}
-          aria-label={`当前引擎状态：${engineLabel}，点击打开快捷设置`}
+          className={`desktop-engine-chip is-${engineTone}${enginePopoverOpen ? " is-open" : ""}`}
+          onClick={onToggleEnginePopover ?? onOpenQuickDrawer}
+          aria-expanded={onToggleEnginePopover ? enginePopoverOpen : quickDrawerOpen}
+          title={load?.label || "切换引擎、模型与算力后端"}
+          aria-label={`当前引擎状态：${engineLabel}，点击打开引擎控制`}
         >
           {engineTone === "loading" ? (
             <LoaderCircle size={13} className="app-toast-spinner" aria-hidden="true" />
@@ -230,10 +255,22 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             <Sparkles size={13} aria-hidden="true" />
           )}
           <span>{engineLabel}</span>
+          {onToggleEnginePopover && <ChevronDown size={12} aria-hidden="true" />}
         </button>
 
         {!(tab === "duel" && generatorOpen) && (
           <div className="desktop-titlebar-actions">
+            {onOpenCapture && (
+              <button
+                type="button"
+                className="desktop-bar-btn"
+                onClick={onOpenCapture}
+                title="多窗口抓图录题 (Ctrl+Shift+C)"
+                aria-label="打开多窗口抓图录题"
+              >
+                <Camera size={15} aria-hidden="true" />
+              </button>
+            )}
             {tab === "record" ? (
               <>
                 <button

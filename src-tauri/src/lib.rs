@@ -1,6 +1,9 @@
+mod capture;
 mod engine;
 mod fs_commands;
 mod platform;
+
+use capture::{capture_list_windows, capture_screen_image, capture_window_image};
 
 use engine::katago::{
     desktop_hardware_info, kata_diag, kata_import_model, kata_list_models, kata_prepare,
@@ -55,6 +58,9 @@ pub fn run() {
             kata_remove_model,
             kata_diag,
             desktop_hardware_info,
+            capture_list_windows,
+            capture_window_image,
+            capture_screen_image,
             read_local_file_bytes,
             write_local_file_text,
             write_local_file_bytes,

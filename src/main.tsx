@@ -20,6 +20,7 @@ import { applyWebViewCompatibilityClass, applyFlexGapCompatibilityClass } from '
 import { installDebugBridge, shouldInstallDebugBridge, installDiagOverlay } from './debug-bridge';
 import { isTauri } from './platform/runtime';
 import './desktop/desktop.css';
+import './desktop/desktop-shell.css';
 
 const themePreview = new URLSearchParams(window.location.search).has('theme-preview');
 applyWebViewCompatibilityClass(document.documentElement);

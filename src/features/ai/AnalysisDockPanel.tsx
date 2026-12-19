@@ -260,26 +260,28 @@ export const AnalysisDockPanel = memo(function AnalysisDockPanel(props: Analysis
             {nativeProbed && !strongEngineReady && <p className="ai-strength-notice" role="note" aria-label="引擎说明"><Info size={13} /><span>当前用内置引擎（自带轻量网络）计算；设置 →「AI 引擎」里可下载 38.4MB 冠军网络包提升棋力</span></p>}
           </section>
 
-          <section className="desk-ai-card desk-ai-engine" aria-label="引擎设置">
-            {aiEngineChoice === "ikatago"
-              ? <IkatagoTuning onNotice={onToast} />
-              : kataActive
-                ? <KataTuning variant="panel" onNotice={onToast} />
-                : (
-                  <div className="desk-ai-rapfi">
-                    <div className="desk-ai-card-title">
-                      <Settings2 size={14} aria-hidden="true" />
-                      <span>Rapfi 引擎设置</span>
+          <details className="desk-ai-card desk-ai-engine desk-ai-advanced" aria-label="底层引擎参数">
+            <summary className="desk-ai-advanced-sum">
+              <Settings2 size={14} aria-hidden="true" />
+              <span>底层参数调优（线程 / 缓存 / 权重）</span>
+            </summary>
+            <div className="desk-ai-advanced-body">
+              {aiEngineChoice === "ikatago"
+                ? <IkatagoTuning onNotice={onToast} />
+                : kataActive
+                  ? <KataTuning variant="panel" onNotice={onToast} />
+                  : (
+                    <div className="desk-ai-rapfi">
+                      <div className="desk-ai-grid">
+                        <button type="button" className={`ai-analysis-mt ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} title="多线程引擎：开启后引擎使用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { onEnhancementSettingsChange({ ...enhancementSettings, engineMultiThread: !enhancementSettings.engineMultiThread }); onCancelActiveAiComputation("settings-change"); }}><small>多线程</small><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>
+                        {(enhancementSettings.engineMultiThread || nativeEngineReady) && <PanelSelect label="线程数" ariaLabel="引擎线程数" value={String(enhancementSettings.engineThreads)} options={engineThreadOptionsCompact(undefined, nativeEngineInfo()?.bigCores)} onChange={(value) => onEnhancementSettingsChange({ ...enhancementSettings, engineThreads: Number(value) })} />}
+                        {nativeEngineReady && nativeEngineInfo()?.dotprodPreference !== undefined && (() => { const info = nativeEngineInfo(); const capable = info?.dotprodCapable === true; const preference = info?.dotprodPreference ?? "auto"; const on = preference !== "off" && capable; return <button type="button" className={`ai-analysis-dotprod ${on ? "on" : ""}`} aria-pressed={on} disabled={!capable} title={capable ? "NEON DotProd：NNUE 的 int8 点积硬件加速。切换后引擎会重启，下一轮搜索生效" : "本机 CPU 不支持 NEON DotProd（armv8.2+ 才有），无法开启"} onClick={() => { void setNativeDotprod(on ? "off" : "auto").then((ok) => { if (!ok) { onToast("切换失败：本机原生引擎不支持该开关"); return; } onCancelActiveAiComputation("settings-change"); onToast(on ? "已关闭 NEON DotProd，引擎已重启" : "已启用 NEON DotProd，引擎已重启"); }); }}><small>DotProd</small><b>{capable ? (on ? "开" : "关") : "不支持"}</b></button>; })()}
+                      </div>
+                      <label className="ai-analysis-memory"><span>内存</span><output>{fmtAnalysisMemory(enhancementSettings.analysisMaxMemoryMb)}</output><input aria-label="分析内存滑杆" type="range" min="64" max="2048" step="32" value={enhancementSettings.analysisMaxMemoryMb} onChange={(event) => { const v = Math.min(2048, Math.max(64, Number(event.target.value))); onEnhancementSettingsChange({ ...enhancementSettings, analysisMaxMemoryMb: v }); }} /></label>
                     </div>
-                    <div className="desk-ai-grid">
-                      <button type="button" className={`ai-analysis-mt ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} title="多线程引擎：开启后引擎使用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { onEnhancementSettingsChange({ ...enhancementSettings, engineMultiThread: !enhancementSettings.engineMultiThread }); onCancelActiveAiComputation("settings-change"); }}><small>多线程</small><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>
-                      {(enhancementSettings.engineMultiThread || nativeEngineReady) && <PanelSelect label="线程数" ariaLabel="引擎线程数" value={String(enhancementSettings.engineThreads)} options={engineThreadOptionsCompact(undefined, nativeEngineInfo()?.bigCores)} onChange={(value) => onEnhancementSettingsChange({ ...enhancementSettings, engineThreads: Number(value) })} />}
-                      {nativeEngineReady && nativeEngineInfo()?.dotprodPreference !== undefined && (() => { const info = nativeEngineInfo(); const capable = info?.dotprodCapable === true; const preference = info?.dotprodPreference ?? "auto"; const on = preference !== "off" && capable; return <button type="button" className={`ai-analysis-dotprod ${on ? "on" : ""}`} aria-pressed={on} disabled={!capable} title={capable ? "NEON DotProd：NNUE 的 int8 点积硬件加速。切换后引擎会重启，下一轮搜索生效" : "本机 CPU 不支持 NEON DotProd（armv8.2+ 才有），无法开启"} onClick={() => { void setNativeDotprod(on ? "off" : "auto").then((ok) => { if (!ok) { onToast("切换失败：本机原生引擎不支持该开关"); return; } onCancelActiveAiComputation("settings-change"); onToast(on ? "已关闭 NEON DotProd，引擎已重启" : "已启用 NEON DotProd，引擎已重启"); }); }}><small>DotProd</small><b>{capable ? (on ? "开" : "关") : "不支持"}</b></button>; })()}
-                    </div>
-                    <label className="ai-analysis-memory"><span>内存</span><output>{fmtAnalysisMemory(enhancementSettings.analysisMaxMemoryMb)}</output><input aria-label="分析内存滑杆" type="range" min="64" max="2048" step="32" value={enhancementSettings.analysisMaxMemoryMb} onChange={(event) => { const v = Math.min(2048, Math.max(64, Number(event.target.value))); onEnhancementSettingsChange({ ...enhancementSettings, analysisMaxMemoryMb: v }); }} /></label>
-                  </div>
-                )}
-          </section>
+                  )}
+            </div>
+          </details>
         </>}
         {analysisPanelTab === "review" && aiGameEndedOrNone && <div className="ai-review-panel" aria-label="整局复盘">
           <div className="ai-review-head">

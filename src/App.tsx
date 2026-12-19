@@ -9,7 +9,7 @@ import {
   ArchiveRestore, ArrowDownUp, ArrowRight, ArrowUpToLine, BookOpen, Bot, Check, ChevronDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronUp,
   ChevronRight, CircleDot, CircleHelp, Clock, Cpu, Download, FilePlus2, FlipHorizontal, FolderOpen, FolderPlus, Gauge, GitBranch,
   GripVertical, Home, Info, Layers3, Library, Lock, ListTree, Mail, Maximize2, Menu, MessageSquareText, Minimize2, MoreHorizontal, PenTool, Puzzle as PuzzleIcon, RotateCw, Search, Shield, SquarePen, Star, Tag,
-  Crop, Eraser, PenLine, Redo2, Save, Settings, Sparkles, Trash2, Undo2, Upload, X, Bookmark, LocateFixed, FileClock, DatabaseBackup, XCircle, ClipboardList, Swords, Recycle, Globe, ClipboardCopy, ClipboardPaste, ArrowDown, ArrowLeft, ArrowUp, Move,PictureInPicture2,
+  Crop, Camera, Eraser, PenLine, Redo2, Save, Settings, Sparkles, Trash2, Undo2, Upload, X, Bookmark, LocateFixed, FileClock, DatabaseBackup, XCircle, ClipboardList, Swords, Recycle, Globe, ClipboardCopy, ClipboardPaste, ArrowDown, ArrowLeft, ArrowUp, Move,PictureInPicture2,
   EyeOff, Scissors, Settings2, Plus, Merge, Copy, ChevronsDown} from "lucide-react";
 import { isRecordFavorite as _isRecordFavorite, loadFavorites, pruneFavorites, saveFavorites, toggleCollectionFavorite, togglePuzzleFavorite, toggleRecordFavorite, type LibraryFavorites } from "./library-favorites";
 import { applyOrder, isLibraryOrderMaps, moveRelative, remapFolderOrder, removeFromOrder, sortIdsByTitles, type LibraryOrderKind, type LibraryOrderMaps } from "./library-order";
@@ -167,6 +167,11 @@ import { isCapacitor, isNativePlatform, isTauri } from "./platform/runtime";
 import { DesktopUpdaterBanner } from "./features/update/DesktopUpdaterBanner";
 import { DesktopTitleBar } from "./desktop/DesktopTitleBar";
 import { DesktopInspector } from "./desktop/DesktopInspector";
+import { DesktopSidebar } from "./desktop/DesktopSidebar";
+import { DesktopCommandPalette, type CommandPaletteItem } from "./desktop/DesktopCommandPalette";
+import { DesktopEnginePopover } from "./desktop/DesktopEnginePopover";
+import { DesktopWinrateBar } from "./desktop/DesktopWinrateBar";
+import { DesktopCaptureDialog } from "./desktop/DesktopCaptureDialog";
 import { useDesktopEnhancements } from "./desktop/useDesktopEnhancements";
 import { IKATAGO_PLATFORM_CHOICES, loadIkatagoConfig, saveIkatagoConfig, ikatagoUrlProblem, type IkatagoConfig } from "./features/ai/ikatago";
 
@@ -1286,6 +1291,10 @@ export default function App() {
   const [batchReplaceFrom, setBatchReplaceFrom] = useState("");
   const [batchReplaceTo, setBatchReplaceTo] = useState("");
   const [quickDrawerOpen, setQuickDrawerOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [enginePopoverOpen, setEnginePopoverOpen] = useState(false);
+  const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
+  const [captureInitialFile, setCaptureInitialFile] = useState<File | null>(null);
   const [actionLayouts, setActionLayouts] = useState(loadActionLayouts);
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
   // 手册目录引导期间功能区按出厂默认布局渲染（用户自定义过布局也不影响定位）
@@ -10537,13 +10546,22 @@ export default function App() {
     : actionLayout.moves.length > 0 && <ActionRailBar zone="moves" label="走棋导航" enabled={!desktopMode && enhancementSettings.buttonOverflow === "scroll"}><div className="moves-row rail-scroll" aria-label="走棋导航" data-moves-labels={actionLayout.movesLabels && !actionLayout.iconsOnly ? "on" : "off"}>{actionLayout.moves.map((id) => renderWorkspaceAction(id, "moves"))}</div></ActionRailBar>;
   useDesktopEnhancements({
     onImportRecordFiles: (files) => { void handleFiles(files); },
+    onImportImageFile: (file) => {
+      setCaptureInitialFile(file);
+      setCaptureDialogOpen(true);
+    },
     onToggleAnalysis: () => toggleAnalysis(!enhancementSettings.analysisAuto),
     canToggleAnalysis: () => tab === "record" && mode === "record",
     onUndoMove: () => { goPrev(); },
+    onOpenCommandPalette: () => setCommandPaletteOpen((open) => !open),
+    onOpenCapture: () => {
+      setCaptureInitialFile(null);
+      setCaptureDialogOpen(true);
+    },
     onToast: setToast,
   });
 
-  return <div className={`app-shell ${fontScaleClass(fontScale)} split-layout-enabled${landscapeViewport ? " landscape-viewport" : ""}${chromeCompact ? " chrome-compact" : ""}${chromeStatusHidden ? " chrome-collapsed" : ""}${chromeNavOff ? " chrome-nav-off" : ""}`} lang="zh-CN" data-theme-options={CONCRETE_THEME_IDS.join(" ")} data-ai-worker-state={aiWorkerController.current.snapshot.running ? "running" : "idle"} data-ai-request-id={aiWorkerController.current.snapshot.requestId || undefined} style={customAppStyle}>
+  return <div className={`app-shell ${fontScaleClass(fontScale)} split-layout-enabled${desktopMode ? " has-desk-sidebar" : ""}${landscapeViewport ? " landscape-viewport" : ""}${chromeCompact ? " chrome-compact" : ""}${chromeStatusHidden ? " chrome-collapsed" : ""}${chromeNavOff ? " chrome-nav-off" : ""}`} lang="zh-CN" data-theme-options={CONCRETE_THEME_IDS.join(" ")} data-ai-worker-state={aiWorkerController.current.snapshot.running ? "running" : "idle"} data-ai-request-id={aiWorkerController.current.snapshot.requestId || undefined} style={customAppStyle}>
       <ThemeScene theme={resolvedTheme} />
       <DesktopUpdaterBanner />
       {/* 雪落主题的飘雪装饰层（指针穿透，只 snow 主题显示） */}
@@ -10558,6 +10576,7 @@ export default function App() {
     <input ref={backupFileInput} type="file" hidden accept=".json,.zip,application/json,application/zip" onChange={(event) => { void handleBackupFile(event.target.files?.[0]); event.target.value = ""; }}/>
     <input ref={backgroundFileInput} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/*" onChange={(event) => { handleBackgroundImage(event.target.files?.[0]); event.target.value = ""; }}/>
     {desktopMode ? (
+      <>
       <DesktopTitleBar
         tab={tab}
         mode={mode}
@@ -10569,11 +10588,33 @@ export default function App() {
         enginePackReady={strongEngineReady}
         hasUpdate={Boolean(latestUpdate)}
         quickDrawerOpen={quickDrawerOpen}
+        enginePopoverOpen={enginePopoverOpen}
+        onToggleEnginePopover={() => setEnginePopoverOpen((open) => !open)}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        onOpenCapture={() => { setCaptureInitialFile(null); setCaptureDialogOpen(true); }}
         onOpenQuickDrawer={() => setQuickDrawerOpen(true)}
         onOpenExport={openExportSheet}
         onSaveRecord={mode === "review" ? reviewBlocked : openSaveDialog}
         onOpenImport={openImportSheet}
       />
+      <DesktopEnginePopover
+        open={enginePopoverOpen}
+        onClose={() => setEnginePopoverOpen(false)}
+        aiEngineChoice={aiEngineChoice}
+        kataActive={kataActive}
+        nativeEngineReady={nativeEngineReady}
+        onChangeEngineChoice={updateAiEngineChoice}
+        onRetryKata={() => {
+          cancelActiveAiComputation("settings-change");
+          void stopNativeKataGo("manual-retry").then(() => refreshNativeKataGoProbe()).then((info) => {
+            if (info) setKataEngineReady(info.available === true);
+            if (tab === "record" && dockPanel === "analysis" && enhancementSettings.analysisAuto) startThink();
+          });
+        }}
+        onOpenModelHub={() => setTab("settings")}
+        onToast={setToast}
+      />
+      </>
     ) : (
       <header className={`topbar${tab === "record" ? " record-topbar" : ""}${tab === "duel" && generatorOpen ? " generator-topbar" : ""}`}><div className="topbar-left"><div className="brand"><button type="button" className={`brand-trigger${latestUpdate ? " has-update" : ""}`} onClick={() => setQuickDrawerOpen(true)} aria-label={latestUpdate ? "打开快捷中心（有新版本）" : "打开快捷中心"} aria-expanded={quickDrawerOpen} aria-controls="quick-drawer"><img className="brand-mark" src="./icon.svg" alt="" aria-hidden="true"/>{latestUpdate && <span className="update-dot" aria-hidden="true"/>}{tab === "record" && <span className="brand-hint">快捷中心</span>}</button>{tab !== "record" && <div><b>半步五子棋打谱</b><small>本地棋谱研究工具</small></div>}</div>{enhancementSettings.chromeCollapseToggle && <button type="button" className="chrome-collapse-toggle" data-chrome-level={chromeLevel} onClick={() => setChromeLevel(level => isTauri() ? (level === 0 ? 1 : 0) : (level + 1) % 4)} aria-expanded={chromeLevel === 0} aria-label={isTauri() ? (chromeLevel === 0 ? "专注看盘（收起顶栏）" : "恢复顶栏") : CHROME_LEVEL_LABELS[chromeLevel]} title={isTauri() ? (chromeLevel === 0 ? "专注看盘（收起顶栏）" : "恢复顶栏") : CHROME_LEVEL_LABELS[chromeLevel]}>{chromeLevel === 0 ? <ChevronUp size={17} aria-hidden="true"/> : chromeLevel === 1 ? <ChevronDown size={17} aria-hidden="true"/> : chromeLevel === 2 ? <ChevronsDown size={17} aria-hidden="true"/> : <TripleChevronDown size={17}/>}</button>}</div>{/* 顶栏左组 .topbar-left */}
         {tab === "record" && <div className="topbar-mode-toggle" role="tablist" aria-label="工作模式"><button type="button" role="tab" aria-selected={mode === "record"} className={mode === "record" ? "selected" : ""} onClick={() => switchMode("record")} aria-label="打谱模式"><PenTool aria-hidden="true"/><span>打谱</span></button><button type="button" role="tab" aria-selected={mode === "review"} className={mode === "review" ? "selected" : ""} onClick={() => switchMode("review")} aria-label="读谱模式"><BookOpen aria-hidden="true"/><span>读谱</span></button><button type="button" role="tab" aria-selected={mode === "puzzle"} className={mode === "puzzle" ? "selected" : ""} onClick={() => switchMode("puzzle")} aria-label="做题模式"><PuzzleIcon aria-hidden="true"/><span>做题</span></button></div>}<div className="top-actions">{tab === "duel" && generatorOpen ? null : tab === "record" ? <><button className="icon-button" onClick={openExportSheet} aria-label="打开导出方式"><Upload size={20}/></button><button className={`icon-button save-action${mode === "review" ? " review-blocked" : ""}`} onClick={mode === "review" ? reviewBlocked : openSaveDialog} aria-label={mode === "review" ? "读谱模式无法保存棋谱" : "保存棋谱"}><Save size={20}/></button></> : <><button className="icon-button" onClick={openImportSheet} aria-label="打开导入方式"><Download size={20}/></button><button className="icon-button" onClick={openExportSheet} aria-label="打开导出方式"><Upload size={20}/></button></>}</div>
@@ -10683,7 +10724,16 @@ export default function App() {
             <button type="button" onClick={() => setTab("duel")} data-duel-back-to-screen>回对弈界面</button>
           </div>}
          {openingBannerElement}
-          {boardElement}
+          {desktopMode ? (
+            <div className="desk-board-stage">
+              <DesktopWinrateBar
+                currentPositionKey={currentPositionKey}
+                nextPlayer={nextPlayer}
+                onClick={() => setDockPanel("analysis")}
+              />
+              {boardElement}
+            </div>
+          ) : boardElement}
           {/* 双栏横屏：走棋区挂在棋盘正下方，一屏内够得着（用户 10-04）。 */}
           {wideSplitViewport && movesBarElement}
           <div className="record-rail">
@@ -10727,7 +10777,7 @@ export default function App() {
               kataActive={kataActive}
               aiThinking={aiThinking}
               onOpenQuickSettings={() => setQuickDrawerOpen(true)}
-              onOpenEngineSettings={() => setDockPanel("analysis")}
+              onOpenEngineSettings={() => setEnginePopoverOpen(true)}
               onSwitchToRapfi={() => updateAiEngineChoice("strong")}
               onRetryKata={() => {
                 cancelActiveAiComputation("settings-change");
@@ -11074,7 +11124,111 @@ export default function App() {
         onTickSound={() => playSound("warning")}
         onFlagSound={() => playSound("error")}
       />}
+    {desktopMode && (
+      <DesktopSidebar
+        tab={tab}
+        mode={mode}
+        duelRunning={Boolean(aiGame && !aiGame.outcome)}
+        onSelectResearch={() => {
+          setTab("record");
+          if (mode === "puzzle") switchMode("record");
+        }}
+        onSelectPuzzles={() => {
+          setTab("record");
+          if (mode !== "puzzle") switchMode("puzzle");
+        }}
+        onSelectDuel={() => setTab("duel")}
+        onSelectLibrary={() => setTab("library")}
+        onOpenCapture={() => { setCaptureInitialFile(null); setCaptureDialogOpen(true); }}
+        onOpenImport={openImportSheet}
+        onSelectSettings={() => setTab("settings")}
+      />
+    )}
     <nav className="bottom-nav" aria-label="主导航"><button aria-current={tab === "record" ? "page" : undefined} className={tab === "record" ? "active" : ""} onClick={() => setTab("record")}><Home/><span>{mode === "puzzle" ? "做题" : mode === "review" ? "读谱" : "打谱"}</span></button><button aria-current={tab === "library" ? "page" : undefined} className={tab === "library" ? "active" : ""} onClick={() => setTab("library")}><Library/><span>棋谱库</span></button><button className="nav-center" onClick={openImportSheet}><Download/><span>导入</span></button><button aria-current={tab === "duel" ? "page" : undefined} className={tab === "duel" ? "active" : ""} onClick={() => setTab("duel")}><Bot/><span>对弈</span>{aiGame && !aiGame.outcome && tab !== "duel" && <i className="nav-running-dot" aria-hidden="true"/>}</button><button aria-current={tab === "settings" ? "page" : undefined} className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}><Settings/><span>设置</span></button></nav>
+    {desktopMode && commandPaletteOpen && (
+      <DesktopCommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        items={([
+          { id: "mode-record", group: "工作模式", label: "切换到研究打谱", hint: "自由摆子、分支树与实时分析", icon: <PenTool size={14} />, run: () => { setTab("record"); switchMode("record"); } },
+          { id: "mode-review", group: "工作模式", label: "切换到读谱浏览", hint: "只读保护，方便翻看棋谱", icon: <BookOpen size={14} />, run: () => { setTab("record"); switchMode("review"); } },
+          { id: "mode-puzzle", group: "工作模式", label: "切换到残局做题", hint: "题库练习与错题攻克", icon: <PuzzleIcon size={14} />, run: () => { setTab("record"); switchMode("puzzle"); } },
+          { id: "tab-duel", group: "工作模式", label: "打开人机对弈", hint: "AI 对战、VCF 挑战与棋钟", icon: <Swords size={14} />, run: () => setTab("duel") },
+          { id: "tab-library", group: "工作模式", label: "打开棋谱与题库", hint: "管理本地棋谱、题集与回收站", icon: <Library size={14} />, run: () => setTab("library") },
+          { id: "capture-win", group: "抓图与录入", label: "多窗口抓图录入残局题", hint: "枚举桌面窗口 / 全屏抓图 / 框选直入题库", shortcut: "Ctrl+Shift+C", icon: <Camera size={14} />, run: () => { setCaptureInitialFile(null); setCaptureDialogOpen(true); } },
+          { id: "import-coord", group: "抓图与录入", label: "粘贴坐标代码建谱", hint: "H8 I9 H10 格式快速录入", icon: <ClipboardPaste size={14} />, run: () => setSheet("coordinateCode") },
+          { id: "import-file", group: "抓图与录入", label: "导入棋谱或题库文件", hint: "SGF / LIB / JSON / POS / ZIP", icon: <Download size={14} />, run: openImportSheet },
+          { id: "ai-toggle", group: "AI 与引擎", label: enhancementSettings.analysisAuto ? "暂停 AI 实时分析" : "开启 AI 实时分析", shortcut: "A", icon: <Sparkles size={14} />, run: () => { setTab("record"); setDockPanel("analysis"); toggleAnalysis(!enhancementSettings.analysisAuto); } },
+          { id: "ai-engine", group: "AI 与引擎", label: "打开引擎控制面板", hint: "切换 KataGo / Rapfi / iKataGo 与后端", icon: <Cpu size={14} />, run: () => setEnginePopoverOpen(true) },
+          { id: "ai-review", group: "AI 与引擎", label: "打开复盘与胜率分析", icon: <Gauge size={14} />, run: () => { setTab("record"); setDockPanel("analysis"); setAnalysisPanelTab("review"); } },
+          { id: "tool-tree", group: "研究工具", label: "打开变化分支树", icon: <GitBranch size={14} />, run: () => setSheet("tree") },
+          { id: "tool-find", group: "研究工具", label: "查找本谱（坐标 / 手数 / 注释）", icon: <Search size={14} />, run: () => setSheet("find") },
+          { id: "tool-pos-search", group: "研究工具", label: "跨谱局面检索", icon: <LocateFixed size={14} />, run: () => setSheet("positionSearch") },
+          { id: "tool-save", group: "文件与数据", label: "保存当前棋谱", icon: <Save size={14} />, run: () => { if (mode === "review") reviewBlocked(); else openSaveDialog(); } },
+          { id: "tool-export", group: "文件与数据", label: "导出与分享", icon: <Upload size={14} />, run: openExportSheet },
+          { id: "tool-safety", group: "文件与数据", label: "资料安全与备份", icon: <DatabaseBackup size={14} />, run: () => setSheet("dataSafety") },
+          { id: "tool-trash", group: "文件与数据", label: "回收站", icon: <Recycle size={14} />, run: () => setSheet("trash") },
+          { id: "open-settings", group: "设置与帮助", label: "打开偏好设置与模型中心", icon: <Settings size={14} />, run: () => setTab("settings") },
+          { id: "open-rules", group: "设置与帮助", label: "规则说明（禁手 / 开局）", icon: <BookOpen size={14} />, run: () => setSheet("rules") },
+          { id: "open-manual", group: "设置与帮助", label: "使用手册", icon: <CircleHelp size={14} />, run: () => setSheet("manual") },
+          { id: "open-quick", group: "设置与帮助", label: "外观与旧版快捷设置", icon: <Settings2 size={14} />, run: () => setQuickDrawerOpen(true) },
+        ] satisfies CommandPaletteItem[])}
+      />
+    )}
+    {desktopMode && captureDialogOpen && (
+      <DesktopCaptureDialog
+        open={captureDialogOpen}
+        onClose={() => { setCaptureDialogOpen(false); setCaptureInitialFile(null); }}
+        collections={puzzleCollections}
+        initialFile={captureInitialFile}
+        onToast={setToast}
+        onSavePuzzle={({ collectionId, newCollectionTitle, puzzle, openImmediately }) => {
+          const currentList = puzzleCollectionsRef.current;
+          const existingIdx = currentList.findIndex((c) => c.id === collectionId);
+          let nextCollections = currentList;
+          let targetCollectionIdx = existingIdx;
+          let targetPuzzleIdx = 0;
+          if (existingIdx >= 0) {
+            const targetCol = currentList[existingIdx];
+            const updated = { ...targetCol, puzzles: [...targetCol.puzzles, puzzle] };
+            targetPuzzleIdx = updated.puzzles.length - 1;
+            nextCollections = currentList.map((c, idx) => (idx === existingIdx ? updated : c));
+          } else {
+            const created = {
+              id: collectionId,
+              title: newCollectionTitle || "多窗口快录残局集",
+              source: "桌面多窗口视觉抓取",
+              license: "本地自建",
+              puzzles: [puzzle],
+            };
+            nextCollections = [...currentList, created];
+            targetCollectionIdx = nextCollections.length - 1;
+            targetPuzzleIdx = 0;
+          }
+          puzzleCollectionsRef.current = nextCollections;
+          savePuzzleCollections(nextCollections);
+          setPuzzleCollections(nextCollections);
+          if (openImmediately) {
+            setTab("record");
+            openPuzzle(targetCollectionIdx, targetPuzzleIdx, nextCollections);
+            setToast(`已录入并打开残局题「${puzzle.title}」`);
+          }
+        }}
+        onImportToRecord={(result, boardGrid, name) => {
+          const nextDoc = createDocument(name || "抓图棋谱", result.boardSize || 15);
+          const root = nextDoc.nodes[nextDoc.rootId];
+          root.setup = { black: [], white: [], empty: [], nextPlayer: "black" };
+          boardGrid.forEach((row, r) => row.forEach((player, c) => {
+            if (player) root.setup?.[player].push({ row: r, col: c });
+          }));
+          root.setup.nextPlayer = root.setup.black.length > root.setup.white.length ? "white" : "black";
+          setTab("record");
+          performOpenRecord(nextDoc, nextDoc.rootId);
+          setSaved(false);
+          setToast(`已从截图导入研究盘：${root.setup.black.length + root.setup.white.length} 子`);
+        }}
+      />
+    )}
       {importProgress && <ImportProgressCard state={importProgress}/>}
        {enhancementSettings.coachMarks && coachMark && <CoachMark id={coachMark} onAction={handleCoachMarkAction}/>}
      <AppToast message={toast} onClose={() => setToast("")}/>

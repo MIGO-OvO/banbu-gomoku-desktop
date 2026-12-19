@@ -8,13 +8,24 @@ import { restartKataEngine } from "../features/ai/kata-settings";
 
 interface DesktopEnhancementsOptions {
   onImportRecordFiles: (files: File[]) => void;
+  onImportImageFile?: (file: File) => void;
   onToggleAnalysis?: () => void;
   canToggleAnalysis?: () => boolean;
   onUndoMove?: () => void;
+  onOpenCommandPalette?: () => void;
+  onOpenCapture?: () => void;
   onToast?: (message: string) => void;
 }
 
 const RECORD_EXTENSIONS = new Set(["sgf", "fgf", "renju", "json", "pos", "txt", "ren", "renjs", "wzq", "lib", "db", "dp", "zip"]);
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  gif: "image/gif",
+};
 const MODEL_SUFFIXES = [".bin.gz", ".txt.gz", ".bin"];
 
 const extOf = (path: string) => {
@@ -28,7 +39,8 @@ export function useDesktopEnhancements(options: DesktopEnhancementsOptions) {
   const optRef = useRef(options);
   optRef.current = options;
 
-  // Global desktop keyboard shortcuts: F11 fullscreen, Space toggle analysis, Ctrl+Z undo
+  // Global desktop keyboard shortcuts: F11 fullscreen, Ctrl+K command palette,
+  // Ctrl+Shift+C capture, A toggle analysis (avoids Space conflict with review playback), Ctrl+Z undo.
   useEffect(() => {
     if (!isTauri()) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -45,8 +57,19 @@ export function useDesktopEnhancements(options: DesktopEnhancementsOptions) {
         })();
         return;
       }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !event.altKey) {
+        event.preventDefault();
+        optRef.current.onOpenCommandPalette?.();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "c" && !event.altKey) {
+        if (editing) return;
+        event.preventDefault();
+        optRef.current.onOpenCapture?.();
+        return;
+      }
       if (editing) return;
-      if (event.code === "Space" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (event.code === "KeyA" && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
         const interactive = Boolean(
           target?.closest("button, a, summary, [role='button'], [role='tab'], [role='menuitem'], [role='slider']"),
         );
@@ -92,7 +115,18 @@ export function useDesktopEnhancements(options: DesktopEnhancementsOptions) {
             }
             continue;
           }
-          if (!RECORD_EXTENSIONS.has(extOf(filePath))) continue;
+          const ext = extOf(filePath);
+          if (IMAGE_EXTENSIONS[ext] && optRef.current.onImportImageFile) {
+            try {
+              const payload = await invoke<{ name: string; bytes: number[] }>("read_local_file_bytes", { path: filePath });
+              const imageFile = new File([new Uint8Array(payload.bytes)], payload.name, { type: IMAGE_EXTENSIONS[ext] });
+              optRef.current.onImportImageFile(imageFile);
+            } catch (err) {
+              optRef.current.onToast?.(`读取拖入图片失败：${err instanceof Error ? err.message : String(err)}`);
+            }
+            continue;
+          }
+          if (!RECORD_EXTENSIONS.has(ext)) continue;
           try {
             const payload = await invoke<{ name: string; bytes: number[] }>("read_local_file_bytes", { path: filePath });
             recordFiles.push(new File([new Uint8Array(payload.bytes)], payload.name));

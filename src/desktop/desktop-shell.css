@@ -1,0 +1,887 @@
+/* Banbu Gomoku Desktop — Clean Desktop-Native Shell Styles (Zero !important hacks).
+   Honors design-tokens.css flagship palettes (Warm Paper & Pine Light / Eye-Care Dark). */
+
+/* ── Semantic Left Sidebar ───────────────────────────────────────────────── */
+.desk-sidebar {
+  position: fixed;
+  left: 0;
+  top: var(--desktop-titlebar-h, 40px);
+  bottom: 0;
+  width: var(--desktop-sidebar-w, 60px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 6px 12px;
+  gap: 6px;
+  background: color-mix(in srgb, var(--paper) 94%, var(--color-bg));
+  border-right: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+}
+
+.desk-sidebar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.desk-sidebar-group--bottom {
+  margin-top: auto;
+}
+
+.desk-sidebar-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: color-mix(in srgb, var(--line) 75%, transparent);
+}
+
+.desk-nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 48px;
+  padding: 6px 2px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.desk-nav-item:hover {
+  background: color-mix(in srgb, var(--jade) 48%, transparent);
+  color: var(--ink);
+}
+
+.desk-nav-item:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+
+.desk-nav-item.is-active {
+  background: color-mix(in srgb, var(--jade) 82%, var(--paper));
+  border-color: color-mix(in srgb, var(--green) 26%, transparent);
+  color: var(--green-2, var(--green));
+  font-weight: 700;
+}
+
+.desk-nav-item--capture {
+  color: var(--green-2, var(--green));
+}
+
+.desk-nav-dot {
+  position: absolute;
+  top: 7px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+/* ── Title Bar Search & Capture Triggers ─────────────────────────────────── */
+.desktop-cmd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  margin-left: 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 95%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--color-surface-raised, #fff) 62%, var(--paper));
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: border-color 130ms ease, color 130ms ease, background-color 130ms ease;
+}
+
+.desktop-cmd-trigger:hover {
+  border-color: color-mix(in srgb, var(--green) 42%, var(--line));
+  color: var(--ink);
+}
+
+.desk-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--line) 95%, transparent);
+  background: color-mix(in srgb, var(--paper) 75%, var(--color-bg));
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+/* ── Command Palette (Ctrl+K) ────────────────────────────────────────────── */
+.desk-cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: min(14vh, 110px);
+  background: rgba(22, 20, 16, 0.38);
+}
+
+.desk-cmd-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(520px, 72vh);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--line) 95%, transparent);
+  background: var(--color-surface-raised, var(--paper));
+  color: var(--ink);
+  box-shadow: 0 24px 64px rgba(18, 16, 12, 0.24), 0 4px 12px rgba(18, 16, 12, 0.08);
+  overflow: hidden;
+}
+
+.desk-cmd-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  color: var(--muted);
+}
+
+.desk-cmd-input-row input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  outline: none;
+}
+
+.desk-cmd-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.desk-cmd-group + .desk-cmd-group {
+  margin-top: 8px;
+}
+
+.desk-cmd-group-label {
+  padding: 4px 10px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.desk-cmd-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.desk-cmd-item.is-selected {
+  background: color-mix(in srgb, var(--jade) 82%, var(--paper));
+  color: var(--green-2, var(--green));
+}
+
+.desk-cmd-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-bg) 60%, transparent);
+  color: currentColor;
+  flex-shrink: 0;
+}
+
+.desk-cmd-item-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.desk-cmd-item-copy b {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.desk-cmd-item-copy small {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desk-cmd-enter {
+  color: var(--green);
+  flex-shrink: 0;
+}
+
+.desk-cmd-empty {
+  padding: 36px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.desk-cmd-foot {
+  display: flex;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  background: color-mix(in srgb, var(--paper) 88%, var(--color-bg));
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ── Engine Popover (Title Bar Single Source of Truth) ───────────────────── */
+.desk-engine-pop {
+  position: fixed;
+  top: calc(var(--desktop-titlebar-h, 40px) + 6px);
+  right: 120px;
+  z-index: 900;
+  width: 320px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 95%, transparent);
+  background: var(--color-surface-raised, var(--paper));
+  color: var(--ink);
+  box-shadow: 0 18px 44px rgba(18, 16, 12, 0.2), 0 3px 10px rgba(18, 16, 12, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.desk-engine-pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.desk-engine-pop-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.desk-engine-pop-head b {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.desk-engine-pop-head small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.desk-engine-pop-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desk-engine-pop-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 70%, transparent);
+  overflow: hidden;
+}
+
+.desk-engine-pop-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green);
+  transition: width 220ms ease;
+}
+
+.desk-engine-pop-progress small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.desk-engine-pop-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--red) 35%, transparent);
+  background: color-mix(in srgb, var(--red) 9%, var(--paper));
+  color: var(--red-2, var(--red));
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.desk-engine-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--color-bg) 72%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+}
+
+.desk-engine-seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desk-engine-seg button.is-selected {
+  background: var(--color-surface-raised, var(--paper));
+  border-color: color-mix(in srgb, var(--green) 32%, var(--line));
+  color: var(--green-2, var(--green));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.desk-engine-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.desk-engine-field {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.desk-engine-field span {
+  color: var(--muted);
+}
+
+.desk-engine-field select {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.desk-engine-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+}
+
+.desk-chip-btn,
+.desk-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desk-link-btn {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 0 6px;
+}
+
+.desk-link-btn:hover {
+  color: var(--ink);
+}
+
+.desk-link-btn--primary {
+  margin-left: auto;
+  color: var(--green-2, var(--green));
+}
+
+/* ── Live Vertical Winrate Bar (Board Sidecar) ───────────────────────────── */
+.desk-board-stage {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.desk-board-stage > .board-wrap,
+.desk-board-stage > .board-shell {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.desk-wr-bar {
+  width: 20px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin-block: 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 95%, transparent);
+  background: var(--paper);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.desk-wr-bar:hover {
+  border-color: var(--green);
+}
+
+.desk-wr-white,
+.desk-wr-black {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-basis: 0;
+  min-height: 10px;
+  transition: flex-grow 260ms ease;
+}
+
+.desk-wr-white {
+  background: #f4f1ea;
+  color: #292620;
+  align-items: flex-start;
+  padding-top: 6px;
+}
+
+.desk-wr-black {
+  background: #23221e;
+  color: #f4f1ea;
+  align-items: flex-end;
+  padding-bottom: 6px;
+}
+
+.desk-wr-bar em {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.desk-wr-mid {
+  height: 1px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--green) 55%, transparent);
+}
+
+/* ── Upgraded Intuitive Move Reference (Lizzie / KaTrain Style) ──────────── */
+.analysis-candidate-point .analysis-top1-ring {
+  fill: none;
+  stroke: #d4a72c;
+  stroke-width: 2.2;
+  opacity: 0.96;
+}
+
+.analysis-candidate-point.quality-best circle:not(.analysis-top1-ring) {
+  fill: #1c6e58;
+}
+
+.analysis-candidate-point.quality-good circle:not(.analysis-top1-ring) {
+  fill: #2f7d5b;
+}
+
+.analysis-candidate-point.quality-inaccuracy circle:not(.analysis-top1-ring) {
+  fill: #b88424;
+}
+
+.analysis-candidate-point.quality-mistake circle:not(.analysis-top1-ring) {
+  fill: #c96236;
+}
+
+.analysis-candidate-point.quality-blunder circle:not(.analysis-top1-ring) {
+  fill: #bd3840;
+}
+
+.analysis-candidate-point.quality-best text,
+.analysis-candidate-point.quality-good text,
+.analysis-candidate-point.quality-inaccuracy text,
+.analysis-candidate-point.quality-mistake text,
+.analysis-candidate-point.quality-blunder text {
+  fill: #fff;
+}
+
+.analysis-candidate-point .analysis-candidate-sub {
+  font-weight: 500;
+  opacity: 0.88;
+}
+
+.desk-cand-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.desk-cand-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
+  background: color-mix(in srgb, var(--paper) 94%, var(--color-bg));
+  color: var(--ink);
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+}
+
+.desk-cand-row:hover,
+.desk-cand-row.selected {
+  border-color: var(--green);
+}
+
+.desk-cand-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--jade) 56%, transparent);
+  pointer-events: none;
+  transition: width 180ms ease;
+}
+
+.desk-cand-row.quality-best .desk-cand-bar {
+  background: color-mix(in srgb, #1c6e58 18%, transparent);
+}
+
+.desk-cand-row.quality-inaccuracy .desk-cand-bar {
+  background: color-mix(in srgb, #b88424 18%, transparent);
+}
+
+.desk-cand-row.quality-mistake .desk-cand-bar,
+.desk-cand-row.quality-blunder .desk-cand-bar {
+  background: color-mix(in srgb, #bd3840 16%, transparent);
+}
+
+.desk-cand-coord,
+.desk-cand-metrics {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-cand-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  color: var(--muted);
+}
+
+.desk-cand-row.is-top1 .desk-cand-rank {
+  background: #1c6e58;
+  color: #fff;
+}
+
+.desk-cand-metrics em {
+  font-style: normal;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.desk-cand-loss {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--red-2, var(--red));
+}
+
+.desk-cand-visits {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ── Desktop Override Cleanup: Hide Legacy Mobile Bottom-Nav When Semantic Sidebar Mounts ── */
+html[data-platform="tauri"] .has-desk-sidebar .bottom-nav {
+  display: none;
+}
+
+html[data-platform="tauri"] .has-desk-sidebar .sheet-handle {
+  display: none;
+}
+
+html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(18, 16, 12, 0.22), 0 4px 14px rgba(18, 16, 12, 0.08);
+}
+
+/* ── Desktop Multi-Window Capture & Quick Endgame Entry Dialog ───────────── */
+.desk-cap-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 940;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(20, 18, 14, 0.44);
+}
+
+.desk-cap-dialog {
+  width: min(1080px, calc(100vw - 40px));
+  height: min(740px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--line) 95%, transparent);
+  background: var(--color-surface-raised, var(--paper));
+  color: var(--ink);
+  box-shadow: 0 26px 70px rgba(18, 16, 12, 0.28);
+  overflow: hidden;
+}
+
+.desk-cap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+}
+
+.desk-cap-head b {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.desk-cap-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  background: color-mix(in srgb, var(--paper) 88%, var(--color-bg));
+}
+
+.desk-cap-toolbar select {
+  height: 30px;
+  max-width: 280px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.desk-cap-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(290px, 340px);
+}
+
+.desk-cap-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--color-bg) 82%, #1d1b17 18%);
+  overflow: hidden;
+}
+
+.desk-cap-empty {
+  max-width: 360px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.desk-cap-canvas-wrap {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  line-height: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.desk-cap-canvas-wrap img {
+  display: block;
+  max-width: 100%;
+  max-height: 540px;
+  object-fit: contain;
+  user-select: none;
+}
+
+.desk-cap-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.desk-cap-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-left: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  background: var(--paper);
+  overflow-y: auto;
+}
+
+.desk-cap-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.desk-cap-field span {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.desk-cap-field input,
+.desk-cap-field select,
+.desk-cap-field textarea {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--color-surface-raised, var(--paper));
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.desk-cap-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+}
+
+.desk-btn-primary {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  background: var(--green);
+  color: var(--on-accent, #fff);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desk-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.desk-btn-secondary {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--color-surface-raised, var(--paper));
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desk-btn-secondary:hover {
+  border-color: color-mix(in srgb, var(--green) 42%, var(--line));
+}
+
+/* ── Collapsible Advanced Engine Tuning in Analysis Panel ────────────────── */
+.desk-ai-advanced-sum {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.desk-ai-advanced-sum::-webkit-details-marker {
+  display: none;
+}
+
+.desk-ai-advanced-sum:hover {
+  color: var(--ink);
+}
+
+.desk-ai-advanced[open] .desk-ai-advanced-sum {
+  margin-bottom: 10px;
+  color: var(--ink);
+}
+
+.desk-ai-advanced-body {
+  padding-top: 2px;
+}

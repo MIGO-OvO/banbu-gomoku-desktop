@@ -7,6 +7,7 @@ import type { Cell, Player, Position } from "../../types";
 import { buildWinrateSeries, type ReviewSample } from "../research/game-review";
 import { useAiAnalysisState } from "./analysis-store";
 import { useEngineLoadState } from "./engine-load-store";
+import { analysisHoverStore, useAnalysisHoverPreview } from "./hover-preview-store";
 
 export const panelWinRate = (raw: number | undefined): number | undefined => raw;
 export const toBlackWinRate = (raw: number | undefined, mover: Player | undefined): number | undefined =>
@@ -42,6 +43,23 @@ export const analysisCandidateTone = (candidate: AiAnalysisCandidate, metric: An
   if (candidate.winRate !== undefined) return candidate.winRate >= 0.67 ? "high" : candidate.winRate <= 0.33 ? "low" : "mid";
   if (candidate.score !== undefined) return candidate.score >= 120 ? "high" : candidate.score <= -120 ? "low" : "mid";
   return "mid";
+};
+
+/** KaTrain-inspired move-quality tier relative to the best candidate's winrate. */
+export const candidateQualityTier = (
+  candidate: AiAnalysisCandidate,
+  index: number,
+  bestWinRate: number | undefined,
+): "best" | "good" | "inaccuracy" | "mistake" | "blunder" => {
+  if (index === 0) return "best";
+  if (bestWinRate !== undefined && candidate.winRate !== undefined) {
+    const lossPct = Math.max(0, (bestWinRate - candidate.winRate) * 100);
+    if (lossPct < 1.5) return "good";
+    if (lossPct < 4.5) return "inaccuracy";
+    if (lossPct < 10) return "mistake";
+    return "blunder";
+  }
+  return index <= 2 ? "good" : "inaccuracy";
 };
 
 const EMPTY_ANALYSIS_CANDIDATES: AiAnalysisCandidate[] = [];
@@ -95,6 +113,7 @@ export const BoardAnalysisSurface = memo(function BoardAnalysisSurface({
   openingCandidates: Position[];
 }) {
   const live = useAiAnalysisState();
+  const hover = useAnalysisHoverPreview();
   const liveActive = Boolean(analysisContextKey && live.contextKey === analysisContextKey);
   const source = liveActive && analysisShowCandidates ? (live.candidates || EMPTY_ANALYSIS_CANDIDATES) : analysisCandidates;
   const unoccupied = useMemo(() => source.filter(
@@ -102,43 +121,65 @@ export const BoardAnalysisSurface = memo(function BoardAnalysisSurface({
       !board[candidate.move.row]?.[candidate.move.col]
       && all.findIndex((item) => item.move.row === candidate.move.row && item.move.col === candidate.move.col) === index,
   ), [source, board]);
-  // ⚠ live 分支（引擎正在分析当前局面）拿的是 `live.candidates` —— 引擎的**原始榜**，
-  // KataGo 系每帧放行 pvIndex ≤ 50 的全部候选、progress 帧不截断。App 侧
-  // （App.tsx 的 rankedAnalysisCandidates）与面板侧（下面的 AnalysisLiveReadout）
-  // 都有 `rank + slice(0, analysisCandidateCount)`，唯独棋盘叠加层这条 live 路径没有 ⇒
-  // 自对弈时棋盘上铺满 40+ 个红圆、盖住坐标与网格（2026-12-17 用户截图）。
-  // 这里统一补上：先按当前指标排序，再截到「选点数量」。
   const candidates = useMemo(
     () => rankAnalysisCandidates(unoccupied, analysisCandidateMetric).slice(0, Math.max(1, analysisCandidateCount)),
     [unoccupied, analysisCandidateMetric, analysisCandidateCount],
   );
-  const selection = analysisPreviewSelection && liveActive ? analysisPreviewSelection : null;
-  // 预览候选从**未截断**的列表里找：选中的那一手可能刚好掉出 top-N，
-  // 截断后再 find 会让它静默变成 undefined、预览线跟着消失。
+  const bestWinRate = candidates[0]?.winRate;
+  const maxNodes = useMemo(
+    () => candidates.reduce((max, item) => Math.max(max, item.nodes ?? 0), 0),
+    [candidates],
+  );
+  const hoverActive = Boolean(hover && analysisContextKey && hover.contextKey === analysisContextKey);
+  const selection = hoverActive
+    ? hover
+    : (analysisPreviewSelection && liveActive ? analysisPreviewSelection : null);
   const previewCandidate = selection
     ? unoccupied.find((candidate) => candidate.move.row === selection.row && candidate.move.col === selection.col)
     : undefined;
-  const previewLine = previewCandidate?.principalVariation?.slice(0, 24) ?? analysisPreviewLine;
+  const previewLine = hoverActive
+    ? (hover?.principalVariation?.slice(0, 24) ?? previewCandidate?.principalVariation?.slice(0, 24) ?? EMPTY_ANALYSIS_CANDIDATES.flatMap(() => []))
+    : (previewCandidate?.principalVariation?.slice(0, 24) ?? analysisPreviewLine);
 
   return (
     <svg className="board-analysis-surface" viewBox="0 0 572 572" aria-hidden="true" focusable="false">
       {candidates.map((candidate, index) => {
         const { x, y } = visualXY(candidate.move);
-        const showMetric = previewLine.length === 0;
+        const hasPreview = previewLine.length > 0;
+        const candidateSelected = !!selection && selection.row === candidate.move.row && selection.col === candidate.move.col;
+        const quality = candidateQualityTier(candidate, index, bestWinRate);
+        const visitShare = maxNodes > 0 && candidate.nodes ? Math.max(0.22, Math.min(1, candidate.nodes / maxNodes)) : (index === 0 ? 1 : Math.max(0.45, 0.9 - index * 0.1));
+        const subText = analysisCandidateMetric !== "nodes" && candidate.nodes ? formatEngineCount(candidate.nodes) : "";
         const candidateLabel = analysisCandidateMetric === "winRate" && candidate.winRate !== undefined
           ? (Math.max(0, Math.min(1, candidate.winRate)) * 100).toFixed(analysisCandidateDecimals)
           : analysisMetricText(candidate, analysisCandidateMetric, analysisCandidateDecimals);
-        const candidateSelected = !!selection && selection.row === candidate.move.row && selection.col === candidate.move.col;
+        const groupOpacity = hasPreview && !candidateSelected ? 0.28 : (candidateSelected || index === 0 ? 1 : Math.max(0.62, visitShare));
         return (
           <g
             key={`analysis-candidate-${candidate.move.row}-${candidate.move.col}`}
-            className={`analysis-candidate-point ${analysisCandidateTone(candidate, analysisCandidateMetric)} ${candidateSelected ? "candidate-active" : ""}`}
+            className={`analysis-candidate-point ${analysisCandidateTone(candidate, analysisCandidateMetric)} quality-${quality} ${index === 0 ? "is-top1" : ""} ${candidateSelected ? "candidate-active" : ""}`}
+            style={{ opacity: groupOpacity }}
             aria-label={`AI 候选 ${index + 1} ${coordinateName(candidate.move, boardSize)} ${analysisMetricText(candidate, analysisCandidateMetric, analysisCandidateDecimals)}`}
           >
-            <circle cx={x} cy={y} r={stoneRadius} />
-            {showMetric && (
-              <text x={x} y={y} dy=".35em" style={{ fontSize: Math.min(stoneRadius * 1.4, (stoneRadius * 3) / Math.max(2, candidateLabel.length)) }}>
-                {candidateLabel}
+            {index === 0 && <circle className="analysis-top1-ring" cx={x} cy={y} r={stoneRadius + 2.6} />}
+            <circle cx={x} cy={y} r={index === 0 ? stoneRadius : stoneRadius * 0.94} />
+            <text
+              x={x}
+              y={subText ? y - stoneRadius * 0.18 : y}
+              dy=".35em"
+              style={{ fontSize: Math.min(stoneRadius * (subText ? 0.88 : 1.15), (stoneRadius * 2.5) / Math.max(2, candidateLabel.length)) }}
+            >
+              {candidateLabel}
+            </text>
+            {subText && (
+              <text
+                className="analysis-candidate-sub"
+                x={x}
+                y={y + stoneRadius * 0.44}
+                dy=".32em"
+                style={{ fontSize: Math.max(6.5, stoneRadius * 0.46) }}
+              >
+                {subText}
               </text>
             )}
           </g>
@@ -231,23 +272,57 @@ export const AnalysisLiveReadout = memo(function AnalysisLiveReadout({
             </>
           )}
       </div>
-      {ranked.length > 0 && (
-        <div className="ai-analysis-candidates">
-          <small>{`行棋方（${mover === "white" ? "白" : "黑"}）${kataAnalysisStats && analysisShownMetric === "nodes" ? "访问量" : ANALYSIS_METRIC_LABELS[analysisShownMetric]} · 点击看变化 · 本地棋力有限，仅供参考`}</small>
-          {ranked.map((candidate, index) => (
-            <button
-              type="button"
-              key={`${candidate.move.row}-${candidate.move.col}`}
-              className={`analysis-candidate-chip ${analysisPreview && analysisPreview.row === candidate.move.row && analysisPreview.col === candidate.move.col ? "selected" : ""}`}
-              aria-pressed={!!(analysisPreview && analysisPreview.row === candidate.move.row && analysisPreview.col === candidate.move.col)}
-              onClick={() => onToggleCandidate(candidate)}
-            >
-              <b>{index + 1}. {coordinateName(candidate.move)}</b>
-              <em>{analysisMetricText(candidate, analysisShownMetric, analysisCandidateDecimals)}</em>
-            </button>
-          ))}
-        </div>
-      )}
+      {ranked.length > 0 && (() => {
+        const bestWinRate = ranked[0]?.winRate;
+        const maxNodes = ranked.reduce((max, item) => Math.max(max, item.nodes ?? 0), 0);
+        return (
+          <div
+            className="ai-analysis-candidates desk-cand-list"
+            onMouseLeave={() => analysisHoverStore.clear()}
+          >
+            <small>{`行棋方（${mover === "white" ? "白" : "黑"}）${kataAnalysisStats && analysisShownMetric === "nodes" ? "访问量" : ANALYSIS_METRIC_LABELS[analysisShownMetric]} · 悬停预览变化，点击固定`}</small>
+            {ranked.map((candidate, index) => {
+              const quality = candidateQualityTier(candidate, index, bestWinRate);
+              const selected = Boolean(analysisPreview && analysisPreview.row === candidate.move.row && analysisPreview.col === candidate.move.col);
+              const sharePct = maxNodes > 0 && candidate.nodes
+                ? Math.max(4, Math.min(100, (candidate.nodes / maxNodes) * 100))
+                : Math.max(10, 100 - index * 16);
+              const lossPct = index > 0 && bestWinRate !== undefined && candidate.winRate !== undefined
+                ? (bestWinRate - candidate.winRate) * 100
+                : 0;
+              return (
+                <button
+                  type="button"
+                  key={`${candidate.move.row}-${candidate.move.col}`}
+                  className={`analysis-candidate-chip desk-cand-row quality-${quality}${index === 0 ? " is-top1" : ""}${selected ? " selected" : ""}`}
+                  aria-pressed={selected}
+                  onMouseEnter={() => {
+                    if (!analysisContextKey) return;
+                    analysisHoverStore.set({
+                      contextKey: analysisContextKey,
+                      row: candidate.move.row,
+                      col: candidate.move.col,
+                      principalVariation: candidate.principalVariation,
+                    });
+                  }}
+                  onClick={() => onToggleCandidate(candidate)}
+                >
+                  <span className="desk-cand-bar" style={{ width: `${sharePct}%` }} aria-hidden="true" />
+                  <span className="desk-cand-coord">
+                    <span className="desk-cand-rank">{index + 1}</span>
+                    <b>{coordinateName(candidate.move)}</b>
+                  </span>
+                  <span className="desk-cand-metrics">
+                    <em>{analysisMetricText(candidate, analysisShownMetric, analysisCandidateDecimals)}</em>
+                    {lossPct >= 0.5 && <i className="desk-cand-loss">-{lossPct.toFixed(1)}%</i>}
+                    {analysisShownMetric !== "nodes" && candidate.nodes ? <i className="desk-cand-visits">{formatEngineCount(candidate.nodes)}</i> : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })()}
     </>
   );
 });
