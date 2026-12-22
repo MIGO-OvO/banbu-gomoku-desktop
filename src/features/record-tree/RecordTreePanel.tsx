@@ -670,6 +670,7 @@ export function RecordTreePanel(props: RecordTreePanelProps) {
   // 「收起全部」时只保留当前路径，连主分支也不自动摊开。
   const mainLineIds = useMemo(() => recordMainLineIds(props.document), [props.document]);
   // 主分支这条线是「切回主分支」的目标：path 含起始局面，手数要按有着法的节点数
+  const fork = props.path.slice().reverse().find((node) => node.children.length > 1);
   const currentTurn = props.path.filter((node) => node.move || node.passPlayer).length;
   const mainLineArray = useMemo(() => [...mainLineIds], [mainLineIds]);
   const mainLineTurn = mainLineArray.length > 1 ? Math.min(currentTurn, mainLineArray.length - 1) : null;
@@ -1183,6 +1184,20 @@ export function RecordTreePanel(props: RecordTreePanelProps) {
       </section>;
 
   return <div className={`record-tree-panel ${view === "tree" && graphExpanded ? "graph-expanded" : ""}`} ref={panelRef}>
+    <div className="tree-current-route" aria-label="当前线路">
+      <strong>当前 · 第 {currentTurn} 手 {baseLabelForNode(props.document.nodes[props.currentId], boardSize)}</strong>
+      {fork && <div role="group" aria-label="切换变招">
+        <span>{baseLabelForNode(fork, boardSize)} 后 {fork.children.length} 条分支</span>
+        {fork.children.map((id) => {
+          const node = props.document.nodes[id];
+          if (!node) return null;
+          const active = pathIds.has(id);
+          return <button key={id} type="button" disabled={props.busy} aria-current={active ? "step" : undefined}
+            onClick={() => props.onLocate(id)}>{active && "当前 · "}{baseLabelForNode(node, boardSize)}</button>;
+        })}
+      </div>}
+      <button type="button" onClick={() => props.onLocate(props.currentId)}>返回棋盘</button>
+    </div>
     <div className="record-tree-tabs" role="tablist" aria-label="分支树视图">
       <button type="button" className={view === "tree" ? "active" : ""} onClick={showSelectedInGraph} role="tab" aria-selected={view === "tree"}><GitBranch/>图谱</button>
       <button type="button" className={view === "navigate" ? "active" : ""} onClick={openNavigator} role="tab" aria-selected={view === "navigate"}><ChevronRight/>导航</button>
@@ -1285,7 +1300,7 @@ export function RecordTreePanel(props: RecordTreePanelProps) {
               const branchPoint = entry.childCount > 1;
               const childHint = entry.childCount === 1 && !entry.onPath ? " · 后续 1 支" : "";
               const branchHint = branchPoint ? `，这里分出 ${entry.childCount} 支${entry.folded ? "（未展开）" : ""}` : "";
-              return <g key={entry.id} className={`tree-node ${entry.isCurrent ? "current" : ""} ${entry.id === selectedId ? "selected" : ""} ${entry.onPath ? "path" : ""} ${branchPoint ? "branching" : ""} ${entry.folded ? "folded" : ""} ${entry.revealed ? "revealed" : ""} ${entry.id === searchActiveId ? "search-hit" : ""} ${player || "neutral"}`} transform={`translate(${point.x} ${point.y})`} role="button" tabIndex={0} aria-label={`${title}${entry.isCurrent ? "，当前局面" : ""}${entry.id === selectedId ? "，已选中" : ""}${entry.id === searchActiveId ? "，搜索命中" : ""}${branchHint}`} onPointerDown={(event) => { event.stopPropagation(); if (!readOnly && event.pointerType === "touch" && !pinchGestureRef.current) beginLongPress(entry.id); }} onPointerUp={(event) => { const wasGesture = pinchGestureRef.current || dragRef.current.moved; cancelLongPress(); if (event.pointerType === "touch" && !wasGesture) activateGraphNode(entry.id); }} onPointerCancel={() => cancelLongPress()} onClick={() => { if (dragRef.current.moved || pinchGestureRef.current) return; if (longPressId === entry.id) { activateGraphNode(entry.id); return; } activateGraphNode(entry.id); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activateGraphNode(entry.id); } }}>
+              return <g key={entry.id} className={`tree-node ${entry.isCurrent ? "current" : ""} ${entry.id === selectedId ? "selected" : ""} ${entry.onPath ? "path" : ""} ${branchPoint ? "branching" : ""} ${entry.folded ? "folded" : ""} ${entry.revealed ? "revealed" : ""} ${entry.id === searchActiveId ? "search-hit" : ""} ${player || "neutral"}`} transform={`translate(${point.x} ${point.y})`} role="button" aria-current={entry.isCurrent ? "step" : undefined} tabIndex={0} aria-label={`${title}${entry.isCurrent ? "，当前局面" : ""}${entry.id === selectedId ? "，已选中" : ""}${entry.id === searchActiveId ? "，搜索命中" : ""}${branchHint}`} onPointerDown={(event) => { event.stopPropagation(); if (!readOnly && event.pointerType === "touch" && !pinchGestureRef.current) beginLongPress(entry.id); }} onPointerUp={(event) => { const wasGesture = pinchGestureRef.current || dragRef.current.moved; cancelLongPress(); if (event.pointerType === "touch" && !wasGesture) activateGraphNode(entry.id); }} onPointerCancel={() => cancelLongPress()} onClick={() => { if (dragRef.current.moved || pinchGestureRef.current) return; if (longPressId === entry.id) { activateGraphNode(entry.id); return; } activateGraphNode(entry.id); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activateGraphNode(entry.id); } }}>
                 {pressingId === entry.id && longPressProgress > 0 && <circle className="tree-long-press-progress" cx={dotIds.has(entry.id) ? TREE_CHAIN_WIDTH - 6 : TREE_NODE_WIDTH - 10} cy={dotIds.has(entry.id) ? TREE_NODE_HEIGHT - 8 : TREE_NODE_HEIGHT - 10} r="7" style={{ strokeDashoffset: `${44 * (1 - longPressProgress)}` }} aria-label="正在加载分支操作"/>}
                 {structureMode ? <><title>{title}{count > 1 ? `附近 ${count} 个节点；点按放大` : "；点按放大"}</title><rect className="tree-structure-hit" x={point.w / 2 - 6 / scale} y={22 - 6 / scale} width={12 / scale} height={12 / scale}/><circle className={`tree-structure-node ${entry.id === selectedId ? "selected" : entry.isCurrent ? "current" : ""}`} cx={point.w / 2} cy="22" r={(entry.id === selectedId || entry.isCurrent ? 4 : count > 1 ? 3 : 2) / scale}/></> : compactDetail ? <>
                   <title>{title} · 第 {entry.turnDepth} 手{branchHint}</title>

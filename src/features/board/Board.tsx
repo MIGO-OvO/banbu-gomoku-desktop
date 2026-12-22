@@ -8,7 +8,7 @@ import { BoardMaterialSurface } from "../../appearance/BoardMaterialSurface";
 import { effectAccent, isDarkBoard, type EffectScheme } from "../../appearance/effects";
 import { boardLayers, boardLineProps, newMaterialBoard, newMaterialStone, stoneMarkup } from "../../appearance/render";
 import { SvgHtml } from "../../appearance/svg-html";
-import { normalizeAngleDelta, pointerAngle, rotationStepForAngleDelta, transformBoardPosition, type BoardRotation } from "../../board-transform";
+import { inverseTransformBoardPosition, normalizeAngleDelta, pointerAngle, rotationStepForAngleDelta, transformBoardPosition, type BoardRotation } from "../../board-transform";
 import { clampBoardScale, shouldZoomOnWheel, WHEEL_ZOOM_STEP, zoomAnchorScroll } from "../../board-zoom";
 import type { AnalysisCandidateMetric } from "../../enhancement-settings";
 import { boardAt, columnName, coordinateName, depthOf, pathToNode } from "../../game";
@@ -64,6 +64,8 @@ export interface BoardProps {
   showLastMove?: boolean; moveNumberScale?: number; gridLineWidth?: number; coordinateFontSize?: number;
   largeBoard: boolean; boardMargin?: number; stoneSize?: number; currentBookmarked?: boolean;
   rotation: BoardRotation; mirrored: boolean; initialDepth?: number; disabled?: boolean;
+  previewPlayer?: Player;
+  hideVariations?: boolean;
   confirmPlacement?: boolean; boardTheme?: BoardTheme; stoneTheme?: StoneTheme;
   boardOpacity?: number; stoneOpacity?: number; annotationHighlight?: AnnotationHighlight;
   forbiddenMarkers?: Array<Position & { reason: string }>; winningLines?: Position[][];
@@ -88,7 +90,7 @@ export const Board = memo(function Board({
   document, currentId, currentBookmarked = false, showNumbers, showCoordinates, showLastMove = true,
   moveNumberScale = DEFAULT_MOVE_NUMBER_SCALE, gridLineWidth = 1.25, coordinateFontSize = DEFAULT_COORDINATE_FONT_SIZE,
   boardMargin = DEFAULT_BOARD_MARGIN, stoneSize = DEFAULT_STONE_SCALE, largeBoard, rotation, mirrored,
-  initialDepth = 0, disabled = false, confirmPlacement = false, forbiddenMarkers = [], winningLines = [],
+  initialDepth = 0, disabled = false, previewPlayer, hideVariations, confirmPlacement = false, forbiddenMarkers = [], winningLines = [],
   openingCandidates = [], analysisCandidates = [], analysisContextKey = "", analysisCandidateMetric = "winRate",
   analysisCandidateDecimals = 0, analysisCandidateCount = 5, analysisShowCandidates = false, analysisPreviewLine = [],
   analysisPreviewSelection = null, analysisPreviewGuide = false, openingStage, thinking = false,
@@ -138,8 +140,8 @@ export const Board = memo(function Board({
     return out;
   }, [board]);
   const variationNodes = useMemo(
-    () => renderableBoardVariationNodes(document, safeCurrentId, occupiedPointKeys, 512),
-    [document, occupiedPointKeys, safeCurrentId],
+    () => hideVariations ? [] : renderableBoardVariationNodes(document, safeCurrentId, occupiedPointKeys, 512),
+    [document, occupiedPointKeys, safeCurrentId, hideVariations],
   );
   const variationNodeByPoint = useMemo(() => {
     const out = new Map<string, RecordNode>();
@@ -164,6 +166,10 @@ export const Board = memo(function Board({
   const boardPanRef = useRef({ active: false, lastX: 0, lastY: 0, startX: 0, startY: 0, moved: false });
   const touchBlockUntil = useRef(0);
   const gestureActiveRef = useRef(false);
+  const [focusPoint, setFocusPoint] = useState<Position | null>(null);
+  const center = Math.floor(boardSize / 2);
+  const tabPoint = focusPoint && focusPoint.row < boardSize && focusPoint.col < boardSize
+    ? focusPoint : { row: center, col: center };
   const [boardScale, setBoardScale] = useState(1);
   const boardScrollerRef = useRef<HTMLDivElement | null>(null);
   const pendingZoomAnchor = useRef<{ x: number; y: number } | null>(null);
@@ -450,7 +456,7 @@ export const Board = memo(function Board({
       const motionHere = isLast && motion?.kind === "place" && motion.at === current.id;
       const motionClass = motionHere ? (dropEffect ? dropEffect.id : "") : "";
       const outlineOpacity = stoneTheme === "notebook" ? 0 : Math.max(0, (1 - stoneOpacity) * .72);
-      return <g key={`stone-${rowIndex}-${colIndex}${motionHere ? `-${motion.version}` : ""}`} filter="url(#stoneShadow)" className={`stone-piece ${isWinningStone ? "winning-stone" : ""} ${motionClass}`}><g className="stone-body" transform={`translate(${x} ${y}) scale(${stoneScale}) translate(${-x} ${-y})`} style={{ opacity: stoneOpacity }}>{stoneGraphic}</g>{outlineOpacity > 0 && <circle cx={x} cy={y} r={stoneRadius + .1} className={`stone-visibility-outline ${player}`} style={{ opacity: outlineOpacity }}/>} {isWinningStone && <circle cx={x} cy={y} r={stoneRadius * 1.22} className="winning-stone-ring"/>}{showNumbers && <text x={x} y={y + stoneRadius * .28} className={`move-number ${player}${isLast && showLastMove ? " last-move-number" : ""}`} style={{ fontSize: `${Math.max(8, stoneRadius * .64) * moveNumberScale}px` }}>{number}</text>}{isLast && showLastMove && !showNumbers && !currentHasVisualMark && (stoneTheme === "notebook" ? <path d={`M ${x - stoneRadius * .45} ${y + stoneRadius * 1.08} Q ${x} ${y + stoneRadius * 1.28} ${x + stoneRadius * .52} ${y + stoneRadius * 1.02}`} className="notebook-last-mark"/> : <circle cx={x} cy={y} r={Math.max(3, stoneRadius * .25)} className="last-dot"/>)}{isLast && hasNativeAnnotation(current) && <g className="comment-indicator" aria-label="此步有注释"><path className="comment-bubble-tail" d={`M ${x + stoneRadius * .5} ${y + stoneRadius * .93} L ${x + stoneRadius * .43} ${y + stoneRadius * 1.15} L ${x + stoneRadius * .7} ${y + stoneRadius * .93} Z`}/><rect className="comment-bubble" x={x + stoneRadius * .33} y={y + stoneRadius * .48} width={stoneRadius * .74} height={stoneRadius * .48} rx={stoneRadius * .15}/><circle className="comment-dot" cx={x + stoneRadius * .52} cy={y + stoneRadius * .72} r={stoneRadius * .07}/><circle className="comment-dot" cx={x + stoneRadius * .7} cy={y + stoneRadius * .72} r={stoneRadius * .07}/><circle className="comment-dot" cx={x + stoneRadius * .88} cy={y + stoneRadius * .72} r={stoneRadius * .07}/></g>}{isLast && currentBookmarked && <g className="bookmark-indicator" aria-label="此局面已保存分支书签"><path d={`M ${x - stoneRadius} ${y - stoneRadius} h ${stoneRadius * .67} v ${stoneRadius * .8} l -${stoneRadius * .33} -${stoneRadius * .2} -${stoneRadius * .33} ${stoneRadius * .2} z`}/></g>}</g>;
+      return <g key={`stone-${rowIndex}-${colIndex}${motionHere ? `-${motion.version}` : ""}`} filter="url(#stoneShadow)" className={`stone-piece ${isWinningStone ? "winning-stone" : ""} ${motionClass}`}><g className="stone-body" transform={`translate(${x} ${y}) scale(${stoneScale}) translate(${-x} ${-y})`} style={{ opacity: stoneOpacity }}>{stoneGraphic}</g>{outlineOpacity > 0 && <circle cx={x} cy={y} r={stoneRadius + .1} className={`stone-visibility-outline ${player}`} style={{ opacity: outlineOpacity }}/>} {isWinningStone && <circle cx={x} cy={y} r={stoneRadius * 1.22} className="winning-stone-ring"/>}{isLast && showLastMove && showNumbers && <circle className={`last-move-ring ${player}`} cx={x} cy={y} r={stoneRadius * .85} fill="none" strokeWidth="1.7"/>}{showNumbers && <text x={x} y={y + stoneRadius * .28} className={`move-number ${player}${isLast && showLastMove ? " last-move-number" : ""}`} style={{ fontSize: `${Math.max(8, stoneRadius * .64) * moveNumberScale}px` }}>{number}</text>}{isLast && showLastMove && !showNumbers && !currentHasVisualMark && (stoneTheme === "notebook" ? <path d={`M ${x - stoneRadius * .45} ${y + stoneRadius * 1.08} Q ${x} ${y + stoneRadius * 1.28} ${x + stoneRadius * .52} ${y + stoneRadius * 1.02}`} className="notebook-last-mark"/> : <circle cx={x} cy={y} r={Math.max(3, stoneRadius * .25)} className="last-dot"/>)}{isLast && hasNativeAnnotation(current) && <g className="comment-indicator" aria-label="此步有注释"><path className="comment-bubble-tail" d={`M ${x + stoneRadius * .5} ${y + stoneRadius * .93} L ${x + stoneRadius * .43} ${y + stoneRadius * 1.15} L ${x + stoneRadius * .7} ${y + stoneRadius * .93} Z`}/><rect className="comment-bubble" x={x + stoneRadius * .33} y={y + stoneRadius * .48} width={stoneRadius * .74} height={stoneRadius * .48} rx={stoneRadius * .15}/><circle className="comment-dot" cx={x + stoneRadius * .52} cy={y + stoneRadius * .72} r={stoneRadius * .07}/><circle className="comment-dot" cx={x + stoneRadius * .7} cy={y + stoneRadius * .72} r={stoneRadius * .07}/><circle className="comment-dot" cx={x + stoneRadius * .88} cy={y + stoneRadius * .72} r={stoneRadius * .07}/></g>}{isLast && currentBookmarked && <g className="bookmark-indicator" aria-label="此局面已保存分支书签"><path d={`M ${x - stoneRadius} ${y - stoneRadius} h ${stoneRadius * .67} v ${stoneRadius * .8} l -${stoneRadius * .33} -${stoneRadius * .2} -${stoneRadius * .33} ${stoneRadius * .2} z`}/></g>}</g>;
     }))
   ), [staticBoardKey]);
   const boardGeometryKey = JSON.stringify([
@@ -621,9 +627,39 @@ export const Board = memo(function Board({
           const { x, y } = visualXY(point);
           const forbiddenReasonText = forbiddenByPoint.get(`${row},${col}`);
           const forbiddenGlyph = forbiddenReasonText ? (forbiddenReasonText.includes("三三") ? "三" : forbiddenReasonText.includes("四四") ? "四" : "长") : null;
+          const activate = () => {
+            if (disabled || isTouchGestureBlocked()) return;
+            const suppressed = suppressedClickPoint.current;
+            suppressedClickPoint.current = null;
+            if (suppressed?.row === row && suppressed.col === col) return;
+            if (variation && onVariation) onVariation(variation.id);
+            else if (confirmPlacement && !board[row][col]) {
+              if (pendingLive && pendingPoint?.row === row && pendingPoint.col === col) {
+                setPendingPoint(null);
+                onPlay(point);
+              } else setPendingPoint(point);
+            } else onPlay(point);
+          };
           return <g key={`cell-${row}-${col}`}>
             {forbiddenGlyph && !board[row][col] && <g pointerEvents="none"><circle cx={x} cy={y} r={stoneRadius * 0.66} className="forbidden-point" fill="none"/><text x={x} y={y + stoneRadius * 0.2} textAnchor="middle" className="forbidden-point-label" style={{ fontSize: `${Math.max(9, stoneRadius * 0.5)}px`, fill: "var(--red)", fontWeight: 700 }} stroke="none">{forbiddenGlyph}</text></g>}
-            <circle key={`hit-${row}-${col}`} cx={x} cy={y} r={stoneHitRadiusFor(gap, stoneSize)} className="board-hit" role="gridcell" aria-disabled={disabled} aria-label={variation ? `切换到变化 ${coordinateName(point, boardSize)}` : `${coordinateName(point, boardSize)}${board[row][col] ? "已有棋子" : forbiddenByPoint.get(`${row},${col}`) || "空位"}`} onPointerDown={(event) => { if (disabled || isTouchGestureBlocked()) return; lastPointerX.current = event.clientX; lastPointerY.current = event.clientY; const hasStone = Boolean(board[row][col]); longPressTimer.current = window.setTimeout(() => { if (isTouchGestureBlocked()) return; suppressedClickPoint.current = point; if (shouldOpenRadialMenu({ enabled: radialMenuEnabled, hasHandler: Boolean(onRadialMenu), source: "longPress", hasStone }) && onRadialMenu) { onRadialMenu(point, lastPointerX.current, lastPointerY.current); return; } onMark(point); }, 520); }} onPointerUp={() => { if (longPressTimer.current !== null) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }} onPointerCancel={() => { if (longPressTimer.current !== null) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }} onPointerLeave={() => { if (longPressTimer.current !== null) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }} onPointerMove={(event) => { lastPointerX.current = event.clientX; lastPointerY.current = event.clientY; }} onClick={() => { if (disabled || isTouchGestureBlocked()) return; if (suppressedClickPoint.current?.row === row && suppressedClickPoint.current?.col === col) { suppressedClickPoint.current = null; return; } suppressedClickPoint.current = null; if (variation && onVariation) onVariation(variation.id); else if (confirmPlacement && !board[row][col]) { if (pendingLive && pendingPoint?.row === row && pendingPoint?.col === col) { setPendingPoint(null); onPlay(point); } else setPendingPoint(point); } else onPlay(point); }} onContextMenu={(event) => { event.preventDefault(); if (disabled) return; if (onStepBack?.()) return; if (shouldOpenRadialMenu({ enabled: radialMenuEnabled, hasHandler: Boolean(onRadialMenu), source: "contextMenu", hasStone: Boolean(board[row][col]) }) && onRadialMenu) { onRadialMenu(point, event.clientX, event.clientY); return; } onMark(point); }}/>
+            <circle key={`hit-${row}-${col}`} cx={x} cy={y} r={stoneHitRadiusFor(gap, stoneSize)} className="board-hit" role="gridcell"
+              data-preview={!disabled && !board[row][col] && !forbiddenGlyph ? previewPlayer : undefined}
+              tabIndex={!disabled && row === tabPoint.row && col === tabPoint.col ? 0 : -1}
+              onKeyDown={(event) => {
+                if (disabled) return;
+                const dx = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
+                const dy = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+                if (!dx && !dy && event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (!dx && !dy) { if (!event.repeat) activate(); return; }
+                const visual = visualPoint(point);
+                const next = inverseTransformBoardPosition({ row: visual.row + dy, col: visual.col + dx }, boardSize, rotation, mirrored);
+                if (next.row < 0 || next.row >= boardSize || next.col < 0 || next.col >= boardSize) return;
+                setFocusPoint(next);
+                boardRef.current?.querySelectorAll<SVGCircleElement>(".board-hit")[next.row * boardSize + next.col].focus();
+              }}
+              aria-disabled={disabled} aria-label={variation ? `切换到变化 ${coordinateName(point, boardSize)}` : `${coordinateName(point, boardSize)}${board[row][col] ? "已有棋子" : forbiddenByPoint.get(`${row},${col}`) || "空位"}`} onPointerDown={(event) => { if (disabled || isTouchGestureBlocked()) return; lastPointerX.current = event.clientX; lastPointerY.current = event.clientY; const hasStone = Boolean(board[row][col]); longPressTimer.current = window.setTimeout(() => { if (isTouchGestureBlocked()) return; suppressedClickPoint.current = point; if (shouldOpenRadialMenu({ enabled: radialMenuEnabled, hasHandler: Boolean(onRadialMenu), source: "longPress", hasStone }) && onRadialMenu) { onRadialMenu(point, lastPointerX.current, lastPointerY.current); return; } onMark(point); }, 520); }} onPointerUp={() => { if (longPressTimer.current !== null) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }} onPointerCancel={() => { if (longPressTimer.current !== null) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }} onPointerLeave={() => { if (longPressTimer.current !== null) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }} onPointerMove={(event) => { lastPointerX.current = event.clientX; lastPointerY.current = event.clientY; }} onClick={activate} onContextMenu={(event) => { event.preventDefault(); if (disabled) return; if (onStepBack?.()) return; if (shouldOpenRadialMenu({ enabled: radialMenuEnabled, hasHandler: Boolean(onRadialMenu), source: "contextMenu", hasStone: Boolean(board[row][col]) }) && onRadialMenu) { onRadialMenu(point, event.clientX, event.clientY); return; } onMark(point); }}/>
           </g>;
         }))}
        </svg>

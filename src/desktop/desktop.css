@@ -329,7 +329,7 @@ html[data-platform="tauri"] .bottom-nav button {
   box-shadow: 0 0 0 2px var(--paper);
 }
 
-@media (min-width: 900px) {
+@media screen {
   html[data-platform="tauri"] .app-shell {
     display: flex;
     flex-direction: column;
@@ -434,35 +434,6 @@ html[data-platform="tauri"] .bottom-nav button {
     width: 3px;
     border-radius: 0 3px 3px 0;
     background: var(--green);
-  }
-
-  html[data-platform="tauri"] .record-page.action-layout-page {
-    max-width: 1480px;
-    height: 100%;
-    margin-inline: auto;
-    padding: 8px 20px 12px;
-    grid-template-columns: minmax(0, 1fr) minmax(340px, 400px);
-    gap: 0 20px;
-  }
-
-  html[data-platform="tauri"] .record-page .board-scroller:not(.is-zoomed) {
-    overflow: hidden !important;
-  }
-
-  html[data-platform="tauri"] .record-page > .record-rail {
-    overflow-x: hidden !important;
-    overflow-y: auto;
-    padding-right: 4px;
-  }
-
-  html[data-platform="tauri"] .record-page .rail-scroll {
-    overflow: visible !important;
-    padding-inline: 0 !important;
-  }
-
-  html[data-platform="tauri"] .record-page .moves-row,
-  html[data-platform="tauri"] .record-page .puzzle-nav-row {
-    overflow: visible !important;
   }
 
   html[data-platform="tauri"] .toast,
@@ -882,7 +853,7 @@ html[data-platform="tauri"] .quick-drawer-panel {
    Scoped to html[data-platform="tauri"] so web / Android stay untouched.
    ══════════════════════════════════════════════════════════════════════════ */
 
-@media (min-width: 900px) {
+@media screen {
   html[data-platform="tauri"] .app-shell .record-page.action-layout-page > .record-rail .action-layout-workspace {
     display: flex;
     flex-direction: column;
@@ -936,17 +907,20 @@ html[data-platform="tauri"] .quick-drawer-panel {
   }
 
   html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status {
-    height: 36px;
+    height: auto;
     min-height: 36px;
     padding: 0 2px;
   }
 
   html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status .record-command-bar {
     gap: 3px;
+    height: auto;
+    flex-wrap: wrap;
   }
 
   html[data-platform="tauri"] .app-shell .record-page > .record-rail .action-layout-workspace > .workspace-status .record-command-bar > button {
-    width: 34px;
+    flex: 1 1 28px;
+    min-width: 26px;
     height: 34px;
     min-height: 34px;
     border-radius: 9px;
@@ -974,14 +948,16 @@ html[data-platform="tauri"] .quick-drawer-panel {
   /* The open tool panel becomes the rail's single card instead of a full-height
      white sheet with floating phone tiles. */
   html[data-platform="tauri"] .app-shell .record-page.action-layout-page > .record-rail .action-layout-workspace > .context-dock {
-    flex: 0 0 auto;
+    flex: 1 1 0;
+    min-height: 0;
     margin: 0;
     padding: 10px;
     border: 1px solid var(--action-border, var(--line)) !important;
     border-radius: 14px;
     background: var(--action-surface, var(--surface, var(--paper))) !important;
     box-shadow: 0 10px 28px rgba(68, 58, 40, 0.08) !important;
-    overflow: visible;
+    overflow: auto;
+    overscroll-behavior: contain;
   }
 
   html[data-platform="tauri"] .app-shell .record-page > .record-rail .context-dock > .action-tool-panel {

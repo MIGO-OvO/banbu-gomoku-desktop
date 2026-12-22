@@ -146,7 +146,9 @@ export function DesktopInspector(props: DesktopInspectorProps) {
     }
   };
 
-  const puzzleMoves = mode === "puzzle" ? pathNodes.slice(puzzleInitialDepth).filter((item) => item.move) : [];
+  const puzzleMoves = mode === "puzzle" ? pathNodes.filter((item) => item.move).slice(puzzleInitialDepth) : [];
+  const lastReply = puzzleMoves[puzzleMoves.length - 1]?.move;
+  const playerColor = puzzlePlayer === "black" ? "黑" : "白";
   const recordMoves = mode !== "puzzle" ? pathNodes.filter((item) => item.move) : [];
   const showEmptyPlaceholder = dockPanel === null;
 
@@ -242,31 +244,29 @@ export function DesktopInspector(props: DesktopInspectorProps) {
               <span>进度 第 {puzzleIndex + 1} / {Math.max(1, puzzleTotal)} 题</span>
               <span>已攻克 {puzzleSolvedCount} 题</span>
             </div>
-            {puzzlePrompt && puzzlePrompt !== "黑先，击败陪练" && puzzlePrompt !== "白先，击败陪练" && (
-              <p className="desktop-card-note">{puzzlePrompt}</p>
-            )}
-            <p className="desktop-card-status">
-              {puzzleSetupActive
-                ? "自由摆棋模式：点击棋盘落子调整局面"
-                : puzzleOutcome === "won"
-                  ? "挑战成功，可继续下一题或重启复练。"
-                  : puzzleOutcome === "lost"
-                    ? "本题未挡住对手攻势，可点击下方「悔棋」或「重启」再试。"
-                    : puzzleOutcome === "stopped"
-                      ? "思考已暂停，可悔棋或重启本题。"
-                      : aiThinking
-                        ? (kataWarm ? "陪练正在计算应手…" : "快速陪练即时应手中…")
-                        : `轮到你执${puzzlePlayer === "black" ? "黑" : "白"}落子`}
+            <p className="desktop-card-note">
+              你执{playerColor} · {puzzlePrompt?.replace(/^[黑白]先，/, "") || "击败陪练"}
+            </p>
+            <p className="desktop-card-status" role="status">
+              {puzzleSetupActive ? "自由摆棋中，点「应战」开始练习"
+                : puzzleOutcome === "won" ? "挑战成功！可以进入下一题。"
+                : puzzleOutcome === "lost" ? "挑战失败，可以悔棋或重试。"
+                : puzzleOutcome === "stopped" ? "已停止思考，可以悔棋或重试。"
+                : aiThinking ? "陪练正在应手…"
+                : <>
+                  {lastReply && lastReply.player !== puzzlePlayer && `${lastReply.player === "white" ? "白" : "黑"}方应 ${coordinateName(lastReply, boardSize)} · `}
+                  第 {Math.floor(puzzleMoves.length / 2) + 1} 回合 · {nextPlayer === puzzlePlayer ? "轮到你落子" : "等待陪练应手"}
+                </>}
             </p>
           </section>
 
           <section className="desktop-card">
             <div className="desktop-card-head">
-              <h4>本题着法手顺</h4>
+              <h4>本题着法</h4>
               <span className="desktop-card-count">{puzzleMoves.length} 手</span>
             </div>
             {puzzleMoves.length === 0 ? (
-              <p className="desktop-card-empty">点击左侧棋盘空点落子开始练习。</p>
+              <p className="desktop-card-empty">点击棋盘空点落子。「提示」会替你下一手。</p>
             ) : (
               <div className="desktop-move-grid">
                 {puzzleMoves.map((entry, idx) => (
@@ -297,9 +297,9 @@ export function DesktopInspector(props: DesktopInspectorProps) {
                     type="button"
                     className={`desktop-puzzle-num${item.index === puzzleIndex ? " current" : ""}${item.solved ? " solved" : item.failed ? " failed" : ""}`}
                     onClick={() => onSelectPuzzle(item.index)}
-                    title={item.title}
+                    aria-current={item.index === puzzleIndex ? "step" : undefined} title={item.title + (item.solved ? " · 已攻克" : item.failed ? " · 待重试" : "")}
                   >
-                    <span>{item.index + 1}</span>
+                    <span>{item.index + 1}{item.failed && "×"}</span>
                     {item.solved && <Check size={11} aria-hidden="true" />}
                   </button>
                 ))}
@@ -321,7 +321,7 @@ export function DesktopInspector(props: DesktopInspectorProps) {
             </div>
             <div className="desktop-puzzle-meta">
               <span>下一手：{nextPlayer === "black" ? "黑方" : "白方"}</span>
-              <span>{branchCount > 1 ? `当前节点含 ${branchCount} 条分支` : "当前为单线进程"}</span>
+              <span>{branchCount > 1 ? `当前节点含 ${branchCount} 条分支` : "当前局面暂无分叉"}</span>
             </div>
             {nodeComment && <p className="desktop-card-note">{nodeComment}</p>}
           </section>
@@ -332,7 +332,7 @@ export function DesktopInspector(props: DesktopInspectorProps) {
               <span className="desktop-card-count">{recordMoves.length} 手</span>
             </div>
             {recordMoves.length === 0 ? (
-              <p className="desktop-card-empty">空盘局面：点击棋盘落子，或从上方「开启实时分析」查看开局推荐。</p>
+              <p className="desktop-card-empty">点击棋盘落子，或打开「分析」查看推荐。</p>
             ) : (
               <div className="desktop-move-grid">
                 {recordMoves.map((entry, idx) => (

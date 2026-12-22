@@ -1769,3 +1769,6 @@ html[data-theme="soul"] .appearance-center-intro > span{
   border:1px solid var(--surface-border,#333e46);
   color:var(--ink);
 }
+
+.library-search-summary { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; padding:6px 10px; background:var(--jade); border-radius:10px; color:var(--ink); font-size:13px }
+.library-search-summary button { color:var(--green); font-weight:700; border:1px solid var(--line); background:var(--paper); border-radius:8px; padding:6px 10px }

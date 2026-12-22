@@ -416,3 +416,16 @@ html[data-theme="dark"] .tree-search-toggle[aria-pressed="true"],html[data-theme
 .tree-node .tree-compact-face{stroke-width:1;vector-effect:non-scaling-stroke}
 .tree-node.selected .tree-compact-face{animation:none;stroke:var(--gold);stroke-width:1.5;filter:none}
 .tree-compact-label{fill:var(--ink);font-weight:700;pointer-events:none}
+
+.tree-current-route, .tree-current-route > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.tree-current-route { padding-right: 40px; flex: none }
+.tree-current-route > div { max-height: 72px; overflow-y: auto }
+.tree-current-route button { padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink) }
+.tree-current-route button[aria-current], .tree-current-route > button { background: var(--green); color: var(--on-accent) }
+.tree-current-route > button { margin-left: auto }

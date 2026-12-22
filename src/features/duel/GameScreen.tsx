@@ -73,6 +73,11 @@ export interface GameScreenProps {
    * 读数怎么变都只会在格子里被截断，不会推动任何东西。
    */
   engineText: string;
+  desktop?: boolean;
+  engineChoice?: string;
+  onStopThinking?: () => void;
+  onResumeThinking?: () => void;
+  onEngineSettings?: () => void;
   board: ReactNode;
   openingBanner: ReactNode;
   /**
@@ -174,10 +179,14 @@ export function GameScreen(props: GameScreenProps) {
   // 压完全没剩东西可写时（刚点上思考、层数与节点还没出来）就照原样写着引擎名——
   // 那一格空着比"暂时看不到读数"更糟，用户会以为引擎掉了。
   const liveEngineLoad = useEngineLoadState();
-  const loadingNotice = props.opponent.thinking && liveEngineLoad && liveEngineLoad.percent < 100
-    ? `${props.opponent.name} 正在加载：${liveEngineLoad.label || "准备引擎"}（${Math.round(liveEngineLoad.percent)}%）· 就绪后自动落这一手`
-    : "";
-  const engineReading = loadingNotice || compactEngineReading(props.engineText);
+  const load = liveEngineLoad && (!liveEngineLoad.engine || liveEngineLoad.engine === props.engineChoice)
+    && !result && !props.setupPhase ? liveEngineLoad : null;
+  const failed = load?.phase === "error";
+  const preparing = load && (failed || load.percent < 100) ? load : null;
+  const tuning = preparing?.phase === "tuning-opencl";
+  const loadingNotice = props.opponent.thinking && preparing && !props.desktop
+    ? `${preparing.label}${failed ? "" : `（${Math.round(preparing.percent)}%）`}` : "";
+  const engineReading = loadingNotice || (!preparing && compactEngineReading(props.engineText));
   const metaRows = engineReading
     ? props.meta.map((item) => (item.label === "引擎" ? { ...item, value: engineReading } : item))
     : props.meta;
@@ -191,6 +200,7 @@ export function GameScreen(props: GameScreenProps) {
       </div>
     </header>
 
+    <div className="duel-info">
     {metaRows.length > 0 && <dl className="duel-meta" data-duel-meta aria-label="本局设置">
       {metaRows.map((item) => <div key={item.label} className="duel-meta-item">
         <dt>{item.label}</dt><dd data-duel-meta-value={item.label}>{item.value}</dd>
@@ -208,12 +218,26 @@ export function GameScreen(props: GameScreenProps) {
         <span className="duel-side-copy"><b>{props.opponent.name}</b><small>{props.opponent.detail}</small></span>
         {/* AI 那格是「思考中」，不是一个走动的钟（人机对局 AI 不占钟） */}
         {props.opponent.thinking
-          ? <strong className="duel-side-thinking" data-duel-thinking aria-live="polite">思考中<i aria-hidden="true"/></strong>
+          ? <strong className="duel-side-thinking" data-duel-thinking aria-live="polite">{failed ? "启动失败" : preparing ? tuning ? "调优中" : "初始化中" : "思考中"}<i aria-hidden="true"/></strong>
           : props.opponent.timeText ? <strong className="duel-side-time">{props.opponent.timeText}</strong> : null}
       </article>
     </div>}
 
+    {props.desktop && preparing && <section className={`desktop-engine-card${failed ? " is-error" : ""}`} role="status" data-duel-load={preparing.phase}>
+      <strong>{failed ? "引擎启动失败" : tuning ? "首次 OpenCL 调优" : "正在初始化引擎"}</strong>
+      <span>{preparing.label}{!failed && ` · ${Math.round(preparing.percent)}%`}</span>
+      {!failed && <progress aria-label="引擎准备进度" value={preparing.percent} max={100}/>}
+      {preparing.detail && <span>{preparing.detail}</span>}
+      {!failed && <span>{tuning ? "首次调优可能需要几分钟。" : ""}这一步在准备引擎，耗时可能超过每手思考时间。{props.opponent.thinking && "就绪后 AI 会自动应手。"}</span>}
+      <div className="desktop-engine-card-actions">
+        {props.opponent.thinking && <button onClick={props.onStopThinking}>停止本手计算</button>}
+        <button onClick={props.onEngineSettings}>引擎设置</button>
+      </div>
+    </section>}
+    {props.desktop && !props.opponent.thinking && props.onResumeThinking &&
+      <button className="primary-button" onClick={props.onResumeThinking}>{failed ? "重试本手" : "继续 AI 思考"}</button>}
     {props.openingBanner}
+    </div>
 
     <div className="duel-board" data-duel-board>{props.board}{props.openingReveal}</div>
 

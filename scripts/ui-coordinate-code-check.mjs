@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 // 也接受 run-qa 的 QA_BASE_URL；?qa=1 必须带上（首运行欢迎页幕布会挡死点击）。
 const base = process.env.QA_BASE_URL || process.env.BANBU_URL || "http://127.0.0.1:5195/";
 const url = base.includes("?") ? base : `${base}?qa=1`;
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH });
 const context = await browser.newContext({ viewport: { width: 392, height: 852 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
 await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
 await context.addInitScript(() => {
@@ -120,7 +120,8 @@ check("H3 设置搜索「震动」能找到触觉反馈开关", rowFound);
 await page.evaluate(() => { [...document.querySelectorAll(".bottom-nav button")].find((button) => (button.textContent || "").includes("打谱"))?.click(); });
 await page.waitForTimeout(600);
 // H2 落的子留了未保存草稿：不放弃它，开导入面板会被「有未保存草稿」确认框挡住。
-await page.evaluate(() => document.querySelector('[data-action-id="navDiscard"]')?.click());
+await page.locator('[data-action-id="navDiscard"]').click();
+await page.getByRole("button", { name: "放弃草稿", exact: true }).click();
 await page.waitForTimeout(500);
 await openCodeSheet();
 await fillCode("H8 I9 H16"); // 2 手有效（ready 徽标在场）+ 1 个越界（警告条在场），两个状态一次量齐

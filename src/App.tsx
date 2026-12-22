@@ -1035,7 +1035,8 @@ export default function App() {
   // 「双栏且高度装得下」才把走棋区挪到棋盘下面：844×390 那种矮横屏物理上放不下
   // 「大棋盘 + 顶栏 + 走棋区」在一屏里（实测棋盘 214 时走棋区底边到 406 > 390），
   // 那种情况仍留在右栏原位，靠折叠按钮腾高度。
-  const wideSplitViewport = useMediaQuery("(orientation: landscape) and (min-width: 640px) and (min-height: 600px)");
+  const desktopMode = isTauri();
+  const splitLandscape = useMediaQuery("(orientation: landscape) and (min-width: 640px) and (min-height: 600px)");
   // 顶栏折叠按钮的四档（用户 10-07：「做四种状态…每个状态的图标都不一样，
   // 第一个是收起状态，第二个是你之前就有的一个下滑箭，第三个会是两个下划箭，第四个是三个下滑箭」）：
   //   0 = 全部显示（图标：收起＝上箭头）
@@ -1586,6 +1587,7 @@ export default function App() {
   }, [soulShop.balance]);
   const reviewDrafts = useRef(new Map<string, DraftState>());
   const [draft, setDraft] = useState<DraftState>(() => loadDraftFromLocal(document.id));
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [pendingSwitch, setPendingSwitch] = useState<(() => void) | null>(null);
   const [largeSummaries, setLargeSummaries] = useState<LargeDocumentSummary[]>([]);
   const [largeDraftIds, setLargeDraftIds] = useState<string[]>([]);
@@ -4689,7 +4691,7 @@ export default function App() {
   };
   const stopPuzzleAi = () => {
     if (!puzzleAiWorker.current && !rapfiGameWorker.current) return;
-    cancelActiveAiComputation("user"); setPuzzleOutcome("stopped"); setToast("已强制停止陪练，后台线程已终止；可悔棋或重启本题");
+    cancelActiveAiComputation("user"); setPuzzleOutcome("stopped"); setToast("已强制停止陪练，后台线程已终止；可悔棋或重试本题");
   };
   const stopAiGameThinking = () => {
     if (!aiGame || !aiThinking) return;
@@ -4788,7 +4790,7 @@ export default function App() {
     cancelActiveAiComputation("position-change"); setAiThinking(false); setPuzzleOutcome(null);
     let cursor = currentId;
     const first = document.nodes[cursor];
-    let steps = first?.move?.player === currentPuzzle?.player ? 1 : 2;
+    let steps = first?.move?.player === (puzzleSideOverride ?? currentPuzzle?.player) ? 1 : 2;
     while (steps > 0 && cursor !== puzzleInitialId) { cursor = document.nodes[cursor]?.parentId || puzzleInitialId; steps -= 1; }
     setCurrentId(cursor); setToast("已撤销上一回合");
   };
@@ -5005,13 +5007,14 @@ export default function App() {
     } catch (error) {
       recordAction(`保存失败（存储写不进）：${String(error instanceof Error ? error.message : error).slice(0, 80)}`);
       setToast(`保存失败：本机存储写不进去（${String(error instanceof Error ? error.message : error).slice(0, 48)}）。这份棋谱的草稿还留着，请先删几条旧棋谱或做一次导出备份再试`);
-      return;
+      return false;
     }
     removeDraftFromLocal(document.id);
     setDocument(committed); setCurrentId(committed.nodes[currentId] ? currentId : committed.rootId);
     setDraft(emptyDraft()); setLibrary(nextLibrary); setSaved(true);
     recordSession.current = { document: committed, currentId: committed.nodes[currentId] ? currentId : committed.rootId };
     setToast("草稿已保存");
+    return true;
   };
   /** 库健康体检：扫一遍重复棋谱（内容签名相同），只报告不自动删。 */
   const openHealthCheck = () => {
@@ -5188,8 +5191,9 @@ export default function App() {
       const actualId = recordSession.current.document.id;
       setLibraryFolders((folders) => ({ ...folders, recordAssignments: { ...folders.recordAssignments, [actualId]: saveFolder } }));
     } else {
-      if (hasDraft(draft)) commitRegularDraft();
-      else {
+      if (hasDraft(draft)) {
+        if (!commitRegularDraft()) return;
+      } else {
         // 没有草稿也要先确认写得进去（与 commitRegularDraft 同一口径的失败提示）。
         try { setLibrary(saveToLibrary(document)); setSaved(true); }
         catch (error) { recordAction(`保存失败（存储写不进）：${String(error instanceof Error ? error.message : error).slice(0, 80)}`); setToast(`保存失败：本机存储写不进去（${String(error instanceof Error ? error.message : error).slice(0, 48)}），请先删几条旧棋谱或做一次导出备份再试`); return; }
@@ -5468,6 +5472,7 @@ export default function App() {
       return;
     }
     setCurrentId(target.id); exitAnnotationMode(); setSheet(null);
+    if (pivot.children.length > 1 && target.move) setToast(`已进入变招 ${coordinateName(target.move, viewDocument.metadata.boardSize)} · 共 ${pivot.children.length} 条`);
   };
   // ── 拍平原谱的三选一裁决（用户 2026-09-28）───────────────────────────
   // 两个"退出"动作会把三选弹出来：离开编辑面板（上面那条效应）、以及 withDraftGuard
@@ -5484,15 +5489,21 @@ export default function App() {
   /** 把当前这份（含未保存草稿与刚拍平的结果）另存为棋谱库里独立的一份「修改副本」，原谱不动。 */
   const createModificationCopyHere = () => {
     const base = hasDraft(draft) ? applyDraftToDocument(document, draft.operations) : document;
-    const copy = createModificationCopy(base, currentId);
+    const copy = createModificationCopy({ ...base, metadata: { ...base.metadata, ...draft.metadata } }, currentId);
+    try {
+      setLibrary(saveToLibrary(copy));
+    } catch (error) {
+      recordAction(`另存副本失败：${String(error).slice(0, 80)}`);
+      setToast("另存失败，当前编辑已保留。请检查本机存储空间，或先导出棋谱。");
+      return false;
+    }
     const copyId = copy.savedCurrentId && copy.nodes[copy.savedCurrentId] ? copy.savedCurrentId : copy.rootId;
     setDocument(copy);
     setCurrentId(copyId);
     setDraft(emptyDraft());
     recordSession.current = { document: copy, currentId: copyId };
-    setLibrary(saveToLibrary(copy));
     setSaved(true);
-    return copy;
+    return true;
   };
   const finishFlattenChoice = (action: (() => void) | null) => {
     setFlattenChoice(null); setFlattenPromptOpen(false); setAfterFlatten(null);
@@ -5508,7 +5519,7 @@ export default function App() {
   };
   const resolveFlattenCopy = () => {
     const action = afterFlatten;
-    createModificationCopyHere();
+    if (!createModificationCopyHere()) return;
     finishFlattenChoice(action);
     setToast("已另存为「修改副本」，棋谱库里那份原谱保持不变");
   };
@@ -5975,6 +5986,7 @@ export default function App() {
     triggerBoardMotion("place", result.nodeId);
     playSound((result.document.nodes[result.nodeId]?.move?.player || activePlacementPlayer) === "black" ? "move-black" : "move-white");
     setContinuationEditMode(false);
+    if (current.children.length) setToast(`已创建变招 ${coordinateName(position, viewDocument.metadata.boardSize)}，原线路已保留`);
     const node = result.document.nodes[result.nodeId];
     if (node) recordDraft({ type: "add-move", parentId: currentId, node: { ...node, children: [...node.children], marks: [...node.marks] } });
   };
@@ -7371,7 +7383,7 @@ export default function App() {
   const savePendingSwitch = () => {
     const action = pendingSwitch; setPendingSwitch(null);
     if (compactIndexOf(document)) void commitCompactDraft().then((ok) => { if (ok) action?.(); });
-    else { commitRegularDraft(); action?.(); }
+    else if (commitRegularDraft()) action?.();
   };
   const discardPendingSwitch = () => {
     const action = pendingSwitch;
@@ -9503,7 +9515,7 @@ export default function App() {
       : "AI 对弈"
     : previewDocId === document.id ? "在线预览（未保存）"
     : hasDraft(draft) ? "未保存草稿" : saved ? "已保存" : "保存中";
-  const canResumeAiGame = Boolean(aiGame && !aiGame.outcome && nextPlayerAt(document, currentId) === aiGame.aiPlayer);
+  const canResumeAiGame = Boolean(aiGame && !aiGame.outcome && aiGame.opening.stage.kind === "normal" && nextPlayerAt(document, currentId) === aiGame.aiPlayer);
   const isPuzzleMode = mode === "puzzle";
   const toggleLibraryFolder = (folder: string) => setExpandedLibraryFolders((current) => {
     const next = new Set(current);
@@ -9511,6 +9523,15 @@ export default function App() {
     return next;
   });
   const folderOptions = (folders: string[]) => folders.map((folder) => <option key={folder} value={folder}>{`${"　".repeat(folder.split("/").length - 1)}${folderDisplayLabel(folder)}`}</option>);
+  const query = libraryQuery.trim().toLowerCase();
+  const nativeMatch = recordFilter === "all" && libraryFolders.recordFolders.includes(NATIVE_RECORD_FOLDER)
+    && (!query || [NATIVE_RECORD_FOLDER, NATIVE_DATABASE_TITLE, "九天指南v5-1.db", "局面数据库", "DP", "DB"].some((value) => value.toLowerCase().includes(query)));
+  const matchCount = librarySection === "records"
+    ? filteredLibrary.length + filteredLargeSummaries.length + Number(nativeMatch)
+    : filteredPuzzleCollections.length;
+  const searchScope = librarySection === "records"
+    ? { all: "全部棋谱（含内置库）", drafts: "有草稿的棋谱", recent: "近 7 天棋谱", large: "大型棋谱" }[recordFilter]
+    : "可见题集和题目";
   const renderRecordFolder = (folder: string): ReactNode => {
     const items = filteredLibrary.filter((item) => (libraryFolders.recordAssignments[item.id] || "未分类") === folder);
     const largeItems = filteredLargeSummaries.filter((item) => (libraryFolders.recordAssignments[item.id] || "未分类") === folder);
@@ -9523,15 +9544,17 @@ export default function App() {
     const regularById = new Map(items.map((item) => [item.id, item] as const));
     const largeById = new Map(largeItems.map((item) => [item.id, item] as const));
     const titleForRecord = (id: string) => regularById.get(id)?.metadata.title || largeById.get(id)?.metadata.title || "";
-    const query = libraryQuery.trim().toLowerCase();
-    const nativeDatabaseVisible = folder === NATIVE_RECORD_FOLDER && (!query || [NATIVE_RECORD_FOLDER, NATIVE_DATABASE_TITLE, "九天指南v5-1.db", "局面数据库", "DP", "DB"].some((value) => value.toLowerCase().includes(query)));
+    const nativeDatabaseVisible = folder === NATIVE_RECORD_FOLDER && nativeMatch;
     const children = folderChildren(libraryFolders.recordFolders, folder);
-    const expanded = Boolean(libraryQuery.trim()) || expandedLibraryFolders.has(folder);
+    const expanded = Boolean(query) || expandedLibraryFolders.has(folder);
+    const childSections = expanded ? children.map(renderRecordFolder).filter(Boolean) : [];
+    const childCount = query ? childSections.length : children.length;
+    if (query && !naturalIds.length && !nativeDatabaseVisible && !childSections.length) return null;
     const parentFolder = folderParent(folder);
     const siblingFolders = folderChildren(libraryFolders.recordFolders, parentFolder);
     const sortMenuId = `records:${folder}`;
     return <section key={folder} className="library-folder-section">
-      <div className="library-folder-row"><button className="library-folder-head" draggable={!batchEditMode} onDragStart={onLibraryDragStart("recordFolders", parentFolder, folder)} onDragOver={onLibraryDragOver} onDragLeave={onLibraryDragLeave} onDrop={onLibraryDrop("recordFolders", parentFolder, siblingFolders)} data-order-id={folder} data-drag-kind="recordFolders" data-drag-key={parentFolder} onClick={() => toggleLibraryFolder(folder)} aria-expanded={expanded} title="点击展开，拖动调整顺序"><FolderOpen size={19}/><span><b>{folderLabel(folder)}</b><small>{items.length + largeItems.length + (nativeDatabaseVisible ? 1 : 0)} 份棋谱{children.length ? ` · ${children.length} 个子文件夹` : ""}</small></span><ChevronDown size={18}/></button><button className="library-inline-action" onClick={() => pinFolderToTop("recordFolders", folder)} aria-label={`置顶文件夹“${folderLabel(folder)}”`} title="置顶"><ArrowUpToLine size={16}/></button><button className="library-inline-action" onClick={() => toggleLibrarySortMenu(sortMenuId)} aria-label={`排序“${folderLabel(folder)}”中的内容`} aria-expanded={librarySortMenu === sortMenuId} title="排序"><ArrowDownUp size={16}/></button>{renderLibrarySortMenu(sortMenuId, [
+      <div className="library-folder-row"><button className="library-folder-head" draggable={!batchEditMode} onDragStart={onLibraryDragStart("recordFolders", parentFolder, folder)} onDragOver={onLibraryDragOver} onDragLeave={onLibraryDragLeave} onDrop={onLibraryDrop("recordFolders", parentFolder, siblingFolders)} data-order-id={folder} data-drag-kind="recordFolders" data-drag-key={parentFolder} onClick={() => toggleLibraryFolder(folder)} aria-expanded={expanded} title="点击展开，拖动调整顺序"><FolderOpen size={19}/><span><b>{folderLabel(folder)}</b><small>{items.length + largeItems.length + (nativeDatabaseVisible ? 1 : 0)} 份棋谱{childCount ? ` · ${childCount} 个子文件夹` : ""}</small></span><ChevronDown size={18}/></button><button className="library-inline-action" onClick={() => pinFolderToTop("recordFolders", folder)} aria-label={`置顶文件夹“${folderLabel(folder)}”`} title="置顶"><ArrowUpToLine size={16}/></button><button className="library-inline-action" onClick={() => toggleLibrarySortMenu(sortMenuId)} aria-label={`排序“${folderLabel(folder)}”中的内容`} aria-expanded={librarySortMenu === sortMenuId} title="排序"><ArrowDownUp size={16}/></button>{renderLibrarySortMenu(sortMenuId, [
         ...(children.length ? [
           ["子文件夹 A→Z", () => sortLibraryContainer("recordFolders", folder, children, (id: string) => folderLabel(id), "az")],
           ["子文件夹 Z→A", () => sortLibraryContainer("recordFolders", folder, children, (id: string) => folderLabel(id), "za")],
@@ -9541,11 +9564,16 @@ export default function App() {
         ["恢复默认排序", () => resetLibraryOrder([["records", folder], ["recordFolders", folder]])],
       ])}<button className="library-inline-action" onClick={() => createLibraryFolder("records", folder)} aria-label={`在“${folder}”中新建子文件夹`} title="新建子文件夹"><FolderPlus size={16}/></button><button className="library-inline-action" onClick={() => beginLibraryRename({ kind: "record-folder", name: folder })} aria-label={`重命名文件夹“${folder}”`}><PenLine size={16}/></button></div>
       {expanded && <div className="folder-items record-list" key={orderedIds.join("|")}>
-        {children.length > 0 && <div className="nested-folder-list">{children.map(renderRecordFolder)}</div>}
-        {nativeDatabaseVisible && <article className="native-record-entry" onClick={openNativeDatabase}><div className="mini-board"><span>DB</span><span>↗</span><b>实时</b></div><div className="record-info"><h3>{NATIVE_DATABASE_TITLE}</h3><p>内置 DP/DB 局面数据库 · 点击打开实时查询</p></div><div className="library-item-actions"><ChevronRight size={18}/></div></article>}
+        {childSections.length > 0 && <div className="nested-folder-list">{childSections}</div>}
+        {nativeDatabaseVisible && <article className="native-record-entry" role="button" tabIndex={0} onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openNativeDatabase(); }
+        }} onClick={openNativeDatabase}><div className="mini-board"><span>DB</span><span>↗</span><b>实时</b></div><div className="record-info"><h3>{NATIVE_DATABASE_TITLE}</h3><p>内置 DP/DB 局面数据库 · 点击打开实时查询</p></div><div className="library-item-actions"><ChevronRight size={18}/></div></article>}
         {orderedIds.map((id) => {
           const regular = regularById.get(id);
-          if (regular) return <article key={id} onDragOver={onLibraryDragOver} onDragLeave={onLibraryDragLeave} onDrop={onLibraryDrop("records", folder, fullNaturalIds)} data-order-id={id} data-drag-kind="records" data-drag-key={folder} className={batchEditMode ? `batch-selectable ${batchSelectedIds.includes(regular.id) ? "selected" : ""}`.trim() : ""} title="拖动可调整顺序" onClick={() => batchEditMode ? toggleBatchSelection(regular.id) : openRecord(regular)}><span className="puzzle-row-drag" draggable onDragStart={onLibraryDragStart("records", folder, id)} title="拖动调整顺序"><GripVertical size={12}/></span>{batchEditMode && <label className="batch-selection-checkbox" onClick={(event) => event.stopPropagation()}><input type="checkbox" checked={batchSelectedIds.includes(regular.id)} onChange={() => toggleBatchSelection(regular.id)} aria-label={`选择棋谱“${regular.metadata.title}”`}/><i/></label>}<div className="mini-board"><span>●</span><span>○</span><b>{mainLineLength(regular)}</b></div><div className="record-info"><h3>{regular.metadata.title}</h3><p>{regular.metadata.black} vs {regular.metadata.white}</p><select value={folder} onClick={(event) => event.stopPropagation()} onChange={(event) => assignLibraryItem("records", regular.id, event.target.value)}>{folderOptions(libraryFolders.recordFolders)}</select></div><div className="library-item-actions">{!batchEditMode && <><button className={isRecordFavorite(id) ? "fav-on" : ""} onClick={(event) => { event.stopPropagation(); toggleRecordFav(id); }} aria-label={isRecordFavorite(id) ? `取消收藏棋谱“${regular.metadata.title}”` : `收藏棋谱“${regular.metadata.title}”`} title={isRecordFavorite(id) ? "取消收藏" : "收藏"}><Star size={16} fill={isRecordFavorite(id) ? "currentColor" : "none"}/></button><button onClick={(event) => { event.stopPropagation(); beginLibraryRename({ kind: "record", id: regular.id, name: regular.metadata.title }); }} aria-label={`重命名棋谱“${regular.metadata.title}”`}><PenLine size={16}/></button><button className="delete-record" onClick={(event) => { event.stopPropagation(); deleteRecord(regular); }} aria-label={`删除棋谱“${regular.metadata.title}”`}><Trash2 size={17}/></button></>}</div></article>;
+          if (regular) return <article key={id} onDragOver={onLibraryDragOver} onDragLeave={onLibraryDragLeave} onDrop={onLibraryDrop("records", folder, fullNaturalIds)} data-order-id={id} data-drag-kind="records" data-drag-key={folder} className={batchEditMode ? `batch-selectable ${batchSelectedIds.includes(regular.id) ? "selected" : ""}`.trim() : ""} title="拖动可调整顺序" tabIndex={batchEditMode ? undefined : 0} onKeyDown={(event) => {
+            if (event.target !== event.currentTarget || batchEditMode) return;
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openRecord(regular); }
+          }} onClick={() => batchEditMode ? toggleBatchSelection(regular.id) : openRecord(regular)}><span className="puzzle-row-drag" draggable onDragStart={onLibraryDragStart("records", folder, id)} title="拖动调整顺序"><GripVertical size={12}/></span>{batchEditMode && <label className="batch-selection-checkbox" onClick={(event) => event.stopPropagation()}><input type="checkbox" checked={batchSelectedIds.includes(regular.id)} onChange={() => toggleBatchSelection(regular.id)} aria-label={`选择棋谱“${regular.metadata.title}”`}/><i/></label>}<div className="mini-board"><span>●</span><span>○</span><b>{mainLineLength(regular)}</b></div><div className="record-info"><h3>{regular.metadata.title}</h3><p>{regular.metadata.black} vs {regular.metadata.white}</p><select value={folder} onClick={(event) => event.stopPropagation()} onChange={(event) => assignLibraryItem("records", regular.id, event.target.value)}>{folderOptions(libraryFolders.recordFolders)}</select></div><div className="library-item-actions">{!batchEditMode && <><button className={isRecordFavorite(id) ? "fav-on" : ""} onClick={(event) => { event.stopPropagation(); toggleRecordFav(id); }} aria-label={isRecordFavorite(id) ? `取消收藏棋谱“${regular.metadata.title}”` : `收藏棋谱“${regular.metadata.title}”`} title={isRecordFavorite(id) ? "取消收藏" : "收藏"}><Star size={16} fill={isRecordFavorite(id) ? "currentColor" : "none"}/></button><button onClick={(event) => { event.stopPropagation(); beginLibraryRename({ kind: "record", id: regular.id, name: regular.metadata.title }); }} aria-label={`重命名棋谱“${regular.metadata.title}”`}><PenLine size={16}/></button><button className="delete-record" onClick={(event) => { event.stopPropagation(); deleteRecord(regular); }} aria-label={`删除棋谱“${regular.metadata.title}”`}><Trash2 size={17}/></button></>}</div></article>;
           const large = largeById.get(id);
           if (!large) return null;
           return <article key={id} onDragOver={onLibraryDragOver} onDragLeave={onLibraryDragLeave} onDrop={onLibraryDrop("records", folder, fullNaturalIds)} data-order-id={id} data-drag-kind="records" data-drag-key={folder}><span className="puzzle-row-drag" draggable onDragStart={onLibraryDragStart("records", folder, id)} title="拖动调整顺序"><GripVertical size={12}/></span><div className="mini-board"><span>●</span><span>○</span><b>{large.mainLineLength}</b></div><div className="record-info"><h3>{large.metadata.title}</h3><p>{large.metadata.black} vs {large.metadata.white} · 大型棋谱 · {large.nodeCount.toLocaleString()} 节点</p><select value={folder} onClick={(event) => event.stopPropagation()} onChange={(event) => assignLibraryItem("records", large.id, event.target.value)}>{folderOptions(libraryFolders.recordFolders)}</select></div><div className="library-item-actions"><button className={isRecordFavorite(id) ? "fav-on" : ""} onClick={(event) => { event.stopPropagation(); toggleRecordFav(id); }} aria-label={isRecordFavorite(id) ? `取消收藏棋谱“${large.metadata.title}”` : `收藏棋谱“${large.metadata.title}”`} title={isRecordFavorite(id) ? "取消收藏" : "收藏"}><Star size={16} fill={isRecordFavorite(id) ? "currentColor" : "none"}/></button><button onClick={(event) => { event.stopPropagation(); beginLibraryRename({ kind: "large-record", id: large.id, name: large.metadata.title }); }} aria-label={`重命名棋谱“${large.metadata.title}”`}><PenLine size={16}/></button><button className="delete-record" onClick={(event) => { event.stopPropagation(); deleteLargeRecord(large); }} aria-label={`删除棋谱“${large.metadata.title}”`}><Trash2 size={17}/></button></div></article>;
@@ -9620,10 +9648,13 @@ export default function App() {
     const orderedIds = applyOrder(collections.map(({ collection }) => collection.id), libraryFolders.order?.puzzleCollections?.[folder]);
     const entryById = new Map(collections.map((entry) => [entry.collection.id, entry]));
     const children = folderChildren(libraryFolders.puzzleFolders, folder);
-    const expanded = Boolean(libraryQuery.trim()) || expandedLibraryFolders.has(folder);
+    const expanded = Boolean(query) || expandedLibraryFolders.has(folder);
+    const childSections = expanded ? children.map(renderPuzzleFolder).filter(Boolean) : [];
+    const childCount = query ? childSections.length : children.length;
+    if (query && !collections.length && !childSections.length) return null;
     const sortMenuId = `puzzle-collections:${folder}`;
     return <section key={folder} className="library-folder-section">
-      <div className="library-folder-row"><button className="library-folder-head" draggable onDragStart={onLibraryDragStart("puzzleFolders", folderParent(folder), folder)} onDragOver={onLibraryDragOver} onDragLeave={onLibraryDragLeave} onDrop={onLibraryDrop("puzzleFolders", folderParent(folder), folderChildren(libraryFolders.puzzleFolders, folderParent(folder)))} data-order-id={folder} data-drag-kind="puzzleFolders" data-drag-key={folderParent(folder)} onClick={() => toggleLibraryFolder(folder)} aria-expanded={expanded} title="点击展开，拖动调整顺序"><FolderOpen size={19}/><span><b>{folderLabel(folder)}</b><small>{collections.length} 个题集{children.length ? ` · ${children.length} 个子文件夹` : ""}</small></span><ChevronDown size={18}/></button><button className="library-inline-action" onClick={() => pinFolderToTop("puzzleFolders", folder)} aria-label={`置顶文件夹“${folderLabel(folder)}”`} title="置顶"><ArrowUpToLine size={16}/></button><button className="library-inline-action" onClick={() => toggleLibrarySortMenu(sortMenuId)} aria-label={`排序“${folderLabel(folder)}”中的内容`} aria-expanded={librarySortMenu === sortMenuId} title="排序"><ArrowDownUp size={16}/></button>{renderLibrarySortMenu(sortMenuId, [
+      <div className="library-folder-row"><button className="library-folder-head" draggable onDragStart={onLibraryDragStart("puzzleFolders", folderParent(folder), folder)} onDragOver={onLibraryDragOver} onDragLeave={onLibraryDragLeave} onDrop={onLibraryDrop("puzzleFolders", folderParent(folder), folderChildren(libraryFolders.puzzleFolders, folderParent(folder)))} data-order-id={folder} data-drag-kind="puzzleFolders" data-drag-key={folderParent(folder)} onClick={() => toggleLibraryFolder(folder)} aria-expanded={expanded} title="点击展开，拖动调整顺序"><FolderOpen size={19}/><span><b>{folderLabel(folder)}</b><small>{collections.length} 个题集{childCount ? ` · ${childCount} 个子文件夹` : ""}</small></span><ChevronDown size={18}/></button><button className="library-inline-action" onClick={() => pinFolderToTop("puzzleFolders", folder)} aria-label={`置顶文件夹“${folderLabel(folder)}”`} title="置顶"><ArrowUpToLine size={16}/></button><button className="library-inline-action" onClick={() => toggleLibrarySortMenu(sortMenuId)} aria-label={`排序“${folderLabel(folder)}”中的内容`} aria-expanded={librarySortMenu === sortMenuId} title="排序"><ArrowDownUp size={16}/></button>{renderLibrarySortMenu(sortMenuId, [
         ...(children.length ? [
           ["子文件夹 A→Z", () => sortLibraryContainer("puzzleFolders", folder, children, (id: string) => folderLabel(id), "az")],
           ["子文件夹 Z→A", () => sortLibraryContainer("puzzleFolders", folder, children, (id: string) => folderLabel(id), "za")],
@@ -9633,7 +9664,7 @@ export default function App() {
         ["恢复默认排序", () => resetLibraryOrder([["puzzleCollections", folder], ["puzzleFolders", folder]])],
       ])}<button className="library-inline-action" onClick={() => createLibraryFolder("puzzles", folder)} aria-label={`在“${folder}”中新建子文件夹`} title="新建子文件夹"><FolderPlus size={16}/></button><button className="library-inline-action" onClick={() => beginLibraryRename({ kind: "puzzle-folder", name: folder })} aria-label={`重命名文件夹“${folder}”`}><PenLine size={16}/></button></div>
       {expanded && <div className="puzzle-collection-list folder-items" key={orderedIds.join("|")}>
-        {children.length > 0 && <div className="nested-folder-list">{children.map(renderPuzzleFolder)}</div>}
+        {childSections.length > 0 && <div className="nested-folder-list">{childSections}</div>}
         {orderedIds.map((id) => { const entry = entryById.get(id); if (!entry) return null; const { collection, puzzles, collectionIndex } = entry; const solved = collection.puzzles.filter((puzzle) => puzzleProgress[puzzleProgressKey(collection.id, puzzle.id)]?.solved).length; const managing = managedPuzzleCollectionId === collection.id; const naturalPuzzleIds = collection.puzzles.map((puzzle) => puzzle.id); const orderedPuzzleIds = applyOrder(naturalPuzzleIds, libraryFolders.order?.puzzles?.[collection.id]); const puzzleById = new Map(collection.puzzles.map((puzzle) => [puzzle.id, puzzle])); const puzzleSortMenuId = `puzzles:${collection.id}`; return <article key={collection.id} className={puzzleBatchMode ? `batch-selectable ${puzzleBatchSelectedIds.includes(collection.id) ? "selected" : ""}`.trim() : ""} onClick={() => puzzleBatchMode ? togglePuzzleBatchSelection(collection.id) : undefined} onDragOver={onLibraryDragOver} onDragLeave={onLibraryDragLeave} onDrop={onLibraryDrop("puzzleCollections", folder, naturalIds)} data-order-id={collection.id} data-drag-kind="puzzleCollections" data-drag-key={folder}><div className="puzzle-collection-main"><span className="puzzle-row-drag" draggable={!puzzleBatchMode} data-order-id={collection.id} data-drag-kind="puzzleCollections" data-drag-key={folder} title="拖动调整顺序" onDragStart={onLibraryDragStart("puzzleCollections", folder, collection.id)}><GripVertical size={14}/></span>{puzzleBatchMode && <label className="batch-selection-checkbox" onClick={(event) => event.stopPropagation()}><input type="checkbox" checked={puzzleBatchSelectedIds.includes(collection.id)} onChange={() => togglePuzzleBatchSelection(collection.id)} aria-label={`选择题集“${collection.title}”`}/><i/></label>}<button onClick={() => guardedOpenPuzzle(collectionIndex, 0)} disabled={puzzleBatchMode}><span className="puzzle-folder-icon">題</span><div><b>{collection.title}</b><small>{libraryQuery.trim() && puzzles.length !== collection.puzzles.length ? `${puzzles.length} / ${collection.puzzles.length} 道题匹配` : `${solved} / ${collection.puzzles.length} 已完成`}</small></div><ChevronRight size={18}/></button>{!puzzleBatchMode && <><button className={`library-inline-action ${isCollectionFavorite(collection.id) ? "fav-on" : ""}`} onClick={() => toggleCollectionFav(collection.id)} aria-label={isCollectionFavorite(collection.id) ? `取消收藏题集“${collection.title}”` : `收藏题集“${collection.title}”`} title={isCollectionFavorite(collection.id) ? "取消收藏" : "收藏"}><Star size={15} fill={isCollectionFavorite(collection.id) ? "currentColor" : "none"}/></button><button className="library-inline-action" onClick={() => beginLibraryRename({ kind: "puzzle-collection", id: collection.id, name: collection.title })} aria-label={`重命名题集“${collection.title}”`}><PenLine size={15}/></button><button className="library-inline-action" onClick={() => hidePuzzleCollection(collection)} aria-label={`隐藏题集“${collection.title}”`} title="从题库列表隐藏（设置 →「题库管理」可恢复）"><EyeOff size={15}/></button>{!collection.id.startsWith("native-") && <button className="library-inline-action delete-puzzle-collection" onClick={() => deletePuzzleCollection(collection)} aria-label={`删除题集“${collection.title}”`}><Trash2 size={15}/></button>}</>}</div><div className="puzzle-collection-tools"><select value={folder} onChange={(event) => assignLibraryItem("puzzles", collection.id, event.target.value)} aria-label={`移动题集“${collection.title}”到文件夹`}>{folderOptions(libraryFolders.puzzleFolders)}</select><button onClick={() => setManagedPuzzleCollectionId(managing ? null : collection.id)} aria-expanded={managing}>{managing ? "收起题目" : `管理 ${puzzles.length} 道题`}</button>{!puzzleBatchMode && <button className="library-inline-action" onClick={() => { setSheet("puzzleEdit"); setPuzzleSplitTarget({ collectionId: collection.id, title: collection.title, total: collection.puzzles.length, from: "1", to: String(collection.puzzles.length) }); }} aria-label={`拆分题集“${collection.title}”`} title="按题号区间拆出新题集"><Scissors size={15}/></button>}<button className="library-inline-action" data-export-puzzle-collection={collection.title} onClick={() => { downloadFile(exportPuzzleCollectionJson(collection), `${collection.title}.json`, "application/json"); setToast("已导出题集 JSON 文件"); }} aria-label={`导出题集“${collection.title}”为 JSON 文件`} title="导出为 JSON 文件（本机题库文件，可再导入或用别的工具读）"><Download size={15}/></button><button className="library-inline-action" onClick={() => toggleLibrarySortMenu(puzzleSortMenuId)} aria-label={`排序题集“${collection.title}”中的题目`} aria-expanded={librarySortMenu === puzzleSortMenuId} title="排序题目"><ArrowDownUp size={15}/></button>{renderLibrarySortMenu(puzzleSortMenuId, [
           ["题目 A→Z", () => sortLibraryContainer("puzzles", collection.id, naturalPuzzleIds, (id: string) => puzzleById.get(id)?.title || "", "az")],
           ["题目 Z→A", () => sortLibraryContainer("puzzles", collection.id, naturalPuzzleIds, (id: string) => puzzleById.get(id)?.title || "", "za")],
@@ -9662,20 +9693,22 @@ export default function App() {
     <button className={puzzleBattleSide === "black" ? "selected" : ""} onClick={() => setPuzzleSideOverride("black")} role="radio" aria-checked={puzzleBattleSide === "black"} aria-label="黑棋" title="本题由黑方落子（重启/换题后恢复默认）"><span className="player-stone black"/></button>
     <button className={puzzleBattleSide === "white" ? "selected" : ""} onClick={() => setPuzzleSideOverride("white")} role="radio" aria-checked={puzzleBattleSide === "white"} aria-label="白棋" title="换为白方落子（重启/换题后恢复默认）"><span className="player-stone white"/></button>
   </div>;
+  const canAdvance = Boolean(preferredNext(viewDocument, currentId) || (pagedSession.current && current.unloadedChildren));
+  const dynamicRecord = isDynamicDatabaseView(document);
   const workspaceActions = {
-    navStart: <button onClick={goRoot} disabled={dynamicNavigationBusy} aria-label="到第一手" title="回到第一手"><ChevronFirst/></button>,
-    navPrev: <button onClick={() => goPrev()} disabled={dynamicNavigationBusy || !current.parentId} aria-label="上一手" title="上一手"><ChevronLeft/></button>,
-    navNext: <button className="accent" onClick={goNext} disabled={dynamicNavigationBusy || !preferredNext(viewDocument, currentId)} aria-label="下一手" title="下一手"><ChevronRight/></button>,
-    navEnd: <button onClick={goPreferredEnd} disabled={dynamicNavigationBusy} aria-label="到最后一手" title="到最后一手"><ChevronLast/></button>,
+    navStart: <button onClick={goRoot} disabled={dynamicNavigationBusy || !current.parentId} aria-label="到第一手" title={current.parentId ? "查看起始局面，保留所有着法" : "已在起点"}><ChevronFirst/></button>,
+    navPrev: <button onClick={() => goPrev()} disabled={dynamicNavigationBusy || !current.parentId} aria-label="上一手" title={current.parentId ? "查看上一手，保留后续着法" : "已在起点，没有上一手"}><ChevronLeft/></button>,
+    navNext: <button className="accent" onClick={goNext} disabled={dynamicNavigationBusy || !canAdvance} aria-label="下一手" title={canAdvance ? "查看当前线路的下一手" : "已到终点，没有下一手"}><ChevronRight/></button>,
+    navEnd: <button onClick={goPreferredEnd} disabled={dynamicNavigationBusy || dynamicRecord || !canAdvance} aria-label="到最后一手" title={dynamicRecord ? "动态库按需读取，请逐手查看" : canAdvance ? "查看当前线路的终点" : "已到终点"}><ChevronLast/></button>,
     navUndo: <button onClick={undoDraftChange} onPointerDown={(event) => { if (!draft.operations.length) return; if (undoHistoryPress.current !== null) window.clearTimeout(undoHistoryPress.current); undoHistoryPress.current = window.setTimeout(() => { undoHistoryPress.current = null; suppressUndoClick.current = true; setSheet("undoHistory"); swallowHeldClickInSheet(); }, 520); }} onPointerUp={() => { if (undoHistoryPress.current !== null) { window.clearTimeout(undoHistoryPress.current); undoHistoryPress.current = null; } }} onPointerLeave={() => { if (undoHistoryPress.current !== null) { window.clearTimeout(undoHistoryPress.current); undoHistoryPress.current = null; } }} onContextMenu={(event) => { if (draft.operations.length) { event.preventDefault(); setSheet("undoHistory"); } }} disabled={!draft.operations.length} aria-label="撤销编辑" title={draft.operations.length ? `撤销最近一次编辑（右键或长按看历史，共 ${draft.operations.length} 步）` : "暂无可撤销的编辑"}><Undo2/></button>,
     navRedo: <button onClick={redoDraftChange} disabled={!draft.redo.length} aria-label="重做编辑" title={draft.redo.length ? "恢复最近一次撤销的编辑" : "暂无可重做的编辑"}><Redo2/></button>,
-    navDiscard: <button onClick={discardDraft} disabled={!hasDraft(draft)} aria-label="放弃编辑" title={hasDraft(draft) ? "放弃当前未保存修改" : "暂无未保存修改"}><X/></button>,
+    navDiscard: <button className="danger" onClick={() => setConfirmDiscard(true)} disabled={!hasDraft(draft)} aria-label="放弃编辑" title={hasDraft(draft) ? "放弃当前未保存修改" : "暂无未保存修改"}><X/></button>,
     playback: playbackElement,
     comment: <button className={`command-comment ${currentHasComment ? "has-comment" : ""} ${commentExpanded ? "active" : ""}`} onClick={() => setCommentExpanded((open) => !open)} aria-label={commentToggleLabel} title={commentToggleLabel}><MessageSquareText/></button>,
     new: <button className={`command-new ${mode === "review" ? "review-blocked" : ""}`} onClick={mode === "review" ? reviewBlocked : newRecord} aria-label="新建空白棋局" title={mode === "review" ? "读谱模式无法进行该操作" : "新建空白棋局"}><FilePlus2/></button>,
     save: <button className={`command-save ${hasDraft(draft) ? "pending" : ""} ${mode === "review" ? "review-blocked" : ""}`} onClick={mode === "review" ? reviewBlocked : saveCurrentDraft} aria-label={mode === "review" ? "读谱模式无法保存棋谱" : hasDraft(draft) ? `保存当前棋谱修改（${draft.operations.length} 项）` : "当前棋谱已保存"} title={mode === "review" ? "读谱模式无法进行该操作" : hasDraft(draft) ? "保存修改" : "已保存"}><Save/></button>,
     delete: <button className={`command-delete ${mode === "review" ? "review-blocked" : ""}`} onClick={mode === "review" ? reviewBlocked : deleteCurrentVariation} disabled={mode === "record" && !current.parentId} aria-label="删除当前一步及后续变化" title={mode === "review" ? "读谱模式无法进行该操作" : !current.parentId ? "起始局面不可删除" : isPagedLibraryView(document) || isDynamicDatabaseView(document) ? "将在本地编辑副本中删除，原数据库不变" : "删除本步及后续变化"}><Trash2/></button>,
-    analysis: <button aria-label={analysisHintActive ? (mode === "puzzle" ? "分析（提示模式：点击帮你想一手）" : "分析（提示模式：点击让引擎落一子）") : "分析"} aria-pressed={analysisHintActive ? false : dockPanel === "analysis"} className={!analysisHintActive && dockPanel === "analysis" ? "active" : ""} title={mode === "puzzle" ? "分析：帮你想一手，算到杀棋立刻落子（≤10 秒）" : analysisHintActive ? "提示：点一下想一手直接落子（≤10 秒，杀棋即落）" : "展开/收起分析面板"} onClick={() => { if (analysisHintActive) { runHintMove(); return; } setDockPanel((panel) => panel === "analysis" ? null : "analysis"); }}><Gauge/><span className="action-label">分析</span></button>,
+    analysis: <button disabled={isPuzzleMode && Boolean(!currentPuzzle || aiThinking || puzzleOutcome || puzzleSetup || thinkRunning || nextPlayer !== puzzleBattleSide)} aria-label={analysisHintActive ? (mode === "puzzle" ? "提示（代下一手）" : "分析（提示模式：点击让引擎落一子）") : "分析"} aria-pressed={analysisHintActive ? false : dockPanel === "analysis"} className={!analysisHintActive && dockPanel === "analysis" ? "active" : ""} title={mode === "puzzle" ? "提示会替你下一手，仅在轮到你时可用" : analysisHintActive ? "提示：点一下想一手直接落子（≤10 秒，杀棋即落）" : "展开/收起分析面板"} onClick={() => { if (analysisHintActive) { runHintMove(); return; } setDockPanel((panel) => panel === "analysis" ? null : "analysis"); }}><Gauge/><span className="action-label">{isPuzzleMode ? "提示" : "分析"}</span></button>,
     analysisToggle: <label className={`analysis-toggle ${enhancementSettings.analysisAuto ? "on" : ""}`} title={enhancementSettings.analysisAuto ? "分析运行中，点击停止" : "点击开启分析"}><input type="checkbox" checked={enhancementSettings.analysisAuto} onChange={() => toggleAnalysis(!enhancementSettings.analysisAuto)} aria-label={enhancementSettings.analysisAuto ? "关闭分析" : "开启分析"}/><i aria-hidden="true"/><span className="action-label">分析</span></label>,
     color: mode === "puzzle" ? puzzleColorSwitch : <div className={`stone-color-switch ${activePlacementPlayer} ${placementLocked ? "locked" : "following"} ${mode === "review" ? "review-blocked" : ""}`} role="radiogroup" aria-label="落子颜色">
               <i aria-hidden="true"/>
@@ -9687,7 +9720,7 @@ export default function App() {
       ? <PuzzleRuleSelector value={currentPuzzleRule} onChange={changePuzzleRule}/>
       : <RuleToggle value={viewDocument.metadata.rule} disabled={mode === "review" || Boolean(aiGame)} onChange={changeRecordRule}/>,
     annotation: <button aria-label="标注" aria-pressed={annotationActive} className={annotationActive ? "active" : ""} onClick={() => { if (aiGame) { setToast("人机对局中暂不能标注，请先退出对局"); return; } setDockPanel((panel) => { const next = panel === "annotation" ? null : "annotation"; if (!next) setAnnotationPopover(null); return next; }); }} title={annotationActive ? "关闭标注模式" : "打开当前局面标注模式"}><Tag/><span className="action-label">标注</span></button>,
-    notes: <button aria-label="编辑" className={dockPanel === "notes" ? "active" : ""} onClick={() => setDockPanel((panel) => panel === "notes" ? null : "notes")}><SquarePen/><span className="action-label">编辑</span></button>,
+    notes: <button aria-label="编辑" aria-pressed={dockPanel === "notes"} className={dockPanel === "notes" ? "active" : ""} onClick={() => setDockPanel((panel) => panel === "notes" ? null : "notes")}><SquarePen/><span className="action-label">编辑</span></button>,
     tree: <button aria-label="打开分支树" className={sheet === "tree" ? "active" : ""} onClick={() => setSheet("tree")}><ListTree/><span className="action-label">分支树</span></button>,
     view: <button aria-label="更多" className={dockPanel === "view" ? "active" : ""} onClick={() => setDockPanel((panel) => panel === "view" ? null : "view")}><MoreHorizontal/><span className="action-label">更多</span></button>,
     play: <button className={puzzleSetup ? "" : "active"} onClick={exitPuzzleSetup}><Swords/><span className="action-label">应战</span></button>,
@@ -9723,7 +9756,7 @@ export default function App() {
     if (compact && id === "rule") return renderCompactRule(id);
     if (compact && id === "color") return renderCompactColor(id);
     if (zone === "top" && id === "rule") return <div key={id} data-action-id={id} className="workspace-action-slot">{workspaceActions[id]}</div>;
-    return <WorkspaceAction key={id} id={id} element={workspaceActions[id]} label={["comment", "new", "save", "delete", "navStart", "navPrev", "navNext", "navEnd", "navUndo", "navRedo", "navDiscard"].includes(id)}/>;
+    return <WorkspaceAction key={id} id={id} element={workspaceActions[id]} label={desktopMode && (id === "navUndo" || id === "navRedo") ? (id === "navUndo" ? "撤销编辑" : "重做编辑") : ["comment", "new", "save", "delete", "navStart", "navPrev", "navNext", "navEnd", "navUndo", "navRedo", "navDiscard"].includes(id)}/>;
   };
   const commentPreview = mode !== "puzzle" && commentExpanded && <div className="comment-review"><textarea id="comment-preview" className={`${commentPreviewClass} ${commentPreviewExpanded ? "expanded" : ""}`} readOnly value={commentPreviewText} onDoubleClick={() => setCommentPreviewExpanded((expanded) => !expanded)} aria-label="当前局面注释" title={commentPreviewExpanded ? "双击或点击右侧按钮收起注释框" : "双击或点击右侧按钮展开注释框"}/><button type="button" className="comment-expand-toggle" onClick={() => setCommentPreviewExpanded((expanded) => !expanded)} aria-controls="comment-preview" aria-expanded={commentPreviewExpanded} aria-label={commentPreviewExpanded ? "收起注释文本框" : "展开注释文本框"} title={commentPreviewExpanded ? "收起注释" : "展开注释"}>{commentPreviewExpanded ? <Minimize2 aria-hidden="true"/> : <Maximize2 aria-hidden="true"/>}</button></div>;
   // 做题：分析面板不渲染（那里的分析永远是提示模式，点一下即落子）；应战/摆棋的按钮
@@ -9945,14 +9978,14 @@ export default function App() {
   // 摆棋时也保持五键不变，摆棋的局面导航仍在弹出的 dock 面板里）。
   const puzzleNavRow = <div className="moves-row puzzle-nav-row rail-scroll" aria-label="走棋导航">
     {isPuzzleMode && actionLayout.iconsOnly && <button onClick={() => { setDockPanel((panel) => panel === "setup" ? null : "setup"); }} aria-label={puzzleSetup ? "退出摆棋" : "摆棋"} aria-pressed={Boolean(puzzleSetup)} title={puzzleSetup ? "退出摆棋" : "摆棋"}><PenLine/></button>}
-    <button onClick={() => movePuzzle(-1)} aria-label="上一题"><ChevronLeft/><span>上一题</span></button>
+    <button onClick={() => movePuzzle(-1)} disabled={aiThinking || !currentPuzzle} title="切换到上一题" aria-label="上一题"><ChevronLeft/><span>上一题</span></button>
     <button onClick={() => { setSheet(null); setWorkspaceSelectorOpen(true); }} aria-label="选题"><BookOpen/><span>选题</span></button>
-    <button className={aiThinking ? "danger" : "accent"} onClick={aiThinking ? stopPuzzleAi : () => movePuzzle(1)} aria-label="下一题">{aiThinking ? <X/> : <ChevronRight/>}<span>{aiThinking ? "停止" : "下一题"}</span></button>
-    <button onClick={undoPuzzleTurn} disabled={depthOf(document, currentId) <= puzzleInitialDepth} aria-label="悔棋"><Undo2/><span>悔棋</span></button>
-    <button onClick={restartPuzzle} aria-label="重启"><RotateCw/><span>重启</span></button>
+    <button className={aiThinking ? "danger" : "accent"} onClick={aiThinking ? stopPuzzleAi : () => movePuzzle(1)} disabled={!currentPuzzle} title={aiThinking ? "停止陪练思考" : "切换到下一题，末题后回到第一题"} aria-label={aiThinking ? "停止陪练" : "下一题"}>{aiThinking ? <X/> : <ChevronRight/>}<span>{aiThinking ? "停止" : "下一题"}</span></button>
+    <button onClick={undoPuzzleTurn} title="撤回上一回合，重新选择落点" disabled={!!puzzleSetup || depthOf(document, currentId) <= puzzleInitialDepth} aria-label="悔棋"><Undo2/><span>悔棋</span></button>
+    <button onClick={restartPuzzle} disabled={!currentPuzzle} aria-label="重试" title="恢复本题初始局面"><RotateCw/><span>重试</span></button>
   </div>;
-  const desktopMode = isTauri();
-  const puzzleStatusCopy = <div className="puzzle-status-copy"><span>{puzzleSetup ? "自由摆棋" : puzzleOutcome === "won" ? "挑战成功" : puzzleOutcome === "lost" ? "本题失败" : puzzleOutcome === "stopped" ? "思考已停止" : aiThinking ? (isKataProcessReady() || aiEngineChoice !== "kata" ? "陪练思考中" : "快速陪练应手中") : `${(puzzleSideOverride ?? currentPuzzle?.player) === "black" ? "黑" : "白"}方由你落子`}</span><small>{puzzleSetup ? "回退后重新落子会覆盖旧后续" : puzzleOutcome ? "可悔棋或重启本题" : (desktopMode && (currentPuzzle?.prompt === "黑先，击败陪练" || currentPuzzle?.prompt === "白先，击败陪练") ? "" : currentPuzzle?.prompt)}</small></div>;
+  const wideSplitViewport = desktopMode || splitLandscape;
+  const puzzleStatusCopy = <div className="puzzle-status-copy" role="status"><span>{puzzleSetup ? "自由摆棋" : puzzleOutcome === "won" ? "挑战成功" : puzzleOutcome === "lost" ? "本题失败" : puzzleOutcome === "stopped" ? "思考已停止" : aiThinking ? (isKataProcessReady() || aiEngineChoice !== "kata" ? "陪练思考中" : "快速陪练应手中") : `${(puzzleSideOverride ?? currentPuzzle?.player) === "black" ? "黑" : "白"}方由你落子`}</span><small>{puzzleSetup ? "回退后重新落子会覆盖旧后续" : puzzleOutcome ? "可悔棋或重试本题" : (desktopMode && (currentPuzzle?.prompt === "黑先，击败陪练" || currentPuzzle?.prompt === "白先，击败陪练") ? "" : currentPuzzle?.prompt)}</small></div>;
   // 做题默认常驻区只有禁手规则选择器：此时把「应战状态」文案并进同一行，
   // 给棋盘让出垂直空间。用户把其它按钮搬进常驻区后退回普通两行布局。
   const compactPuzzleHeader = isPuzzleMode && actionLayout.top.length > 0 && actionLayout.top.every((id) => id === "rule");
@@ -10121,7 +10154,7 @@ export default function App() {
   // 公用效果：全局动效关或总开关关时传 null —— Board 既不 spawn 也不给棋子挂进场类。
   const placeEffectScheme = motionEnabled && motionEffects.placeOn ? findPlaceEffect(motionEffects.placeId) : null;
   const dropEffectScheme = motionEnabled && motionEffects.dropOn ? findDropEffect(motionEffects.dropId) : null;
-  const boardElement = <Board document={reviewDocument} currentId={currentId} currentBookmarked={activeBookmarks.some((bookmark) => bookmark.nodeId === currentId)} showNumbers={showNumbers} showCoordinates={showCoordinates} showLastMove={showLastMove} moveNumberScale={moveNumberScale} gridLineWidth={gridLineWidth} coordinateFontSize={coordinateFontSize} boardMargin={boardMargin} stoneSize={stoneSize} largeBoard={largeBoard} rotation={rotation} mirrored={mirrored} boardTheme={boardTheme} stoneTheme={stoneTheme} boardOpacity={boardOpacity} stoneOpacity={stoneOpacity} annotationHighlight={annotationHighlight} initialDepth={isPuzzleMode ? puzzleSetup ? 0 : puzzleInitialDepth : 0} confirmPlacement={placementConfirm && !annotationActive && !annotationErase && !eraseStone} forbiddenMarkers={boardForbiddenMarkers} winningLines={boardWinningLines} openingCandidates={aiGame?.opening.candidates || EMPTY_POSITIONS} analysisCandidates={boardAnalysisCandidates} analysisContextKey={aiAnalysis.contextKey} analysisCandidateMetric={analysisShownMetric} analysisCandidateDecimals={enhancementSettings.analysisCandidateDecimals} analysisCandidateCount={enhancementSettings.analysisCandidateCount} analysisShowCandidates={enhancementSettings.analysisShowCandidates} analysisPreviewLine={analysisPreviewLine} analysisPreviewSelection={analysisPreview} analysisPreviewGuide={enhancementSettings.analysisPreviewGuide} openingStage={aiOpeningStage} thinking={machineThinking} thinkingIndicatorPosition={enhancementSettings.thinkingIndicatorPosition} onStopThinking={stableStopUnifiedThinking} motion={boardMotion} placeEffect={placeEffectScheme} dropEffect={dropEffectScheme} feedback={boardFeedback} result={boardResultForScreen} gestureZoomEnabled={enhancementSettings.pinchZoom} gestureSwipeEnabled={enhancementSettings.gestureSwipe} gestureRotateEnabled={enhancementSettings.boardRotateGesture} onRotateStep={stableRotateStep} radialMenuEnabled={!duelSetupPhase && enhancementSettings.radialMenu} onRadialMenu={stableOpenRadialMenu} onStepBack={duelSetupPhase ? undefined : stableStepBack} disabled={dynamicNavigationBusy || (isPuzzleMode && !puzzleSetup && (aiThinking || !!puzzleOutcome)) || aiBoardDisabled} onPlay={stablePlay} onVariation={duelSetupPhase ? duelSetupVariation : !isPuzzleMode && !aiGame && !continuationEditMode && !annotationActive && !eraseStone ? stableNavigateVariation : undefined} onMark={(mode === "record" || mode === "review") && !aiGame ? stableMark : NOOP_MARK} onGestureStep={!isPuzzleMode && !duelSetupPhase ? stableGestureStep : undefined} onReview={aiGame?.outcome ? openReviewStable : undefined}/>;
+  const boardElement = <Board hideVariations={isPuzzleMode && !puzzleSetup} previewPlayer={annotationActive || eraseStone || mode === "review" ? undefined : activePlacementPlayer} document={reviewDocument} currentId={currentId} currentBookmarked={activeBookmarks.some((bookmark) => bookmark.nodeId === currentId)} showNumbers={showNumbers} showCoordinates={showCoordinates} showLastMove={showLastMove} moveNumberScale={moveNumberScale} gridLineWidth={gridLineWidth} coordinateFontSize={coordinateFontSize} boardMargin={boardMargin} stoneSize={stoneSize} largeBoard={largeBoard} rotation={rotation} mirrored={mirrored} boardTheme={boardTheme} stoneTheme={stoneTheme} boardOpacity={boardOpacity} stoneOpacity={stoneOpacity} annotationHighlight={annotationHighlight} initialDepth={isPuzzleMode ? puzzleSetup ? 0 : puzzleInitialDepth : 0} confirmPlacement={placementConfirm && !annotationActive && !annotationErase && !eraseStone} forbiddenMarkers={boardForbiddenMarkers} winningLines={boardWinningLines} openingCandidates={aiGame?.opening.candidates || EMPTY_POSITIONS} analysisCandidates={boardAnalysisCandidates} analysisContextKey={aiAnalysis.contextKey} analysisCandidateMetric={analysisShownMetric} analysisCandidateDecimals={enhancementSettings.analysisCandidateDecimals} analysisCandidateCount={enhancementSettings.analysisCandidateCount} analysisShowCandidates={enhancementSettings.analysisShowCandidates} analysisPreviewLine={analysisPreviewLine} analysisPreviewSelection={analysisPreview} analysisPreviewGuide={enhancementSettings.analysisPreviewGuide} openingStage={aiOpeningStage} thinking={machineThinking} thinkingIndicatorPosition={enhancementSettings.thinkingIndicatorPosition} onStopThinking={stableStopUnifiedThinking} motion={boardMotion} placeEffect={placeEffectScheme} dropEffect={dropEffectScheme} feedback={boardFeedback} result={boardResultForScreen} gestureZoomEnabled={enhancementSettings.pinchZoom} gestureSwipeEnabled={enhancementSettings.gestureSwipe} gestureRotateEnabled={enhancementSettings.boardRotateGesture} onRotateStep={stableRotateStep} radialMenuEnabled={!duelSetupPhase && enhancementSettings.radialMenu} onRadialMenu={stableOpenRadialMenu} onStepBack={duelSetupPhase ? undefined : stableStepBack} disabled={dynamicNavigationBusy || (isPuzzleMode && !puzzleSetup && (aiThinking || !!puzzleOutcome)) || aiBoardDisabled} onPlay={stablePlay} onVariation={duelSetupPhase ? duelSetupVariation : !isPuzzleMode && !aiGame && !continuationEditMode && !annotationActive && !eraseStone ? stableNavigateVariation : undefined} onMark={(mode === "record" || mode === "review") && !aiGame ? stableMark : NOOP_MARK} onGestureStep={!isPuzzleMode && !duelSetupPhase ? stableGestureStep : undefined} onReview={aiGame?.outcome ? openReviewStable : undefined}/>;
 
   // ── 对弈界面的显示数据（都在 App 里算好，GameScreen 只管摆，不含任何对局规则）──────
   const duelMoveList = path.filter((item) => item.move || item.passPlayer);
@@ -10226,6 +10259,7 @@ export default function App() {
     if (!aiGame) return "内置引擎";
     const effective = effectiveEngineChoice(aiGame.engineChoice, document.metadata.boardSize);
     if (effective === "kata") return "KataGo";
+    if (effective === "ikatago") return "iKataGo";
     const packReady = strongEngineReady;
     if (!packReady) return "内置引擎（自带轻量网络）";
     return nativeEngineReady ? "rapfi（本机原生）" : "rapfi";
@@ -10246,10 +10280,6 @@ export default function App() {
   const duelEngineText = (() => {
     if (!aiGame || !aiThinking) return "";
     const engineLabel = duelEngineLabel();
-    // 换引擎后的第一手特别慢（KataGo 要起进程 + 铺模型，Rapfi 强力档要冷加载权重包），
-    // 用户设的是 0.6 秒却一直转，不写清楚就像卡死（用户 10-04：把现成的「正在加载」接进对局）。
-    const liveEngineLoad = engineLoadStore.getSnapshot();
-    if (liveEngineLoad) return `${engineLabel} 正在加载：${liveEngineLoad.label || "准备引擎"}（${liveEngineLoad.percent}%）· 就绪后自动落这一手`;
     const read = aiAnalysis.contextKey === currentPositionKey ? aiAnalysis : null;
     const depth = read && read.depth ? ` · 第 ${read.selDepth && read.selDepth !== read.depth ? `${read.depth}-${read.selDepth}` : read.depth} 层` : "";
     const nodes = read && read.nodes ? ` · ${formatEngineCount(read.nodes)}` : "";
@@ -10726,12 +10756,12 @@ export default function App() {
          {openingBannerElement}
           {desktopMode ? (
             <div className="desk-board-stage">
-              <DesktopWinrateBar
+              {!isPuzzleMode && <DesktopWinrateBar
                 currentPositionKey={currentPositionKey}
                 nextPlayer={nextPlayer}
                 onClick={() => setDockPanel("analysis")}
-              />
-              {boardElement}
+              />}
+              <div className="desk-board-space">{boardElement}</div>
             </div>
           ) : boardElement}
           {/* 双栏横屏：走棋区挂在棋盘正下方，一屏内够得着（用户 10-04）。 */}
@@ -10753,6 +10783,10 @@ export default function App() {
               手机竖屏点开「注释框」常要往下滚才看得见，正是群友说"看不到"的那个框。 */}
           {commentPreview}
           {renderTopRow(actionLayout.top)}
+          {desktopMode && (annotationActive || dockPanel === "notes" || eraseStone) && <div className="desk-mode" role="status">
+            <b>{annotationActive ? annotationErase ? "擦除标注" : "标注模式" : eraseStone ? "擦除棋子" : "编辑模式"}</b>
+            <button onClick={() => { exitAnnotationMode(); setEraseStone(false); setDockPanel(null); }}>退出，返回落子</button>
+          </div>}
         {/* 走棋区的具体内容由 movesBarElement 决定；双栏横屏时它渲染在棋盘正下方，这里不重复挂。 */}
         {!wideSplitViewport && movesBarElement}
         {desktopMode && (() => {
@@ -10772,7 +10806,7 @@ export default function App() {
           return (
             <DesktopInspector
               mode={mode}
-              dockPanel={dockPanel}
+              dockPanel={workspaceDockPanel ? dockPanel : null}
               aiEngineChoice={aiEngineChoice}
               kataActive={kataActive}
               aiThinking={aiThinking}
@@ -10817,7 +10851,7 @@ export default function App() {
             />
           );
         })()}
-        {dockPanel && <section className="context-dock action-subpanels" aria-label="子功能区">
+        {workspaceDockPanel && <section key={dockPanel} className="context-dock action-subpanels" aria-label="子功能区">
           <div className="action-tool-panel">{workspaceDockPanel}</div>
         </section>}
           </div>
@@ -10884,6 +10918,11 @@ export default function App() {
         }}
         meta={duelMetaChips}
         engineText={duelEngineText}
+        desktop={desktopMode}
+        engineChoice={effectiveEngineChoice(aiGame.engineChoice, document.metadata.boardSize)}
+        onStopThinking={stopAiGameThinking}
+        onResumeThinking={canResumeAiGame && aiLivePosition && !duelSetupPhase ? resumeAiGameThinking : undefined}
+        onEngineSettings={() => setEnginePopoverOpen(true)}
         board={boardElement}
         openingReveal={enhancementSettings.openingNameHint ? <OpeningReveal name={duelOpening?.name ?? null} code={duelOpening?.code} family={duelOpening?.family} epoch={duelOpeningEpoch}/> : null}
         openingBanner={openingBannerElement}
@@ -10975,10 +11014,15 @@ export default function App() {
       )}
       {tab === "library" && <div className="library-page page-padding">
         <div className="library-segment" role="tablist"><button className={librarySection === "records" ? "active" : ""} onClick={() => { setLibrarySection("records"); setExpandedLibraryFolders(new Set([libraryFolders.recordFolders[0] || ""])); }} role="tab">棋谱 <small>{library.length + largeSummaries.length}</small></button><button className={librarySection === "puzzles" ? "active" : ""} onClick={() => { setLibrarySection("puzzles"); setExpandedLibraryFolders(new Set([libraryFolders.puzzleFolders[0] || ""])); }} role="tab" data-library-tab="puzzles">题库 <small>{puzzleCollections.length}</small></button>{enhancementSettings.libraryOnlineEntry && <button className={librarySection === "online" ? "active" : ""} onClick={() => setLibrarySection("online")} role="tab" data-library-tab="online"><Globe size={13}/>在线</button>}</div>
-        {librarySection !== "online" && <label className="library-search"><Search size={17}/><input value={libraryQuery} onChange={(event) => setLibraryQuery(event.target.value)} placeholder={librarySection === "records" ? "搜索棋谱名、棋手或主题" : "搜索题库、题目或题面"}/><button type="button" onClick={() => setLibraryQuery("")} aria-label="清除搜索"><X size={15}/></button></label>}
+        {librarySection !== "online" && <label className="library-search"><Search size={17}/><input aria-label={`搜索${searchScope}`} value={libraryQuery} onChange={(event) => setLibraryQuery(event.target.value)} placeholder={librarySection === "records" ? "搜索棋谱名、棋手或主题" : "搜索题库、题目或题面"}/><button type="button" onClick={() => setLibraryQuery("")} aria-label="清空搜索框" disabled={!libraryQuery}><X size={15}/></button></label>}
+        {librarySection !== "online" && query && <div className="library-search-summary" role="status">
+          <span>{searchScope} · {matchCount ? `找到 ${matchCount} ${librarySection === "records" ? "份棋谱" : "个题集"}` : "没有匹配结果"}</span>
+          <button onClick={() => setLibraryQuery("")}>清除搜索</button>
+        </div>}
         {librarySection === "online" && <OnlineLibraryPanel onImport={importOnlineRecords} onOpenSettings={() => { setSheet(null); setTab("settings"); }}/>}
         {librarySection === "records" ? <>
           <ResearchLibraryOverview
+            searching={Boolean(query)}
             activeTitle={(mode === "record" ? viewDocument : recordSession.current.document).metadata.title}
             activeDepth={depthOf(mode === "record" ? viewDocument : recordSession.current.document, mode === "record" ? currentId : recordSession.current.currentId)}
             activeHasDraft={mode === "record" ? hasDraft(draft) : regularDraftIds.has(recordSession.current.document.id) || largeDraftIdSet.has(recordSession.current.document.id)}
@@ -11000,7 +11044,7 @@ export default function App() {
           {batchEditMode && <div className="batch-selection-bar" role="status" aria-live="polite"><span>已选择 {batchSelectedIds.length} 份</span><button type="button" onClick={selectAllBatchResults}>全选</button><button type="button" onClick={clearBatchSelection}>取消全选</button><button type="button" disabled={!batchSelectedIds.length} onClick={() => { setFolderSheetMode("batch-move"); setFolderCreationParent(libraryFolders.recordFolders[0] || "未分类"); setSheet("folder"); }}>移动</button><button type="button" className="batch-delete-action" disabled={!batchSelectedIds.length} onClick={() => { if (window.confirm(`确认删除已选择的 ${batchSelectedIds.length} 份棋谱？`)) { batchSelectedDocuments.forEach((item) => deleteRecord(item)); closeBatchEdit(); } }}>删除</button><button type="button" className="accent" disabled={!batchSelectedIds.length} onClick={() => setSheet("batchEdit")}>更多</button><button type="button" onClick={closeBatchEdit}>退出</button></div>}
           <div className="folder-library-list">{folderChildren(libraryFolders.recordFolders, "").map(renderRecordFolder)}</div>
          </> : librarySection === "puzzles" ? <>
-           <RecentPuzzleSection items={recentPuzzles} onOpen={(item: RecentPuzzleItem) => guardedOpenPuzzle(item.collectionIndex, item.puzzleIndex)} />
+           {!query && <RecentPuzzleSection items={recentPuzzles} onOpen={(item: RecentPuzzleItem) => guardedOpenPuzzle(item.collectionIndex, item.puzzleIndex)} />}
            <div className="library-shortcuts" aria-label="题库快捷入口"><button onClick={() => setSheet("wrongbook")} title="尝试过但尚未攻克的题目"><Layers3/>错题本</button><button onClick={openPuzzleImportPicker} title="导入 puzzles 题库 JSON"><Download/>导入题库</button><button onClick={() => createLibraryFolder("puzzles")} title="自由整理题集"><FolderPlus/>新建文件夹</button><button onClick={() => setSheet("puzzleFavorites")} title="收藏的题集"><Star/>收藏</button><button onClick={() => setSheet("dataSafety")} title="完整备份与恢复"><ArchiveRestore/>资料安全</button><button className="recycle-bin-entry" onClick={() => setSheet("trash")} aria-label="回收站" title="删除的内容可恢复或彻底清理"><Recycle/>回收站</button><button aria-label="批量处理" className={puzzleBatchMode ? "batch-active" : ""} onClick={() => { setPuzzleBatchMode((active) => !active); setPuzzleBatchSelectedIds([]); }}><ClipboardList/>{puzzleBatchMode ? "退出批量" : "批量编辑"}</button><button onClick={() => setSheet("puzzleManage")} title="隐藏的题集恢复、做题进度重置"><Settings2/>题库管理</button></div>
           {puzzleBatchMode && <div className="batch-selection-bar" role="status" aria-live="polite"><span>已选择 {puzzleBatchSelectedIds.length} 个题集</span><button type="button" onClick={selectAllPuzzleBatch}>全选</button><button type="button" onClick={clearPuzzleBatchSelection}>取消全选</button><button type="button" disabled={!puzzleBatchSelectedIds.length} onClick={() => { setFolderSheetMode("batch-move"); setFolderCreationSection("puzzles"); setFolderCreationParent(libraryFolders.puzzleFolders[0] || ""); setSheet("folder"); }}>移动</button><button type="button" disabled={puzzleBatchSelectedIds.length < 2} onClick={() => { setPuzzleMergeDedupe(true); setPuzzleMergeOpen(true); setSheet("puzzleEdit"); }} title="把选中的题集合并成一个（可去掉重复题）">合并</button><button type="button" className="batch-delete-action" disabled={!puzzleBatchSelectedIds.length} onClick={deletePuzzleBatchSelection}>删除</button><button type="button" onClick={closePuzzleBatch}>退出</button></div>}
           <div className="folder-library-list">{folderChildren(libraryFolders.puzzleFolders, "").map(renderPuzzleFolder)}</div>
@@ -11302,7 +11346,27 @@ export default function App() {
         />}
       </div></BottomSheet>}
      {flattenChoice && flattenPromptOpen && <BottomSheet appearance="decision" title="这份改动会覆盖带手序的原谱" className="flatten-guard-backdrop" manageHistory onClose={() => setFlattenPromptOpen(false)}><div className="sheet-body"><p className="section-note">刚才的「去子 / 位移」把这份棋谱转成了<strong>无手序的静态局面</strong>（这一步本身不可撤销）。棋谱库里那份还带着落子顺序与分支，目前<strong>还没被改写</strong>——先决定怎么处理，再退出。</p><button className="primary-button" onClick={resolveFlattenCopy}><Copy/>新建修改副本（原谱保持不变）</button><button className="secondary-button" onClick={resolveFlattenOverwrite}><Save/>覆盖棋谱（原谱的手序将丢失）</button><button className="secondary-button" onClick={resolveFlattenDiscard}><X/>放弃这次改动</button><button className="secondary-button" onClick={() => setFlattenPromptOpen(false)}>以后再决定（先不落盘）</button><p className="mark-studio-note">「以后再决定」期间这份改动只留在内存里：棋谱库不会被写，关掉应用也会丢。</p></div></BottomSheet>}
-     {pendingSwitch && <BottomSheet appearance="decision" title="有未保存草稿" className="draft-guard-backdrop" manageHistory onClose={() => setPendingSwitch(null)}><div className="sheet-body"><p className="section-note">继续当前操作前请先处理当前未保存的草稿，否则将丢失。</p><button className="primary-button" onClick={savePendingSwitch}><Save/>保存草稿并切换</button><button className="secondary-button" onClick={() => { const action = pendingSwitch; setPendingSwitch(null); createModificationCopyHere(); action?.(); setToast("已另存为「修改副本」并切换，原谱保持不变"); }}><Copy/>创建修改副本并切换</button><button className="secondary-button" onClick={discardPendingSwitch}><X/>放弃草稿并切换</button><button className="secondary-button" onClick={() => setPendingSwitch(null)}>取消</button></div></BottomSheet>}
+     {confirmDiscard && <BottomSheet appearance="decision" title="放弃这份草稿？" manageHistory onClose={() => setConfirmDiscard(false)}>
+       <div className="sheet-body">
+         <p>本次未保存的着法、标注和其他编辑都会丢失，放弃后无法重做。</p>
+         <button className="secondary-button" onClick={() => setConfirmDiscard(false)}>继续编辑</button>
+         <button className="secondary-button danger" onClick={() => { setConfirmDiscard(false); discardDraft(); }}>放弃草稿</button>
+       </div>
+     </BottomSheet>}
+     {pendingSwitch && <BottomSheet appearance="decision" title="有未保存草稿" className="draft-guard-backdrop" manageHistory onClose={() => setPendingSwitch(null)}>
+       <div className="sheet-body">
+         <p className="section-note">保存会{compactIndexOf(document) ? "生成新版本，保留原谱" : "把改动写入当前棋谱"}。另存会新建一份修改副本，原谱不变。放弃会丢失未保存的着法、标注和其他编辑。</p>
+         <button className="primary-button" onClick={savePendingSwitch}><Save/>保存草稿并切换</button>
+         <button className="secondary-button" onClick={() => {
+           setPendingSwitch(null);
+           if (!createModificationCopyHere()) return;
+           pendingSwitch();
+           setToast("已另存为「修改副本」并切换，原谱保持不变");
+         }}><Copy/>另存为修改副本并切换</button>
+         <button className="secondary-button danger" onClick={discardPendingSwitch}><X/>放弃草稿并切换</button>
+         <button className="secondary-button" onClick={() => setPendingSwitch(null)}>取消</button>
+       </div>
+     </BottomSheet>}
       {updatePrompt && <BottomSheet appearance="decision" title="发现新版本" manageHistory onClose={dismissUpdatePrompt}><div className="sheet-body update-prompt-sheet">
         <div className="update-prompt-versions"><span><b>v{APP_VERSION}</b><small>当前版本</small></span><ArrowRight size={18} aria-hidden="true"/><span className="to"><b>v{updatePrompt.version}</b><small>最新版本{updatePrompt.publishedAt ? ` · ${updatePrompt.publishedAt.slice(0, 10)}` : ""}</small></span></div>
         <p className="section-note">覆盖安装即可，本地棋谱、题库与设置数据不受影响。现在不方便的话，之后也可以在「设置 → 关于」里随时再次检查。</p>
@@ -11433,33 +11497,6 @@ export default function App() {
       })()}
       {sheet === "aiGame" && <div className="sheet-body ai-game-setup">
         <section className="ai-setup-row">
-          <div className="ai-setup-row-label"><Cpu size={14}/>引擎</div>
-          {/* 引擎只有一个档位，所以不再占一整格：状态并进标题行（用户 09-19 要一屏装完）。
-              旗舰档（KataGo）选中且可用时要如实改名——否则用户开了旗舰、对话框还写 rapri
-              （2026-09-26 真机验收发现）。 */}
-          <div className="ai-engine-status"><b>{aiEngineChoice === "kata" ? (kataEngineReady ? "KataGo" : "rapfi") : "rapfi"}</b><small>{aiEngineChoice === "kata" ? (kataEngineReady ? "KataGo 引擎（作者网）· 已启用" : "KataGo 未就绪 · 当前用 rapfi 计算（可在分析面板重试）") : nativeEngineReady ? "本机原生引擎 · 已生效" : strongEngineReady ? "冠军网络 · 已生效" : "内置引擎（自带轻量网络）"}</small></div>
-          {/* 引擎调优一行装完（用户 09-19）：内存只留一个「可拖又可读」的控件，
-              右侧补多线程/线程数与 ARM 加速开关——不再让说明小字各占一行。 */}
-          <EngineLoadStatus/>
-          {/* 对局引擎在这里直接选（用户 10-04）：以前只能在设置或分析头里换，对弈页连选项都没有。
-              切换有上面那条进度条兜着，冷启动的等待看得见，所以当场换引擎不再像卡住。 */}
-          <PanelSelect ariaLabel="对局引擎" value={aiEngineChoice === "ikatago" ? "ikatago" : kataActive ? "katago" : "rapfi"} options={([["rapfi", "rapfi"], ...(isNativePlatform() ? [["katago", "KataGo"]] : []), ["ikatago", "iKataGo"]] as [string, string][]).map((pair) => [pair[0], pair[1]] as [string, string])} onChange={(value) => updateAiEngineChoice(value === "katago" ? "kata" : value === "ikatago" ? "ikatago" : "strong")}/>
-          <div className="ai-engine-tune">
-            {aiEngineChoice === "ikatago" ? <IkatagoTuning onNotice={setToast}/> : kataActive ? <KataTuning variant="panel" onNotice={setToast}/> : <>
-            <label className="ai-tune-memory" title="引擎转置表预算：越大长分析越深，分配失败会自动降档">
-              <span>内存</span>
-              <input aria-label="分析内存滑杆" type="range" min="64" max="2048" step="32" value={enhancementSettings.analysisMaxMemoryMb} onChange={(event) => { const v = Math.min(2048, Math.max(64, Number(event.target.value))); changeEnhancementSettings({ ...enhancementSettings, analysisMaxMemoryMb: v }); }}/>
-              <output aria-label="分析内存">{fmtAnalysisMemory(enhancementSettings.analysisMaxMemoryMb)}</output>
-            </label>
-            <button type="button" className={`ai-tune-switch ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} data-ai-tune="multithread" title="多线程引擎：开启后引擎用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { const next = !enhancementSettings.engineMultiThread; changeEnhancementSettings({ ...enhancementSettings, engineMultiThread: next }); cancelActiveAiComputation("settings-change"); }}><span>多线程</span><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>
-            {(enhancementSettings.engineMultiThread || nativeEngineReady) && <PanelSelect ariaLabel="引擎线程数" value={String(enhancementSettings.engineThreads)} options={engineThreadOptionsCompact(undefined, nativeEngineInfo()?.bigCores)} onChange={(value) => changeEnhancementSettings({ ...enhancementSettings, engineThreads: Number(value) })}/>}
-            {nativeEngineReady && nativeEngineInfo()?.dotprodPreference !== undefined && (() => { const info = nativeEngineInfo(); const capable = info?.dotprodCapable === true; const preference = info?.dotprodPreference ?? "auto"; const on = preference !== "off" && capable; return <button type="button" className={`ai-tune-switch ai-tune-arm ${on ? "on" : ""}`} aria-pressed={on} disabled={!capable} data-ai-tune="arm" title={capable ? "ARM 加速（NEON DotProd）：NNUE 的 int8 点积硬件加速。切换后引擎会重启，下一轮搜索生效" : "本机 CPU 不支持 NEON DotProd（armv8.2+ 才有），无法开启"} onClick={() => { void setNativeDotprod(on ? "off" : "auto").then((ok) => { if (!ok) { setToast("切换失败：本机原生引擎不支持该开关"); return; } cancelActiveAiComputation("settings-change"); setToast(on ? "已关闭 ARM 加速，引擎已重启" : "已启用 ARM 加速，引擎已重启"); }); }}><span>ARM 加速</span><b>{capable ? (on ? "开" : "关") : "不支持"}</b></button>; })()}
-            </>}
-          </div>
-          {enginePackMissingFor(aiEngineChoice) && <div className="ai-engine-download-row">{enginePackDownloading ? <p className="helper">{aiPackProgress && aiPackProgress.totalBytes > 0 ? `正在下载 rapfi 引擎包… ${Math.floor((aiPackProgress.receivedBytes / aiPackProgress.totalBytes) * 100)}%（${(aiPackProgress.receivedBytes / 1048576).toFixed(1)} / ${(aiPackProgress.totalBytes / 1048576).toFixed(1)}MB），下载完成后自动生效` : "正在连接下载源…（下载完成后自动生效，无需重启）"}</p> : <button type="button" className="primary-button" onClick={() => { setEnginePackDownloading(true); setAiPackProgress(null); downloadEnginePack((next) => setAiPackProgress(next)).then(() => setToast("rapfi 引擎包下载完成，已自动生效")).catch((error) => setToast(error instanceof Error ? error.message : "引擎包下载失败")).finally(() => { setEnginePackDownloading(false); setAiPackProgress(null); }); }}><Download size={16}/>立即下载 rapfi 引擎包（38.4MB）</button>}</div>}
-        </section>
-
-        <section className="ai-setup-row">
           <div className="ai-setup-row-label"><BookOpen size={14}/>规则<button type="button" className="ai-rule-help-btn" aria-label="查看所有规则说明" title="查看所有规则说明" onClick={() => setSheet("rules")}>?</button></div>
           {/* 自定义开局下，上面那格只取**禁手判定**这一个比特（有禁/无禁仍然生效），
               开局流程（五手两打 / 交换 / 山口…）不参与 —— 所以这里如实改小字，
@@ -11505,6 +11542,36 @@ export default function App() {
         </section>
 
         <button className="primary-button ai-start-button" onClick={startNewAiGame}><Bot size={18}/>{aiGame ? "按新规则重新开始" : "开始人机对战"}</button>
+
+        <EngineLoadStatus/>
+        <details className="ai-advanced">
+          <summary>高级设置 · {aiEngineChoice === "ikatago" ? "iKataGo" : kataActive ? "KataGo" : "Rapfi"}</summary>
+        <section className="ai-setup-row">
+          <div className="ai-setup-row-label"><Cpu size={14}/>引擎</div>
+          {/* 引擎只有一个档位，所以不再占一整格：状态并进标题行（用户 09-19 要一屏装完）。
+              旗舰档（KataGo）选中且可用时要如实改名——否则用户开了旗舰、对话框还写 rapri
+              （2026-09-26 真机验收发现）。 */}
+          <div className="ai-engine-status"><b>{aiEngineChoice === "ikatago" ? "iKataGo" : kataActive ? "KataGo" : "Rapfi"}</b><small>{aiEngineChoice === "ikatago" ? "云端引擎" : aiEngineChoice === "kata" ? (kataEngineReady ? "KataGo 引擎（作者网）· 已启用" : "KataGo 未就绪 · 当前用 rapfi 计算（可在分析面板重试）") : nativeEngineReady ? "本机原生引擎 · 已生效" : strongEngineReady ? "冠军网络 · 已生效" : "内置引擎（自带轻量网络）"}</small></div>
+          {/* 引擎调优一行装完（用户 09-19）：内存只留一个「可拖又可读」的控件，
+              右侧补多线程/线程数与 ARM 加速开关——不再让说明小字各占一行。 */}
+          {/* 对局引擎在这里直接选（用户 10-04）：以前只能在设置或分析头里换，对弈页连选项都没有。
+              切换有上面那条进度条兜着，冷启动的等待看得见，所以当场换引擎不再像卡住。 */}
+          <PanelSelect ariaLabel="对局引擎" value={aiEngineChoice === "ikatago" ? "ikatago" : kataActive ? "katago" : "rapfi"} options={([["rapfi", "rapfi"], ...(isNativePlatform() ? [["katago", "KataGo"]] : []), ["ikatago", "iKataGo"]] as [string, string][]).map((pair) => [pair[0], pair[1]] as [string, string])} onChange={(value) => updateAiEngineChoice(value === "katago" ? "kata" : value === "ikatago" ? "ikatago" : "strong")}/>
+          <div className="ai-engine-tune">
+            {aiEngineChoice === "ikatago" ? <IkatagoTuning onNotice={setToast}/> : kataActive ? <KataTuning variant="panel" onNotice={setToast}/> : <>
+            <label className="ai-tune-memory" title="引擎转置表预算：越大长分析越深，分配失败会自动降档">
+              <span>内存</span>
+              <input aria-label="分析内存滑杆" type="range" min="64" max="2048" step="32" value={enhancementSettings.analysisMaxMemoryMb} onChange={(event) => { const v = Math.min(2048, Math.max(64, Number(event.target.value))); changeEnhancementSettings({ ...enhancementSettings, analysisMaxMemoryMb: v }); }}/>
+              <output aria-label="分析内存">{fmtAnalysisMemory(enhancementSettings.analysisMaxMemoryMb)}</output>
+            </label>
+            <button type="button" className={`ai-tune-switch ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} data-ai-tune="multithread" title="多线程引擎：开启后引擎用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { const next = !enhancementSettings.engineMultiThread; changeEnhancementSettings({ ...enhancementSettings, engineMultiThread: next }); cancelActiveAiComputation("settings-change"); }}><span>多线程</span><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>
+            {(enhancementSettings.engineMultiThread || nativeEngineReady) && <PanelSelect ariaLabel="引擎线程数" value={String(enhancementSettings.engineThreads)} options={engineThreadOptionsCompact(undefined, nativeEngineInfo()?.bigCores)} onChange={(value) => changeEnhancementSettings({ ...enhancementSettings, engineThreads: Number(value) })}/>}
+            {nativeEngineReady && nativeEngineInfo()?.dotprodPreference !== undefined && (() => { const info = nativeEngineInfo(); const capable = info?.dotprodCapable === true; const preference = info?.dotprodPreference ?? "auto"; const on = preference !== "off" && capable; return <button type="button" className={`ai-tune-switch ai-tune-arm ${on ? "on" : ""}`} aria-pressed={on} disabled={!capable} data-ai-tune="arm" title={capable ? "ARM 加速（NEON DotProd）：NNUE 的 int8 点积硬件加速。切换后引擎会重启，下一轮搜索生效" : "本机 CPU 不支持 NEON DotProd（armv8.2+ 才有），无法开启"} onClick={() => { void setNativeDotprod(on ? "off" : "auto").then((ok) => { if (!ok) { setToast("切换失败：本机原生引擎不支持该开关"); return; } cancelActiveAiComputation("settings-change"); setToast(on ? "已关闭 ARM 加速，引擎已重启" : "已启用 ARM 加速，引擎已重启"); }); }}><span>ARM 加速</span><b>{capable ? (on ? "开" : "关") : "不支持"}</b></button>; })()}
+            </>}
+          </div>
+          {enginePackMissingFor(aiEngineChoice) && <div className="ai-engine-download-row">{enginePackDownloading ? <p className="helper">{aiPackProgress && aiPackProgress.totalBytes > 0 ? `正在下载 rapfi 引擎包… ${Math.floor((aiPackProgress.receivedBytes / aiPackProgress.totalBytes) * 100)}%（${(aiPackProgress.receivedBytes / 1048576).toFixed(1)} / ${(aiPackProgress.totalBytes / 1048576).toFixed(1)}MB），下载完成后自动生效` : "正在连接下载源…（下载完成后自动生效，无需重启）"}</p> : <button type="button" className="primary-button" onClick={() => { setEnginePackDownloading(true); setAiPackProgress(null); downloadEnginePack((next) => setAiPackProgress(next)).then(() => setToast("rapfi 引擎包下载完成，已自动生效")).catch((error) => setToast(error instanceof Error ? error.message : "引擎包下载失败")).finally(() => { setEnginePackDownloading(false); setAiPackProgress(null); }); }}><Download size={16}/>立即下载 rapfi 引擎包（38.4MB）</button>}</div>}
+        </section>
+        </details>
 
         {aiFloatPanel && <div className="ai-float-wrap" role="dialog" aria-modal="true">
           <div className="ai-float-backdrop" onClick={() => setAiFloatPanel(null)} />
@@ -11566,7 +11633,11 @@ export default function App() {
          busy={dynamicNavigationBusy}
          readOnly={false}
          branchNameOverrides={reviewBranchNames[viewDocument.id] || {}}
-         onLocate={selectTreeNode}
+         onLocate={(id) => {
+           selectTreeNode(id);
+           const move = viewDocument.nodes[id]?.move;
+           if (id !== currentId && move && !isPartialDocument(viewDocument)) setToast(`已切换到 ${coordinateName(move, viewDocument.metadata.boardSize)}`);
+         }}
          onFlowJump={previewTreeNode}
          onCreateBranch={createBranchFromTree}
          onRenameBranch={renameTreeBranch}
@@ -11583,7 +11654,7 @@ export default function App() {
          onDeleteBookmark={deleteTreeBookmark}
        /></div>}
        {sheet === "branches" && <div className="sheet-body"><div className="support-row"><b>分支操作已并入棋谱树</b><span>在树中点选节点即可切换、创建、复制、重命名或删除分支。</span></div><button className="primary-button" onClick={() => setSheet("tree")}><ListTree/>打开棋谱树</button></div>}
-      {sheet === "save" && <div className="sheet-body form-grid save-sheet"><label>保存名称<input autoFocus value={viewDocument.metadata.title} onChange={(event) => updateMetadata({ title: event.target.value })}/></label><div className="save-destination" role="tablist" aria-label="保存类型"><button className={saveDestination === "records" ? "selected" : ""} onClick={() => { setSaveDestination("records"); setSaveFolder(libraryFolders.recordFolders[0] || "未分类"); }} role="tab">棋谱</button><button className={saveDestination === "puzzles" ? "selected" : ""} onClick={() => { setSaveDestination("puzzles"); setSaveFolder(libraryFolders.puzzleFolders[0] || "我的题库"); }} role="tab">题库</button></div><label>保存到分组<select value={saveFolder} onChange={(event) => setSaveFolder(event.target.value)}>{folderOptions(saveDestination === "records" ? libraryFolders.recordFolders : libraryFolders.puzzleFolders)}</select></label>{saveDestination === "puzzles" && <><label>存到哪个题集<select value={savePuzzleTarget} onChange={(event) => setSavePuzzleTarget(event.target.value)}><option value="">新建题集（用上面的分组名）</option>{puzzleCollections.filter((collection) => !hiddenPuzzleCollectionIds.includes(collection.id)).map((collection) => <option key={collection.id} value={collection.id}>{collection.title}（{collection.puzzles.length} 道）</option>)}</select></label><p className="helper">将当前局面保存为一道练习题，保留当前棋盘上的全部棋子。选一个已有题集就加进去，不选则按分组名新建。</p></>}<details className="save-info-disclosure"><summary><span><b>编辑棋谱信息</b><small>棋手、赛事、规则与开局设置</small></span><ChevronDown/></summary><div className="save-info-content form-grid"><MetadataFields metadata={viewDocument.metadata} onChange={updateMetadata}/></div></details><button className="primary-button" onClick={() => { void confirmSave(); }}><Save/>确认保存</button>{saveDestination !== "puzzles" && <button className="secondary-button" onClick={() => { createModificationCopyHere(); setSheet(null); setToast("已另存为「修改副本」，棋谱库里那份原谱保持不变"); }}><Copy/>创建修改副本</button>}{saveDestination !== "puzzles" && <p className="helper">「确认保存」写回这份棋谱本身；「创建修改副本」把当前盘面存成棋谱库里另一份独立的「· 修改副本」，原谱一个字都不动。改的是别人给的谱、又不确定要不要留时，用后者。</p>}</div>}
+      {sheet === "save" && <div className="sheet-body form-grid save-sheet"><label>保存名称<input autoFocus value={viewDocument.metadata.title} onChange={(event) => updateMetadata({ title: event.target.value })}/></label><div className="save-destination" role="tablist" aria-label="保存类型"><button className={saveDestination === "records" ? "selected" : ""} onClick={() => { setSaveDestination("records"); setSaveFolder(libraryFolders.recordFolders[0] || "未分类"); }} role="tab">棋谱</button><button className={saveDestination === "puzzles" ? "selected" : ""} onClick={() => { setSaveDestination("puzzles"); setSaveFolder(libraryFolders.puzzleFolders[0] || "我的题库"); }} role="tab">题库</button></div><label>保存到分组<select value={saveFolder} onChange={(event) => setSaveFolder(event.target.value)}>{folderOptions(saveDestination === "records" ? libraryFolders.recordFolders : libraryFolders.puzzleFolders)}</select></label>{saveDestination === "puzzles" && <><label>存到哪个题集<select value={savePuzzleTarget} onChange={(event) => setSavePuzzleTarget(event.target.value)}><option value="">新建题集（用上面的分组名）</option>{puzzleCollections.filter((collection) => !hiddenPuzzleCollectionIds.includes(collection.id)).map((collection) => <option key={collection.id} value={collection.id}>{collection.title}（{collection.puzzles.length} 道）</option>)}</select></label><p className="helper">将当前局面保存为一道练习题，保留当前棋盘上的全部棋子。选一个已有题集就加进去，不选则按分组名新建。</p></>}<details className="save-info-disclosure"><summary><span><b>编辑棋谱信息</b><small>棋手、赛事、规则与开局设置</small></span><ChevronDown/></summary><div className="save-info-content form-grid"><MetadataFields metadata={viewDocument.metadata} onChange={updateMetadata}/></div></details><button className="primary-button" onClick={() => { void confirmSave(); }}><Save/>确认保存</button>{saveDestination !== "puzzles" && <button className="secondary-button" onClick={() => { if (!createModificationCopyHere()) return; setSheet(null); setToast("已另存为「修改副本」，棋谱库里那份原谱保持不变"); }}><Copy/>创建修改副本</button>}{saveDestination !== "puzzles" && <p className="helper">「确认保存」写回这份棋谱本身；「创建修改副本」把当前盘面存成棋谱库里另一份独立的「· 修改副本」，原谱一个字都不动。改的是别人给的谱、又不确定要不要留时，用后者。</p>}</div>}
       {sheet === "metadata" && <div className="sheet-body form-grid"><MetadataFields metadata={viewDocument.metadata} onChange={updateMetadata}/><button className="primary-button" onClick={() => setSheet(null)}><Save/>保存信息</button></div>}
       {sheet === "import" && <div className="sheet-body import-options"><button className="import-choice" onClick={() => { setSheet(null); if (mode === "puzzle") puzzleFileInput.current?.click(); else singleFileInput.current?.click(); }}><span className="format-icon"><Download/></span><div><b>{mode === "puzzle" ? "导入题库文件" : "导入棋谱文件"}</b><small>{mode === "puzzle" ? "puzzles 题库对象、连续坐标串、二维 JSON 数组" : "SGF、LIB、JSON、POS 等格式；题库 JSON 会自动识别"}</small></div><ChevronRight/></button><button className="import-choice" onClick={() => setSheet("coordinateCode")}><span className="format-icon"><ClipboardPaste/></span><div><b>粘贴坐标代码</b><small>把一串坐标直接变成棋谱，例如 H8 I9 H10 或 h8i9h10</small></div><ChevronRight/></button><button className="import-choice" onClick={() => { setSheet(null); openImageImportPicker(); }}><span className="format-icon json"><Download/></span><div><b>图片识谱</b><small>自动定位网格识别棋子与颜色；棋子印有手序（手数）的图，识别后可点「复原手序-本地 / 复原手序-云端」重建落子顺序</small></div><ChevronRight/></button>{enhancementSettings.importShelf && recentImports.length > 0 && <section className="recent-imports" aria-label="最近导入"><div className="recent-imports-heading"><b>最近导入</b><small>棋谱 / 题库 / 图片识谱 / 坐标代码，保留最近 5 条</small></div><div className="recent-import-list">{recentImports.map((entry) => <button key={entry.id} className="recent-import-item" onClick={() => { void reopenRecentImport(entry); }} aria-label={`重新打开 ${entry.name}`}><span className="recent-import-icon">{entry.kind === "puzzle" ? "题" : entry.kind === "image" ? "图" : entry.kind === "coordinate" ? "坐" : entry.kind === "online" ? "线" : "谱"}</span><span className="recent-import-copy"><b title={entry.name}>{entry.name}</b><small>{entry.kind === "puzzle" ? "题库" : entry.kind === "image" ? "图片识谱" : entry.kind === "coordinate" ? "坐标代码" : entry.kind === "online" ? "在线棋谱" : "棋谱"} · {entry.available ? "可一键重开" : "文件较大，请重新选择"}</small></span><ChevronRight size={16}/></button>)}</div></section>}{mode === "puzzle" && <p className="helper">题库 JSON 可使用 puzzles 包装格式：每题支持 stones 连续坐标串，或 blackStones / whiteStones 分色坐标串；也兼容旧格式的“坐标,颜色编号”二维数组。side 会作为题目先手读取，空题会跳过。</p>}{mode !== "puzzle" && <p className="helper">图片识谱会自动定位网格并识别棋子颜色。识别后请快速核对一遍，题库 JSON 选择后会自动转入题库。</p>}</div>}
       {sheet === "coordinateCode" && <CoordinateCodePanel defaultBoardSize={viewDocument.metadata.boardSize || 15} onCancel={() => setSheet(null)} onNotice={setToast} onApply={applyCoordinateCode}/>}

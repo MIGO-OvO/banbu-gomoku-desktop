@@ -507,3 +507,15 @@ html[data-theme="dark"] .duel-confirm-actions .danger{background:#3a2a28;border-
   box-shadow: 0 10px 26px #00000024;
   cursor: pointer;
 }
+
+.duel-info{display:contents}
+
+.ai-advanced { min-width: 0; border-top: 1px solid var(--line) }
+.ai-advanced summary { padding: 12px 4px; cursor: pointer; color: var(--green); font-size: 13px; font-weight: 700 }
+.duel-info .desktop-engine-card { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere }
+.duel-info progress { width: 100%; accent-color: var(--green) }
+
+@media (max-height: 660px) {
+  .sheet-body.ai-game-setup { gap: 4px }
+  .ai-advanced summary { padding-block: 8px }
+}

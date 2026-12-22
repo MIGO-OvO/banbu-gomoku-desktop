@@ -12,7 +12,7 @@ import { readThemeIds, runThemeMatrix, sampleManyScript, weakThemes } from "./li
 //  D7 一屏装完：360×640 / 392×720 / 412×900 三个视口下弹窗内容不得溢出（≤2px 容差）
 // 用法：BANBU_URL=http://localhost:5193 node scripts/ui-ai-setup-dialog-check.mjs
 const url = process.env.BANBU_URL || "http://localhost:5193/";
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH });
 const context = await browser.newContext({ viewport: { width: 392, height: 852 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
 const page = await context.newPage();
 const errors = [];
@@ -106,6 +106,7 @@ check("D6d 引擎状态并进标题行，不再单占一格", Boolean(tune?.stat
 // `color(srgb …)`，解析失败后退化到半透明遮罩上比，量出 3.01 这种假故障。
 // scripts/lib/theme-matrix.mjs 正是为这个坑写的（认 color(srgb)、逐层合成底色），直接用。
 {
+  await page.locator(".ai-advanced summary").click();
   const themeIds = await readThemeIds(page);
   const selectors = [".ai-tune-memory > span", ".ai-tune-memory output", ".ai-tune-switch > span", ".ai-tune-switch > b", ".ai-engine-status > small"];
   const rows = await runThemeMatrix(page, themeIds, () => page.evaluate(sampleManyScript(selectors)));
