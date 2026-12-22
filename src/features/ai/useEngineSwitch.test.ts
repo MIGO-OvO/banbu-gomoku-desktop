@@ -52,6 +52,7 @@ describe("useEngineSwitch", () => {
       });
       getApi().setEngineSwitchMinimizedState(true);
       getApi().handleEngineLoadingEvent({ engine: "kata", percent: 65, label: "首次 OpenCL 显卡调优中" });
+      getApi().handleEngineLoadingEvent({ engine: "kata", percent: 30, label: "正在启动" });
     });
 
     expect(getApi().engineSwitchMinimized).toBe(true);

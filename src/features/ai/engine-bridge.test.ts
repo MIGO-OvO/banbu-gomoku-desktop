@@ -168,6 +168,60 @@ describe("原生引擎桥的生命周期", () => {
     void createEngineWorker;
   });
 
+  it("调优时更换 worker，后续对局沿用同一次启动，迟到的日志不会恢复进度条", async () => {
+    const api = await import("./native-engine");
+    const { engineLoadStore } = await import("./engine-load-store");
+    const ready: boolean[] = [];
+    const unsubscribe = api.subscribeKataProcessReady(value => ready.push(value));
+    const warm = makeWorker();
+    const detach = api.attachKataEngineBridge(warm as unknown as Worker);
+    warm.deliver({ type: "kata-start", skipCalibrate: true });
+    await flush();
+    const log = (line: string) => currentKata.emit("stdout", { line });
+    log("Tuning xGemmDirect");
+    expect(api.isKataProcessStarting()).toBe(true);
+    expect(engineLoadStore.getSnapshot()?.phase).toBe("tuning-opencl");
+    detach();
+    const game = makeWorker();
+    const detachGame = api.attachKataEngineBridge(game as unknown as Worker);
+    game.deliver({ type: "kata-start", skipCalibrate: true });
+    await flush();
+    expect(game.posted.some(m => m.type === "kata-ready")).toBe(false);
+    expect(engineLoadStore.getSnapshot()?.phase).toBe("tuning-opencl");
+    log("GTP ready, beginning main protocol loop");
+    await flush();
+    game.deliver({ type: "kata-start", skipCalibrate: true });
+    await flush();
+    log("Tuning global pooling strides");
+    expect(engineLoadStore.getSnapshot()).toBeNull();
+    expect(ready).toEqual([false, true]);
+    expect(api.isKataProcessStarting()).toBe(false);
+    expect(game.posted.filter(m => m.type === "kata-ready")).toHaveLength(2);
+    expect(currentKata.start).toHaveBeenCalledTimes(1);
+    expect(currentKata.prepare).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    detachGame();
+  });
+
+  it("调优持续有进度时继续等待，停止输出后仍能超时", async () => {
+    const api = await import("./native-engine");
+    const worker = makeWorker();
+    const detach = api.attachKataEngineBridge(worker as unknown as Worker);
+    vi.useFakeTimers();
+    try {
+      worker.deliver({ type: "kata-start", skipCalibrate: true });
+      await vi.advanceTimersByTimeAsync(50_000);
+      currentKata.emit("stdout", { line: "Tuning 30/104" });
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(worker.posted.some(m => m.type === "kata-start-failed")).toBe(false);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(worker.posted.some(m => m.type === "kata-start-failed")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      detach();
+    }
+  });
+
   it("并发 kata-start：进程只启动一次，标定只由一个 worker 跑", async () => {
     const kata = currentKata;
     const api = await import("./native-engine");
@@ -181,6 +235,8 @@ describe("原生引擎桥的生命周期", () => {
     await flush();
     await flush();
     // 单例进程只 spawn 一次
+    expect(kata.prepare).toHaveBeenCalledTimes(1);
+    expect(kata.listenerCount("stdout")).toBe(1);
     expect(kata.calls.filter((call) => call === "start").length).toBe(1);
     // 进程 spawn ≠ 就绪：必须等引擎打出 `GTP ready`（模型加载完）才发给 worker。
     // 此前只要 spawn 就宣布就绪，worker 在引擎还没读命令时开搜、烧完预算没落点，
@@ -242,7 +298,7 @@ describe("原生引擎桥的生命周期", () => {
     await flush();
     await flush();
     expect(later.posted.filter((m) => m.type === "kata-ready").length).toBe(1);
-    // **真正 spawn 只发生过一次**（后来者的 start() 是复用探测，spawned=false）
+    expect(kata.start).toHaveBeenCalledTimes(1);
     expect(kata.spawns).toBe(1);
     expect(later.posted.filter((m) => m.type === "kata-start-failed")).toEqual([]);
     detachFirst();

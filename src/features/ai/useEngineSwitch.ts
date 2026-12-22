@@ -147,6 +147,9 @@ export function useEngineSwitch({ onToast }: { onToast: (msg: string) => void })
     if (event.engine === "kata" && !event.done && isKataProcessReady()) return;
     const percent = Number(event.percent) || 0;
     const current = engineLoadStore.getSnapshot();
+    // 原生桥已发布新阶段时，忽略 worker 队列里较早的进度。
+    if (event.engine === "kata" && !event.done && current?.engine === "kata"
+      && current.phase !== "error" && percent < current.percent) return;
     engineLoadStore.publish(event.done ? null : {
       percent,
       label: String(event.label || ""),

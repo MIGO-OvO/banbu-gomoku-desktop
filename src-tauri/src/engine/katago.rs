@@ -714,11 +714,11 @@ async fn start_internal(
         .join("KataGoData")
         .to_string_lossy()
         .replace('\\', "/");
-    let override_cfg = if probe.active_backend == "opencl" {
-        format!("reportAnalysisWinratesAs=SIDETOMOVE,homeDataDir={home_data_dir},openclUseFP16=auto")
-    } else {
-        format!("reportAnalysisWinratesAs=SIDETOMOVE,homeDataDir={home_data_dir}")
-    };
+    // Match the first GTP boardsize command so it doesn't rebuild a 19x19 network.
+    let mut override_cfg = format!("defaultBoardSize=15,reportAnalysisWinratesAs=SIDETOMOVE,homeDataDir={home_data_dir}");
+    if probe.active_backend == "opencl" {
+        override_cfg.push_str(",openclUseFP16=auto");
+    }
 
     let mut cmd = Command::new(&binary);
     cmd.arg("gtp")

@@ -158,7 +158,7 @@ import { EngineSwitchOverlay, type EngineSwitchChannel, type EngineSwitchStatus 
 import { OverlayPattern } from "./ui/overlays/OverlayBrand";
 import { appearanceForSheet } from "./ui/overlays/overlay-appearance";
 import { ROOT_BACK_MESSAGE, useRootBackExit } from "./ui/overlays/useRootBackExit";
-import { createEngineWorker, isKataProcessReady, nativeEngineInfo, nativeEngineUsable, probeNativeEngine, probeNativeKataGo, refreshNativeKataGoProbe, setNativeDotprod, stopNativeEngine, stopNativeKataGo, subscribeNativeEngine, nativeKataGoInfo, kataDiag } from "./features/ai/native-engine";
+import { createEngineWorker, isKataProcessReady, isKataProcessStarting, nativeEngineInfo, nativeEngineUsable, probeNativeEngine, probeNativeKataGo, refreshNativeKataGoProbe, setNativeDotprod, stopNativeEngine, stopNativeKataGo, subscribeNativeEngine, nativeKataGoInfo, kataDiag } from "./features/ai/native-engine";
 import { KataTuning } from "./features/ai/KataTuning";
 import { IkatagoTuning } from "./features/ai/IkatagoTuning";
 import { loadKataMaxVisits, setKataRestartHandler } from "./features/ai/kata-settings";
@@ -1835,33 +1835,13 @@ export default function App() {
   // 以及连续补发却没把分析跑起来的次数（退避用，防止引擎彻底坏时每 1.5s 一次风暴）。
   const analysisIdleSinceRef = useRef<number>(0);
   const analysisKeepAliveStrikesRef = useRef<number>(0);
-  /**
-   * 这个 error 能不能算「旗舰引擎启动失败」？
-   *
-   * 不能只看「收到 error」：旗舰冷启动要 ~6 秒（进程 spawn + 3.4MB 模型 + ORT
-   * 初始化 + 4 轮标定），加载期出现的 error 大多是瞬态噪音——最典型的是
-   * 「进程已退出」的余波（上一次 spawn 被清扫/复用时的收尾），用户看到的却是
-   * 「启动失败，正在重试」，1 秒左右就弹一次，让人以为真坏了（用户 09-26 报）。
-   * 判据：**加载进度条还在跑（未到 100%）就继续等**，此时既不宣告失败、也不
-   * 停进程——让加载自然走完；只有「加载已完成却仍报错」才是真失败。
-   * 给足的时间由引擎侧的启动超时兜底（kata 40s，见 KATA_START_TIMEOUT_MS），
-   * 超时那一刻进度条会被收掉，之后的 error 自然按真失败处理。
-   */
-  const isKataLoadInFlight = () => {
-    const load = engineLoadStore.getSnapshot();
-    return load !== null && load.percent < 100;
-  };
-  // 加载期宽限的重投次数上限：防止「报错→等 800ms→重投」在引擎始终不就绪时
-  // 无限自旋。过几轮后进度条通常已被引擎侧超时收掉，下面的真失败分支自会接手；
-  // 这里再兜一层，确保宽限最多 5 次（≈4 秒）就交还给正常的失败/重试链路。
-  // 加载期宽限：不再用「次数」而用**时间**——引擎侧的启动超时已放宽到 90s
-  // （见 rapfi-worker.js 的 KATA_START_TIMEOUT_MS），App 侧的宽限必须跟它同量级，
-  // 否则「次数用完」又会抢在引擎真正就绪之前宣告失败。这里给 85s（略短于引擎
-  // 超时，让引擎先自己收尾进度条），期间收到 error 一律视为瞬态噪音、继续等。
+  // 启动中的超时由原生桥按调优进度判断，避免对局和分析的重试中断同一轮启动。
   const kataLoadGraceUntilRef = useRef(0);
   const KATA_LOAD_GRACE_MS = 85000;
   const takeKataLoadGrace = () => {
-    if (!isKataLoadInFlight()) return false;
+    if (isKataProcessStarting()) return true;
+    const load = engineLoadStore.getSnapshot();
+    if (!load || load.engine !== "kata" || load.phase === "error" || load.percent >= 100) return false;
     const now = Date.now();
     if (kataLoadGraceUntilRef.current === 0) kataLoadGraceUntilRef.current = now + KATA_LOAD_GRACE_MS;
     return now < kataLoadGraceUntilRef.current;

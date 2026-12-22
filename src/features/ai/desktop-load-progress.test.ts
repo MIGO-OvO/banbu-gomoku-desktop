@@ -31,6 +31,10 @@ describe("desktop engine load progress", () => {
     expect(engineLoadStore.getSnapshot()).toBeNull();
   });
 
+  it("does not mistake a cached tuning file for a new tuning run", () => {
+    expect(parseKataStderrProgress("Loaded tuning parameters from: C:/KataGoData/opencltuning/tune11_gpugfx1201_x20_y20_c384_mv102.txt")).toBeNull();
+  });
+
   it("parses real KataGo OpenCL tuning stderr lines into granular progress", () => {
     expect(parseKataStderrProgress("KataGo v1.12.4")).toMatchObject({ phase: "model", percent: 34 });
     const stage1 = parseKataStderrProgress("Tuning xGemmDirect for 1x1 convolutions and matrix mult");
