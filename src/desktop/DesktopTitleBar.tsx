@@ -265,8 +265,8 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
                 type="button"
                 className="desktop-bar-btn"
                 onClick={onOpenCapture}
-                title="多窗口抓图录题 (Ctrl+Shift+C)"
-                aria-label="打开多窗口抓图录题"
+                title="窗口监控与抓图录题 (Ctrl+Shift+C)"
+                aria-label="打开窗口监控与抓图录题"
               >
                 <Camera size={15} aria-hidden="true" />
               </button>

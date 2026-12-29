@@ -837,6 +837,38 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
   font-size: 12.5px;
 }
 
+.desk-cap-toolbar .desk-cap-monitor:not(:disabled) {
+  color: var(--paper);
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.desk-cap-toolbar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.desk-cap-live {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.desk-cap-live b {
+  color: var(--green);
+  font-size: 14px;
+}
+
+.desk-cap-board {
+  flex: none;
+  width: 100%;
+  color: var(--ink);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--green) 8%, var(--paper));
+}
+
 .desk-cap-body {
   flex: 1;
   min-height: 0;
@@ -845,6 +877,7 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
 }
 
 .desk-cap-stage {
+  container-type: size;
   position: relative;
   display: flex;
   align-items: center;
@@ -879,7 +912,7 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
 .desk-cap-canvas-wrap img {
   display: block;
   max-width: 100%;
-  max-height: 540px;
+  max-height: 100cqh;
   object-fit: contain;
   user-select: none;
 }

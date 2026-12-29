@@ -100,10 +100,10 @@ export function DesktopSidebar({
           type="button"
           className="desk-nav-item desk-nav-item--capture"
           onClick={onOpenCapture}
-          title="多窗口抓图录入残局题 (Ctrl+Shift+C)"
+          title="窗口监控与抓图录题 (Ctrl+Shift+C)"
         >
           <Camera size={18} aria-hidden="true" />
-          <span>抓题</span>
+          <span>识盘</span>
         </button>
 
         <button

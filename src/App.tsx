@@ -11179,7 +11179,7 @@ export default function App() {
           { id: "mode-puzzle", group: "工作模式", label: "切换到残局做题", hint: "题库练习与错题攻克", icon: <PuzzleIcon size={14} />, run: () => { setTab("record"); switchMode("puzzle"); } },
           { id: "tab-duel", group: "工作模式", label: "打开人机对弈", hint: "AI 对战、VCF 挑战与棋钟", icon: <Swords size={14} />, run: () => setTab("duel") },
           { id: "tab-library", group: "工作模式", label: "打开棋谱与题库", hint: "管理本地棋谱、题集与回收站", icon: <Library size={14} />, run: () => setTab("library") },
-          { id: "capture-win", group: "抓图与录入", label: "多窗口抓图录入残局题", hint: "枚举桌面窗口 / 全屏抓图 / 框选直入题库", shortcut: "Ctrl+Shift+C", icon: <Camera size={14} />, run: () => { setCaptureInitialFile(null); setCaptureDialogOpen(true); } },
+          { id: "capture-win", group: "抓图与录入", label: "窗口监控与抓图录题", hint: "实时识盘 / 全屏抓图 / 框选录入题库", shortcut: "Ctrl+Shift+C", icon: <Camera size={14} />, run: () => { setCaptureInitialFile(null); setCaptureDialogOpen(true); } },
           { id: "import-coord", group: "抓图与录入", label: "粘贴坐标代码建谱", hint: "H8 I9 H10 格式快速录入", icon: <ClipboardPaste size={14} />, run: () => setSheet("coordinateCode") },
           { id: "import-file", group: "抓图与录入", label: "导入棋谱或题库文件", hint: "SGF / LIB / JSON / POS / ZIP", icon: <Download size={14} />, run: openImportSheet },
           { id: "ai-toggle", group: "AI 与引擎", label: enhancementSettings.analysisAuto ? "暂停 AI 实时分析" : "开启 AI 实时分析", shortcut: "A", icon: <Sparkles size={14} />, run: () => { setTab("record"); setDockPanel("analysis"); toggleAnalysis(!enhancementSettings.analysisAuto); } },

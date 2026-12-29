@@ -4,6 +4,7 @@ use serde::Serialize;
 #[serde(rename_all = "camelCase")]
 pub struct CaptureWindowInfo {
     pub hwnd: isize,
+    pub pid: u32,
     pub title: String,
     pub width: i32,
     pub height: i32,
@@ -14,14 +15,22 @@ pub struct CaptureWindowInfo {
 #[serde(rename_all = "camelCase")]
 pub struct CapturedImageResult {
     pub data_url: String,
+    pub frame_id: Option<String>,
     pub width: i32,
     pub height: i32,
 }
 
+#[derive(serde::Deserialize)]
+pub struct WindowMonitor {
+    pid: u32,
+    previous: Option<String>,
+}
+
 #[cfg(windows)]
 mod win_impl {
-    use super::{CaptureWindowInfo, CapturedImageResult};
+    use super::{CaptureWindowInfo, CapturedImageResult, WindowMonitor};
     use std::ffi::OsString;
+    use std::hash::{DefaultHasher, Hash, Hasher};
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Gdi::{
@@ -89,6 +98,7 @@ mod win_impl {
         }
         state.windows.push(CaptureWindowInfo {
             hwnd: hwnd as isize,
+            pid,
             title,
             width,
             height,
@@ -161,15 +171,27 @@ mod win_impl {
 
         CapturedImageResult {
             data_url: format!("data:image/bmp;base64,{}", base64_encode(&bmp)),
+            frame_id: None,
             width,
             height,
         }
     }
 
-    pub fn capture_window(hwnd_raw: isize) -> Result<CapturedImageResult, String> {
+    pub fn capture_window(
+        hwnd_raw: isize,
+        monitor: Option<WindowMonitor>,
+    ) -> Result<Option<CapturedImageResult>, String> {
         let hwnd = hwnd_raw as HWND;
         unsafe {
-            if IsIconic(hwnd) != 0 {
+            if let Some(target) = &monitor {
+                let mut pid = 0;
+                if GetWindowThreadProcessId(hwnd, &mut pid) == 0 || pid != target.pid {
+                    return Err("目标窗口已关闭，请刷新列表后重新选择。".into());
+                }
+                if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
+                    return Ok(None);
+                }
+            } else if IsIconic(hwnd) != 0 {
                 return Err("目标窗口已最小化，请先还原该窗口后再抓取。".to_string());
             }
             let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
@@ -186,12 +208,12 @@ mod win_impl {
             let bitmap = CreateCompatibleBitmap(screen_dc, width, height);
             let old_obj = SelectObject(mem_dc, bitmap);
 
-            // Try PrintWindow with PW_RENDERFULLCONTENT first (captures obscured/HW windows),
-            // then fall back to BitBlt from screen coordinates.
-            let printed = PrintWindow(hwnd, mem_dc, PW_RENDERFULLCONTENT) != 0;
-            if !printed {
-                let _ = BitBlt(mem_dc, 0, 0, width, height, screen_dc, rect.left, rect.top, SRCCOPY);
-            }
+            // Only a one-off screenshot may fall back to pixels from overlapping windows.
+            let captured = !old_obj.is_null()
+                && (PrintWindow(hwnd, mem_dc, PW_RENDERFULLCONTENT) != 0
+                    || (monitor.is_none()
+                        && BitBlt(mem_dc, 0, 0, width, height, screen_dc, rect.left, rect.top, SRCCOPY) != 0));
+            SelectObject(mem_dc, old_obj);
 
             let row_stride = ((width * 3 + 3) & !3) as usize;
             let mut buf = vec![0u8; row_stride * (height as usize)];
@@ -221,15 +243,32 @@ mod win_impl {
                 DIB_RGB_COLORS,
             );
 
-            SelectObject(mem_dc, old_obj);
             DeleteObject(bitmap);
             DeleteDC(mem_dc);
             ReleaseDC(std::ptr::null_mut(), screen_dc);
 
-            if rows == 0 {
+            if !captured || rows != height {
                 return Err("窗口图像读取失败。".to_string());
             }
-            Ok(encode_bmp_data_url(width, height, &buf))
+            let frame_id = if let Some(target) = monitor {
+                let mut hash = DefaultHasher::new();
+                (width, height, &buf).hash(&mut hash);
+                let id = hash.finish().to_string();
+                if target.previous.as_ref() == Some(&id) {
+                    return Ok(Some(CapturedImageResult {
+                        data_url: String::new(),
+                        width,
+                        height,
+                        frame_id: Some(id),
+                    }));
+                }
+                Some(id)
+            } else {
+                None
+            };
+            let mut frame = encode_bmp_data_url(width, height, &buf);
+            frame.frame_id = frame_id;
+            Ok(Some(frame))
         }
     }
 
@@ -301,16 +340,19 @@ pub async fn capture_list_windows() -> Result<Vec<CaptureWindowInfo>, String> {
 }
 
 #[tauri::command]
-pub async fn capture_window_image(hwnd: isize) -> Result<CapturedImageResult, String> {
+pub async fn capture_window_image(
+    hwnd: isize,
+    monitor: Option<WindowMonitor>,
+) -> Result<Option<CapturedImageResult>, String> {
     #[cfg(windows)]
     {
-        tauri::async_runtime::spawn_blocking(move || win_impl::capture_window(hwnd))
+        tauri::async_runtime::spawn_blocking(move || win_impl::capture_window(hwnd, monitor))
             .await
             .map_err(|e| format!("窗口捕获任务异常: {e}"))?
     }
     #[cfg(not(windows))]
     {
-        let _ = hwnd;
+        let _ = (hwnd, monitor);
         Err("当前平台暂不支持窗口截图".to_string())
     }
 }
@@ -326,5 +368,37 @@ pub async fn capture_screen_image() -> Result<CapturedImageResult, String> {
     #[cfg(not(windows))]
     {
         Err("当前平台暂不支持屏幕截图".to_string())
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn monitor_own_test_window() {
+    use std::ptr::null_mut;
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    unsafe {
+        let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, windows_sys::w!("STATIC"),
+            windows_sys::w!("Monitor sample"), WS_POPUP | WS_VISIBLE,
+            -8000, -8000, 340, 280, null_mut(), null_mut(), null_mut(), null_mut());
+        assert!(!hwnd.is_null());
+        let read = |pid, previous| {
+            win_impl::capture_window(hwnd as isize, Some(WindowMonitor { pid, previous }))
+        };
+        let pid = std::process::id();
+        assert!(read(pid + 1, None).is_err());
+        let first = read(pid, None).unwrap().unwrap();
+        assert!(first.data_url.starts_with("data:image/bmp;base64,Qk"));
+        assert_eq!((first.width, first.height), (340, 280));
+        let unchanged = read(pid, first.frame_id.clone()).unwrap().unwrap();
+        assert!(unchanged.data_url.is_empty());
+        SetWindowTextW(hwnd, windows_sys::w!("Changed"));
+        let changed = read(pid, first.frame_id).unwrap().unwrap();
+        assert!(!changed.data_url.is_empty());
+        ShowWindow(hwnd, SW_HIDE);
+        assert!(read(pid, None).unwrap().is_none());
+        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        assert!(read(pid, None).unwrap().is_some());
+        DestroyWindow(hwnd);
+        assert!(read(pid, None).is_err());
     }
 }

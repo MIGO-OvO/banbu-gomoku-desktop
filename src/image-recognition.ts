@@ -7,6 +7,8 @@ import { classifyCells, readDigitCandidates } from "./features/record/model-infe
 
 export interface RecognizeOptions {
   skipMoveOrder?: boolean;
+  /** 窗口监控允许空盘，但必须检测到真实网格。 */
+  live?: boolean;
   roi?: BoardRoi;
   parallel?: boolean;
   digitReader?: DigitReader;
@@ -134,6 +136,7 @@ const loadRasterImage = async (file: File): Promise<{ image: RasterImage; revoke
       // Some WebViews reject createImageBitmap for screenshots. Fall back to <img>.
     }
   }
+  if (typeof Image === "undefined") throw new Error("无法解码窗口画面");
   const url = URL.createObjectURL(file);
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
     const element = new Image();
@@ -2263,11 +2266,7 @@ const detectGridUncached = async (
   }
   // Phase-seeded combs carry no honest one-dimensional coverage, so validate
   // the selected window by its measured per-axis evidence instead.
-  if (!selected
-    || selected.window.rowContinuity < 0.68
-    || selected.window.columnContinuity < 0.68
-    || selected.window.validRowCount < boardSize - 1
-    || selected.window.validColumnCount < boardSize - 1) return null;
+  if (!selected || !hasGridLines(selected.window, boardSize)) return null;
   return {
     originX: selected.column.origin,
     originY: selected.row.origin,
@@ -2280,6 +2279,10 @@ const detectGridUncached = async (
     ),
   };
 };
+
+const hasGridLines = (window: GridWindowQuality, size: number) =>
+  window.rowContinuity >= 0.68 && window.columnContinuity >= 0.68
+  && window.validRowCount >= size - 1 && window.validColumnCount >= size - 1;
 
 const meanPatchGray = (image: SampledImage, x: number, y: number, radius: number, excludeRadius = 0) => {
   const { gray, width, height } = image;
@@ -4503,7 +4506,9 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
     const scale = longSide > 1600 ? 1600 / longSide : Math.max(1, 320 / longSide);
     const canvasWidth = Math.max(1, Math.round(sourceWidth * scale));
     const canvasHeight = Math.max(1, Math.round(sourceHeight * scale));
-    const canvas = document.createElement("canvas");
+    const canvas = typeof document === "undefined"
+      ? new OffscreenCanvas(canvasWidth, canvasHeight)
+      : document.createElement("canvas");
     canvas.width = canvasWidth;
     canvas.height = canvasHeight;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -4606,6 +4611,10 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
       if (originX < 0 || originY < 0) return null;
       if (originX + (boardSize - 1) * spacingX >= canvasWidth) return null;
       if (originY + (boardSize - 1) * spacingY >= canvasHeight) return null;
+      if (opts.live) {
+        const current = scoreGridWindow(sampled, originX, originY, spacingX, spacingY, boardSize);
+        if (!current || !hasGridLines(current, boardSize) || current.strokeBeyondSides > 0) return null;
+      }
       return { originX, originY, spacingX, spacingY, quality: 1 };
     })();
     let grid = reusedGrid ?? await detectGrid(sampled, boardSize, opts.roi, acc);
@@ -4613,6 +4622,7 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
     // 用户框选（ROI）存在时以框为中心生成网格——整屏截图（含状态栏/UI）在
     // 网格探测失败时，标准边距会落在页面中间的错误位置，框选直接救回。
     const fallback = !grid;
+    if (!grid && opts.live) throw new Error("未找到完整的 15 路棋盘。请让棋盘完整显示，或框选棋盘区域。");
     if (!grid) {
       if (opts.roi && opts.roi.w > 0 && opts.roi.h > 0) {
         const roiW = opts.roi.w * canvasWidth, roiH = opts.roi.h * canvasHeight;
@@ -4648,7 +4658,7 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
     // 与「顶线只是没测到」成立，靠现有信号无法区分，故作不动几何、只做透明：
     // 触发过校正就把这件事写进 note，让用户去核对行列。
     let phaseShifted = false;
-    if (!fallback && grid) {
+    if (!fallback && grid && !(opts.live && reusedGrid)) {
       const strengthAt = (fixed: number, alongX: boolean): number => {
         const span = alongX ? canvasWidth : canvasHeight;
         const inner = alongX ? canvasHeight : canvasWidth;
@@ -4957,7 +4967,7 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
       return true;
     });
 
-    if (!candidates.length) throw new Error("没有找到可靠棋子，请确保棋盘完整可见并提高图片清晰度");
+    if (!candidates.length && !opts.live) throw new Error("没有找到可靠棋子，请确保棋盘完整可见并提高图片清晰度");
 
     // Separate materials in RGB space, not luminance alone. Pink/teal kawaii
     // stones and blue/gold jewel stones can have overlapping brightness near
@@ -4967,9 +4977,9 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
     // correctly found stones to fill the quota.
     const sortedCandidates = candidates.slice().sort((left, right) => left.features.foregroundLight - right.features.foregroundLight);
     const lights = sortedCandidates.map((candidate) => candidate.features.foregroundLight);
-    const lightRange = lights[lights.length - 1] - lights[0];
     const clusteredPlayers = new Map<typeof candidates[number], Player>();
     if (candidates.length >= 2) {
+      const lightRange = lights[lights.length - 1] - lights[0];
       const seedCount = Math.max(1, Math.ceil(candidates.length * 0.2));
       const colorMedian = (items: typeof candidates): Rgb => [
         median(items.map((candidate) => candidate.features.foregroundColor[0])),
@@ -6022,7 +6032,7 @@ const FILL_DIGIT_SCORE_FLOOR = 0.15;
 
     moveOrderPerf.assignMs = Math.round((performance.now() - tAssign0) * 10) / 10;
     const occupied = candidates.length;
-    const confidence = Math.max(0.35, Math.min(0.99, (score / occupied) * (fallback ? 0.8 : 0.9 + grid.quality * 0.1)));
+    const confidence = occupied ? Math.max(0.35, Math.min(0.99, (score / occupied) * (fallback ? 0.8 : 0.9 + grid.quality * 0.1))) : grid.quality;
     // 黑白均衡修复（2026-09-11）：对局截图黑白差 ≤1，识别结果差 >2 几乎必然是
     // 误判（亮色 UI/文字→白、深色阴影/边框→黑）。把多数派中置信度最低的候选
     // 移除直到均衡——直接消掉「黑白数量不对等」现象；只在异常时触发，正常图

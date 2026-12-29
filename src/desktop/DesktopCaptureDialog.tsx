@@ -6,11 +6,14 @@ import {
   Monitor,
   Pin,
   PinOff,
+  Radio,
   RefreshCw,
+  Square,
   Upload,
   X,
 } from "lucide-react";
 import { recognizeBoardImage, type BoardRoi, type ImageRecognitionResult } from "../image-recognition";
+import { columnName } from "../game";
 import type { Puzzle, PuzzleCollection, PuzzleStone } from "../puzzles";
 import type { Cell, Player, RuleSet } from "../types";
 import {
@@ -18,6 +21,7 @@ import {
   captureWindowImage,
   dataUrlToImageFile,
   listCaptureWindows,
+  monitorWindow,
   setDesktopWindowTopmost,
   type CaptureWindowInfo,
 } from "./desktop-capture-bridge";
@@ -55,6 +59,9 @@ export function DesktopCaptureDialog({
 }: DesktopCaptureDialogProps) {
   const [windows, setWindows] = useState<CaptureWindowInfo[]>([]);
   const [selectedHwnd, setSelectedHwnd] = useState<number>(0);
+  const [monitor, setMonitor] = useState<CaptureWindowInfo | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [imageWindow, setImageWindow] = useState<CaptureWindowInfo | null>(null);
   const [topmost, setTopmost] = useState(false);
   const [imageUrl, setImageUrl] = useState<string>("");
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -67,8 +74,8 @@ export function DesktopCaptureDialog({
   const [editTool, setEditTool] = useState<"black" | "white" | "erase">("black");
   const [roiMode, setRoiMode] = useState(false);
   const [roi, setRoi] = useState<BoardRoi | null>(null);
+  const [draftRoi, setDraftRoi] = useState<BoardRoi | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
-  const [imageBox, setImageBox] = useState({ width: 0, height: 0 });
 
   // Endgame puzzle metadata
   const [target, setTarget] = useState<"puzzle" | "record">("puzzle");
@@ -80,56 +87,79 @@ export function DesktopCaptureDialog({
   const [prompt, setPrompt] = useState<string>("");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const imgRef = useRef<HTMLImageElement | null>(null);
+  const request = useRef(0);
   const roiDragRef = useRef<{ startX: number; startY: number } | null>(null);
   const prevUrlRef = useRef<string>("");
 
   const refreshWindows = useCallback(async () => {
     const list = await listCaptureWindows();
     setWindows(list);
-    if (list.length > 0 && !list.some((w) => w.hwnd === selectedHwnd)) {
-      setSelectedHwnd(list[0].hwnd);
-    }
-  }, [selectedHwnd]);
+    setSelectedHwnd((id) => list.some((w) => w.hwnd === id) ? id : list[0]?.hwnd ?? 0);
+  }, []);
+
+  const showImage = useCallback((file: File, name: string, source: CaptureWindowInfo | null) => {
+    if (prevUrlRef.current) URL.revokeObjectURL(prevUrlRef.current);
+    prevUrlRef.current = URL.createObjectURL(file);
+    setImageUrl(prevUrlRef.current);
+    setImageFile(file);
+    setImageName(name);
+    setImageWindow(source);
+  }, []);
+
+  const showPosition = useCallback((result: ImageRecognitionResult | null) => {
+    setRecognition(result);
+    setBoardSize(result?.boardSize ?? 15);
+    setBoard(result?.board ?? emptyBoard(15));
+    const cells = result?.board.flat() ?? [];
+    setFirstPlayer(cells.filter((c) => c === "black").length > cells.filter((c) => c === "white").length ? "white" : "black");
+  }, []);
 
   const runRecognition = useCallback(async (file: File, nextRoi: BoardRoi | null) => {
+    const id = ++request.current;
+    showPosition(null);
     setRecognizing(true);
     setErrorMsg("");
     try {
       const res = await recognizeBoardImage(file, 15, { roi: nextRoi ?? undefined });
-      setRecognition(res);
-      setBoardSize(res.boardSize || 15);
-      setBoard(res.board.map((row) => [...row]));
-      const blacks = res.board.flat().filter((c) => c === "black").length;
-      const whites = res.board.flat().filter((c) => c === "white").length;
-      setFirstPlayer(blacks > whites ? "white" : "black");
+      if (request.current === id) showPosition(res);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "识盘失败，请调整区域或更换截图。");
+      if (request.current === id) setErrorMsg(err instanceof Error ? err.message : "识盘失败，请调整区域或更换截图。");
     } finally {
-      setRecognizing(false);
+      if (request.current === id) setRecognizing(false);
     }
-  }, []);
+  }, [showPosition]);
 
-  const loadFile = useCallback((file: File, label?: string) => {
-    if (prevUrlRef.current.startsWith("blob:")) URL.revokeObjectURL(prevUrlRef.current);
-    const url = URL.createObjectURL(file);
-    prevUrlRef.current = url;
-    setImageUrl(url);
-    setImageFile(file);
-    setImageName(label || file.name.replace(/\.[^.]+$/, "") || "截图残局");
+  const loadFile = useCallback((file: File, label?: string, source: CaptureWindowInfo | null = null) => {
+    setMonitor(null);
+    showImage(file, label || file.name.replace(/\.[^.]+$/, "") || "截图残局", source);
     setRoi(null);
     setRoiMode(false);
     void runRecognition(file, null);
-  }, [runRecognition]);
+  }, [runRecognition, showImage]);
 
   useEffect(() => {
     if (!open) return;
     void refreshWindows();
+  }, [open, refreshWindows]);
+
+  useEffect(() => {
     if (collections.length > 0 && collectionId === "__capture_default__") {
       const existing = collections.find((c) => c.id === "desktop-captured-puzzles");
       if (existing) setCollectionId(existing.id);
     }
-  }, [open, refreshWindows, collections, collectionId]);
+  }, [collections, collectionId]);
+
+  useEffect(() => {
+    if (!open || !monitor) return;
+    return monitorWindow(monitor, roi, (file, response) => {
+      showImage(file, monitor.title.slice(0, 24), monitor);
+      showPosition("result" in response ? response.result : null);
+      setErrorMsg("error" in response ? response.error : "");
+    }, setPaused, (message) => {
+      setMonitor(null);
+      setErrorMsg(`监控已停止。${message}`);
+    });
+  }, [open, monitor, roi, showImage, showPosition]);
 
   useEffect(() => {
     if (open && initialFile) {
@@ -165,6 +195,7 @@ export function DesktopCaptureDialog({
   }, [open, loadFile, onClose]);
 
   useEffect(() => () => {
+    request.current++;
     if (prevUrlRef.current.startsWith("blob:")) URL.revokeObjectURL(prevUrlRef.current);
   }, []);
 
@@ -180,31 +211,31 @@ export function DesktopCaptureDialog({
     return { black, white, total: black + white };
   }, [board]);
 
-  const measureImg = () => {
-    const rect = imgRef.current?.getBoundingClientRect();
-    if (rect) setImageBox({ width: rect.width, height: rect.height });
-  };
-  const handleCaptureSelectedWindow = async () => {
-    if (!selectedHwnd) return;
+  const selectedWindow = windows.find((w) => w.hwnd === selectedHwnd);
+  const startMonitor = () => {
+    if (!selectedWindow) return;
+    if (imageWindow?.hwnd !== selectedHwnd || imageWindow.pid !== selectedWindow.pid) setRoi(null);
+    setRoiMode(false);
+    setPaused(false);
     setErrorMsg("");
-    try {
-      const targetWin = windows.find((w) => w.hwnd === selectedHwnd);
-      const res = await captureWindowImage(selectedHwnd);
-      const file = await dataUrlToImageFile(res.dataUrl, `${targetWin?.title || "window"}.bmp`);
-      loadFile(file, targetWin?.title?.slice(0, 24) || "窗口抓图");
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "窗口截图失败");
-    }
+    setImageUrl("");
+    setImageFile(null);
+    showPosition(null);
+    setMonitor(selectedWindow);
   };
 
-  const handleCaptureScreen = async () => {
+  const captureOnce = async (source: CaptureWindowInfo | null) => {
+    const id = ++request.current;
+    setRecognizing(true);
     setErrorMsg("");
     try {
-      const res = await captureScreenImage();
-      const file = await dataUrlToImageFile(res.dataUrl, "screen.bmp");
-      loadFile(file, "屏幕抓图");
+      const res = source ? await captureWindowImage(source.hwnd) : await captureScreenImage();
+      const file = await dataUrlToImageFile(res.dataUrl, source ? "window.bmp" : "screen.bmp");
+      if (request.current === id) loadFile(file, source?.title.slice(0, 24) || "屏幕抓图", source);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "屏幕截图失败");
+      if (request.current !== id) return;
+      setRecognizing(false);
+      setErrorMsg(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -239,13 +270,15 @@ export function DesktopCaptureDialog({
   };
 
   const handleOverlayPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (monitor) return;
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     if (roiMode) {
+      event.currentTarget.setPointerCapture(event.pointerId);
       const x = (event.clientX - rect.left) / rect.width;
       const y = (event.clientY - rect.top) / rect.height;
       roiDragRef.current = { startX: x, startY: y };
-      setRoi({ x, y, w: 0.01, h: 0.01 });
+      setDraftRoi(null);
       return;
     }
     const grid = recognition?.grid;
@@ -270,7 +303,7 @@ export function DesktopCaptureDialog({
     const cy = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
     const sx = roiDragRef.current.startX;
     const sy = roiDragRef.current.startY;
-    setRoi({
+    setDraftRoi({
       x: Math.min(sx, cx),
       y: Math.min(sy, cy),
       w: Math.max(0.02, Math.abs(cx - sx)),
@@ -281,9 +314,10 @@ export function DesktopCaptureDialog({
   const handleOverlayPointerUp = () => {
     if (!roiMode || !roiDragRef.current) return;
     roiDragRef.current = null;
-    if (imageFile && roi && roi.w > 0.05 && roi.h > 0.05) {
+    if (imageFile && draftRoi && draftRoi.w > 0.05 && draftRoi.h > 0.05) {
       setRoiMode(false);
-      void runRecognition(imageFile, roi);
+      setRoi(draftRoi);
+      void runRecognition(imageFile, draftRoi);
     }
   };
 
@@ -332,16 +366,19 @@ export function DesktopCaptureDialog({
   if (!open) return null;
 
   const grid = recognition?.grid;
-  const gridCanvas = recognition?.gridCanvas;
-  const toDisp = (cx: number, cy: number) => {
-    if (!gridCanvas?.width || !gridCanvas?.height) return { x: 0, y: 0 };
-    return {
-      x: (cx / gridCanvas.width) * imageBox.width,
-      y: (cy / gridCanvas.height) * imageBox.height,
-    };
-  };
-  const stepX = grid && gridCanvas?.width ? (grid.spacingX / gridCanvas.width) * imageBox.width : 0;
-  const stoneR = stepX > 0 ? Math.max(4, stepX * 0.44) : 6;
+  const imageBox = recognition?.gridCanvas ?? { width: 1000, height: 1000 };
+  const canSave = !monitor && !recognizing && stoneCounts.total > 0;
+  const last = boardSize - 1;
+  const position = grid && <>
+    {board.map((_, i) => (
+      <path key={i} d={`M${i} 0V${last}M0 ${i}H${last}`} strokeWidth={i === 0 || i === last ? 0.065 : 0.035} />
+    ))}
+    {board.flatMap((row, r) => row.map((cell, c) => cell && (
+      <circle key={`${r}-${c}`} cx={c} cy={r} r={0.44}
+        fill={cell === "black" ? "#191916" : "#faf8f3"}
+        stroke={cell === "black" ? "#fff" : "#292620"} strokeWidth={0.035} />
+    )))}
+  </>;
 
   return (
     <div
@@ -351,11 +388,11 @@ export function DesktopCaptureDialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="desk-cap-dialog" role="dialog" aria-modal="true" aria-label="多窗口抓图快速录入残局题">
+      <div className="desk-cap-dialog" role="dialog" aria-modal="true" aria-label="窗口监控与抓图录题">
         <header className="desk-cap-head">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Camera size={16} aria-hidden="true" />
-            <b>多窗口抓图 · 快速录入残局题</b>
+            <b>窗口监控与抓图录题</b>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button type="button" className="desk-chip-btn" onClick={() => { void handleToggleTopmost(); }}>
@@ -371,6 +408,7 @@ export function DesktopCaptureDialog({
         <div className="desk-cap-toolbar">
           <select
             aria-label="选择目标窗口"
+            disabled={!!monitor || recognizing}
             value={String(selectedHwnd)}
             onChange={(e) => setSelectedHwnd(Number(e.target.value))}
           >
@@ -384,16 +422,20 @@ export function DesktopCaptureDialog({
               ))
             )}
           </select>
-          <button type="button" className="desk-chip-btn" onClick={() => { void refreshWindows(); }} title="刷新窗口列表">
+          <button type="button" className="desk-chip-btn" disabled={!!monitor || recognizing} onClick={() => { void refreshWindows(); }} title="刷新窗口列表">
             <RefreshCw size={12} aria-hidden="true" />
           </button>
-          <button type="button" className="desk-chip-btn" disabled={!selectedHwnd} onClick={() => { void handleCaptureSelectedWindow(); }}>
+          <button type="button" className="desk-chip-btn desk-cap-monitor" disabled={!monitor && (!selectedWindow || recognizing)}
+            onClick={() => monitor ? setMonitor(null) : startMonitor()}>
+            {monitor ? <><Square size={12} fill="currentColor" />停止监控</> : <><Radio size={14} />开始监控</>}
+          </button>
+          <button type="button" className="desk-chip-btn" disabled={!selectedWindow || !!monitor || recognizing} onClick={() => { if (selectedWindow) void captureOnce(selectedWindow); }}>
             <Camera size={12} aria-hidden="true" />抓取窗口
           </button>
-          <button type="button" className="desk-chip-btn" onClick={() => { void handleCaptureScreen(); }}>
+          <button type="button" className="desk-chip-btn" disabled={!!monitor || recognizing} onClick={() => { void captureOnce(null); }}>
             <Monitor size={12} aria-hidden="true" />全屏抓图
           </button>
-          <button type="button" className="desk-chip-btn" onClick={() => fileInputRef.current?.click()}>
+          <button type="button" className="desk-chip-btn" disabled={!!monitor} onClick={() => fileInputRef.current?.click()}>
             <Upload size={12} aria-hidden="true" />选择图片
           </button>
           <input
@@ -411,11 +453,18 @@ export function DesktopCaptureDialog({
             <button
               type="button"
               className="desk-chip-btn"
-              onClick={() => setRoiMode((on) => !on)}
-              title="在图片上拖拽框选棋盘区域后重新识别"
+              disabled={recognizing}
+              onClick={() => { setMonitor(null); setDraftRoi(roi); setRoiMode((on) => !on); }}
+              title="框选后可重新开始监控同一窗口"
             >
-              <Eye size={12} aria-hidden="true" />{roiMode ? "拖拽框选棋盘中…" : "框选重识别"}
+              <Eye size={12} aria-hidden="true" />{monitor ? "停止并框选" : roiMode ? "取消框选" : "框选棋盘"}
             </button>
+          )}
+          {roi && !roiMode && !monitor && (
+            <button type="button" className="desk-chip-btn" disabled={recognizing} onClick={() => {
+              setRoi(null);
+              if (imageFile) void runRecognition(imageFile, null);
+            }}>清除框选</button>
           )}
         </div>
 
@@ -424,91 +473,89 @@ export function DesktopCaptureDialog({
             {!imageUrl ? (
               <div className="desk-cap-empty">
                 <ClipboardPaste size={28} aria-hidden="true" />
-                <p>从上方选择任意外部五子棋/直播/PDF 窗口抓取，或直接按 <b>Ctrl+V</b> 粘贴截图、选择本地图片。</p>
-                <small>抓取后自动识别棋子与网格，可一键录入残局题库。</small>
+                {monitor ? <p>{paused ? "等待窗口恢复显示" : "正在定位棋盘…"}</p> : <>
+                  <p>选择五子棋或直播窗口，点击“开始监控”，实时查看 15 路棋局。</p>
+                  <small>也可以单次抓图、按 <b>Ctrl+V</b> 粘贴截图或选择图片。</small>
+                </>}
               </div>
             ) : (
               <div className="desk-cap-canvas-wrap">
                 <img
-                  ref={imgRef}
                   src={imageUrl}
                   alt={imageName}
                   draggable={false}
                   style={{ opacity: viewMode === "result" ? 0.12 : 1 }}
-                  onLoad={measureImg}
                 />
-                {imageBox.width > 0 && (
-                  <svg
-                    className="desk-cap-overlay"
-                    viewBox={`0 0 ${Math.max(1, imageBox.width)} ${Math.max(1, imageBox.height)}`}
-                    onPointerDown={handleOverlayPointerDown}
-                    onPointerMove={handleOverlayPointerMove}
-                    onPointerUp={handleOverlayPointerUp}
-                  >
-                    {roi && roiMode && (
-                      <rect
-                        x={roi.x * imageBox.width}
-                        y={roi.y * imageBox.height}
-                        width={roi.w * imageBox.width}
-                        height={roi.h * imageBox.height}
-                        fill="rgba(54, 94, 75, 0.18)"
-                        stroke="#365e4b"
-                        strokeWidth={2}
-                        strokeDasharray="6 4"
-                      />
-                    )}
-                    {grid && viewMode !== "photo" && Array.from({ length: boardSize }, (_, i) => {
-                      const vt = toDisp(grid.originX + i * grid.spacingX, grid.originY);
-                      const vb = toDisp(grid.originX + i * grid.spacingX, grid.originY + (boardSize - 1) * grid.spacingY);
-                      const hl = toDisp(grid.originX, grid.originY + i * grid.spacingY);
-                      const hr = toDisp(grid.originX + (boardSize - 1) * grid.spacingX, grid.originY + i * grid.spacingY);
-                      return (
-                        <g key={`gl-${i}`} stroke="rgba(54,94,75,0.5)" strokeWidth={i === 0 || i === boardSize - 1 ? 1.5 : 0.8}>
-                          <line x1={vt.x} y1={vt.y} x2={vb.x} y2={vb.y} />
-                          <line x1={hl.x} y1={hl.y} x2={hr.x} y2={hr.y} />
-                        </g>
-                      );
-                    })}
-                    {grid && viewMode !== "photo" && board.flatMap((row, r) => row.map((cell, c) => {
-                      if (!cell) return null;
-                      const pt = toDisp(grid.originX + c * grid.spacingX, grid.originY + r * grid.spacingY);
-                      return (
-                        <circle
-                          key={`st-${r}-${c}`}
-                          cx={pt.x}
-                          cy={pt.y}
-                          r={stoneR}
-                          fill={cell === "black" ? "rgba(25,25,22,0.88)" : "rgba(248,245,238,0.92)"}
-                          stroke={cell === "black" ? "#fff" : "#292620"}
-                          strokeWidth={1.2}
-                        />
-                      );
-                    }))}
-                  </svg>
-                )}
+                <svg
+                  className="desk-cap-overlay"
+                  viewBox={`0 0 ${imageBox.width} ${imageBox.height}`}
+                  preserveAspectRatio="none"
+                  style={{ cursor: monitor ? "default" : "crosshair" }}
+                  onPointerDown={handleOverlayPointerDown}
+                  onPointerMove={handleOverlayPointerMove}
+                  onPointerUp={handleOverlayPointerUp}
+                  onPointerCancel={() => { roiDragRef.current = null; }}
+                >
+                  {draftRoi && roiMode && (
+                    <rect
+                      x={draftRoi.x * imageBox.width}
+                      y={draftRoi.y * imageBox.height}
+                      width={draftRoi.w * imageBox.width}
+                      height={draftRoi.h * imageBox.height}
+                      fill="rgba(54, 94, 75, 0.18)"
+                      stroke="#365e4b"
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                    />
+                  )}
+                  {grid && viewMode !== "photo" && (
+                    <g transform={`translate(${grid.originX} ${grid.originY}) scale(${grid.spacingX} ${grid.spacingY})`}
+                      stroke="rgba(54,94,75,0.55)" opacity={0.9}>
+                      {position}
+                    </g>
+                  )}
+                </svg>
               </div>
             )}
           </div>
 
           <aside className="desk-cap-side">
-            <div className="desk-engine-seg" role="radiogroup" aria-label="导入去向">
-              <button type="button" className={target === "puzzle" ? "is-selected" : ""} onClick={() => setTarget("puzzle")} style={{ gridColumn: "span 1" }}>
-                残局题库
-              </button>
-              <button type="button" className={target === "record" ? "is-selected" : ""} onClick={() => setTarget("record")} style={{ gridColumn: "span 2" }}>
-                导入打谱研究
-              </button>
-            </div>
+            {monitor && <div className="desk-cap-live" role="status">
+              <b>{paused ? "监控已暂停，等待窗口恢复" : roi ? "正在监控框选区域" : "正在监控窗口"}</b>
+              <span>停止后可校正棋子、保存残局或导入研究盘。</span>
+            </div>}
+            {!monitor && (
+              <div className="desk-engine-seg" role="radiogroup" aria-label="导入去向">
+                <button type="button" className={target === "puzzle" ? "is-selected" : ""} onClick={() => setTarget("puzzle")} style={{ gridColumn: "span 1" }}>
+                  残局题库
+                </button>
+                <button type="button" className={target === "record" ? "is-selected" : ""} onClick={() => setTarget("record")} style={{ gridColumn: "span 2" }}>
+                  导入打谱研究
+                </button>
+              </div>
+            )}
 
             <div style={{ fontSize: 12, color: "var(--muted)" }}>
               {recognizing
                 ? "正在识别棋盘与棋子…"
                 : recognition
-                  ? `识别完成：黑 ${stoneCounts.black} / 白 ${stoneCounts.white} · 置信度 ${Math.round(recognition.confidence * 100)}%`
-                  : "等待截取或粘贴棋盘图片"}
+                  ? `黑 ${stoneCounts.black} / 白 ${stoneCounts.white} · ${stoneCounts.total ? `置信度 ${Math.round(recognition.confidence * 100)}%` : "空棋盘"}`
+                  : monitor ? "等待识别棋盘" : "等待截取或粘贴棋盘图片"}
             </div>
 
             {errorMsg && <div className="desk-engine-pop-alert">{errorMsg}</div>}
+
+            {monitor && grid && (
+              <svg className="desk-cap-board" role="img" aria-label="识别到的局面" viewBox="-1.65 -0.85 16.5 16.5">
+                <g fill="currentColor" textAnchor="middle" fontSize={0.6}>
+                  {board.map((_, i) => <g key={i}>
+                    <text x={i} y={15.25}>{columnName(i)}</text>
+                    <text x={-1} y={i + 0.2}>{boardSize - i}</text>
+                  </g>)}
+                </g>
+                <g stroke="currentColor">{position}</g>
+              </svg>
+            )}
 
             {imageUrl && (
               <>
@@ -517,106 +564,110 @@ export function DesktopCaptureDialog({
                   <button type="button" className="desk-chip-btn" onClick={() => setViewMode("photo")} disabled={viewMode === "photo"}>原图</button>
                   <button type="button" className="desk-chip-btn" onClick={() => setViewMode("result")} disabled={viewMode === "result"}>结果</button>
                 </div>
-                <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 11.5, color: "var(--muted)" }}>点格校正:</span>
-                  <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "black" ? "var(--green)" : undefined }} onClick={() => setEditTool("black")}>补黑</button>
-                  <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "white" ? "var(--green)" : undefined }} onClick={() => setEditTool("white")}>补白</button>
-                  <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "erase" ? "var(--green)" : undefined }} onClick={() => setEditTool("erase")}>去子</button>
-                </div>
-                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                  <span style={{ fontSize: 11.5, color: "var(--muted)", marginRight: 4 }}>整盘平移:</span>
-                  <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(-1, 0)}>↑</button>
-                  <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(1, 0)}>↓</button>
-                  <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(0, -1)}>←</button>
-                  <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(0, 1)}>→</button>
-                </div>
+                {!monitor && <>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 11.5, color: "var(--muted)" }}>点格校正:</span>
+                    <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "black" ? "var(--green)" : undefined }} onClick={() => setEditTool("black")}>补黑</button>
+                    <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "white" ? "var(--green)" : undefined }} onClick={() => setEditTool("white")}>补白</button>
+                    <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "erase" ? "var(--green)" : undefined }} onClick={() => setEditTool("erase")}>去子</button>
+                  </div>
+                  <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                    <span style={{ fontSize: 11.5, color: "var(--muted)", marginRight: 4 }}>整盘平移:</span>
+                    <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(-1, 0)}>↑</button>
+                    <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(1, 0)}>↓</button>
+                    <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(0, -1)}>←</button>
+                    <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(0, 1)}>→</button>
+                  </div>
+                </>}
               </>
             )}
 
-            <label className="desk-cap-field">
-              <span>{target === "puzzle" ? "题目标题" : "棋谱标题"}</span>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={imageName || "例如：黑先必胜残局"} />
-            </label>
+            {!monitor && <>
+              <label className="desk-cap-field">
+                <span>{target === "puzzle" ? "题目标题" : "棋谱标题"}</span>
+                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={imageName || "例如：黑先必胜残局"} />
+              </label>
 
-            {target === "puzzle" && (
-              <>
-                <label className="desk-cap-field">
-                  <span>所属题集</span>
-                  <select value={collectionId} onChange={(e) => setCollectionId(e.target.value)}>
-                    <option value="__capture_default__">多窗口快录残局集（默认）</option>
-                    {collections.map((c) => (
-                      <option key={c.id} value={c.id}>{c.title} ({c.puzzles.length} 题)</option>
-                    ))}
-                  </select>
-                </label>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                  <label className="desk-cap-field">
-                    <span>先手方</span>
-                    <select value={firstPlayer} onChange={(e) => setFirstPlayer(e.target.value as Player)}>
-                      <option value="black">黑先</option>
-                      <option value="white">白先</option>
-                    </select>
-                  </label>
-                  <label className="desk-cap-field">
-                    <span>难度</span>
-                    <select value={String(difficulty)} onChange={(e) => setDifficulty(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)}>
-                      <option value="1">1 星入门</option>
-                      <option value="2">2 星进阶</option>
-                      <option value="3">3 星实战</option>
-                      <option value="4">4 星困难</option>
-                      <option value="5">5 星大师</option>
-                    </select>
-                  </label>
-                </div>
-
-                <label className="desk-cap-field">
-                  <span>规则</span>
-                  <select value={rule} onChange={(e) => setRule(e.target.value as RuleSet)}>
-                    <option value="renju">连珠（黑方有禁手）</option>
-                    <option value="standard">标准五子（无禁·恰五）</option>
-                    <option value="freestyle">自由五子（无禁·长连胜）</option>
-                  </select>
-                </label>
-
-                <label className="desk-cap-field">
-                  <span>提示说明（可选）</span>
-                  <textarea rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="如：黑先连续冲四绝杀" />
-                </label>
-              </>
-            )}
-
-            <div className="desk-cap-actions">
-              {target === "puzzle" ? (
+              {target === "puzzle" && (
                 <>
+                  <label className="desk-cap-field">
+                    <span>所属题集</span>
+                    <select value={collectionId} onChange={(e) => setCollectionId(e.target.value)}>
+                      <option value="__capture_default__">多窗口快录残局集（默认）</option>
+                      {collections.map((c) => (
+                        <option key={c.id} value={c.id}>{c.title} ({c.puzzles.length} 题)</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    <label className="desk-cap-field">
+                      <span>先手方</span>
+                      <select value={firstPlayer} onChange={(e) => setFirstPlayer(e.target.value as Player)}>
+                        <option value="black">黑先</option>
+                        <option value="white">白先</option>
+                      </select>
+                    </label>
+                    <label className="desk-cap-field">
+                      <span>难度</span>
+                      <select value={String(difficulty)} onChange={(e) => setDifficulty(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)}>
+                        <option value="1">1 星入门</option>
+                        <option value="2">2 星进阶</option>
+                        <option value="3">3 星实战</option>
+                        <option value="4">4 星困难</option>
+                        <option value="5">5 星大师</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <label className="desk-cap-field">
+                    <span>规则</span>
+                    <select value={rule} onChange={(e) => setRule(e.target.value as RuleSet)}>
+                      <option value="renju">连珠（黑方有禁手）</option>
+                      <option value="standard">标准五子（无禁·恰五）</option>
+                      <option value="freestyle">自由五子（无禁·长连胜）</option>
+                    </select>
+                  </label>
+
+                  <label className="desk-cap-field">
+                    <span>提示说明（可选）</span>
+                    <textarea rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="如：黑先连续冲四绝杀" />
+                  </label>
+                </>
+              )}
+
+              <div className="desk-cap-actions">
+                {target === "puzzle" ? (
+                  <>
+                    <button
+                      type="button"
+                      className="desk-btn-primary"
+                      disabled={!canSave}
+                      onClick={() => submitSave(true)}
+                    >
+                      保存并立即练题
+                    </button>
+                    <button
+                      type="button"
+                      className="desk-btn-secondary"
+                      disabled={!canSave}
+                      onClick={() => submitSave(false)}
+                    >
+                      保存并继续抓下一题
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
                     className="desk-btn-primary"
-                    disabled={recognizing || stoneCounts.total === 0}
+                    disabled={!canSave || !recognition}
                     onClick={() => submitSave(true)}
                   >
-                    保存并立即练题
+                    确认导入研究盘
                   </button>
-                  <button
-                    type="button"
-                    className="desk-btn-secondary"
-                    disabled={recognizing || stoneCounts.total === 0}
-                    onClick={() => submitSave(false)}
-                  >
-                    保存并继续抓下一题
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="desk-btn-primary"
-                  disabled={recognizing || !recognition || stoneCounts.total === 0}
-                  onClick={() => submitSave(true)}
-                >
-                  确认导入研究盘
-                </button>
-              )}
-            </div>
+                )}
+              </div>
+            </>}
           </aside>
         </div>
       </div>
