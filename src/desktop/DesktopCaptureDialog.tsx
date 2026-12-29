@@ -13,7 +13,10 @@ import {
   X,
 } from "lucide-react";
 import { recognizeBoardImage, type BoardRoi, type ImageRecognitionResult } from "../image-recognition";
-import { columnName } from "../game";
+import { coordinateName, emptyBoard } from "../game";
+import { Board } from "../features/board/Board";
+import { useAiAnalysisState } from "../features/ai/analysis-store";
+import { createMonitorPosition, type MonitorPosition } from "./monitor-position";
 import type { Puzzle, PuzzleCollection, PuzzleStone } from "../puzzles";
 import type { Cell, Player, RuleSet } from "../types";
 import {
@@ -37,12 +40,13 @@ export interface DesktopCaptureDialogProps {
     puzzle: Puzzle;
     openImmediately: boolean;
   }) => void;
-  onImportToRecord: (result: ImageRecognitionResult, board: Cell[][], name: string) => void;
+  onImportToRecord: (board: Cell[][], name: string, rule: RuleSet) => void;
+  onMonitorChange: (position: MonitorPosition | null) => void;
+  analysisBlocked: boolean;
   onToast?: (message: string) => void;
 }
 
-const emptyBoard = (size: number): Cell[][] =>
-  Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+const readOnly = () => {};
 
 /**
  * Unified desktop split-pane Multi-Window Visual Capture & Rapid Endgame Puzzle Entry dialog.
@@ -55,6 +59,8 @@ export function DesktopCaptureDialog({
   initialFile = null,
   onSavePuzzle,
   onImportToRecord,
+  onMonitorChange,
+  analysisBlocked,
   onToast,
 }: DesktopCaptureDialogProps) {
   const [windows, setWindows] = useState<CaptureWindowInfo[]>([]);
@@ -83,6 +89,8 @@ export function DesktopCaptureDialog({
   const [title, setTitle] = useState<string>("");
   const [firstPlayer, setFirstPlayer] = useState<Player>("black");
   const [rule, setRule] = useState<RuleSet>("renju");
+  const [monitorRule, setMonitorRule] = useState<RuleSet | "auto">("auto");
+  const analysis = useAiAnalysisState();
   const [difficulty, setDifficulty] = useState<1 | 2 | 3 | 4 | 5>(3);
   const [prompt, setPrompt] = useState<string>("");
 
@@ -109,7 +117,9 @@ export function DesktopCaptureDialog({
   const showPosition = useCallback((result: ImageRecognitionResult | null) => {
     setRecognition(result);
     setBoardSize(result?.boardSize ?? 15);
-    setBoard(result?.board ?? emptyBoard(15));
+    const next = result?.board ?? emptyBoard(15);
+    setBoard(current => current.length === next.length && next.every((row, r) =>
+      row.every((cell, c) => current[r][c] === cell)) ? current : next);
     const cells = result?.board.flat() ?? [];
     setFirstPlayer(cells.filter((c) => c === "black").length > cells.filter((c) => c === "white").length ? "white" : "black");
   }, []);
@@ -120,7 +130,7 @@ export function DesktopCaptureDialog({
     setRecognizing(true);
     setErrorMsg("");
     try {
-      const res = await recognizeBoardImage(file, 15, { roi: nextRoi ?? undefined });
+      const res = await recognizeBoardImage(file, 15, { roi: nextRoi ?? undefined, desktopCapture: true });
       if (request.current === id) showPosition(res);
     } catch (err) {
       if (request.current === id) setErrorMsg(err instanceof Error ? err.message : "识盘失败，请调整区域或更换截图。");
@@ -160,6 +170,15 @@ export function DesktopCaptureDialog({
       setErrorMsg(`监控已停止。${message}`);
     });
   }, [open, monitor, roi, showImage, showPosition]);
+
+  const liveRule = monitorRule === "auto" ? recognition?.boardStyle === "yanyun" ? "freestyle" : "renju" : monitorRule;
+  const tracking = open && monitor && !!recognition;
+  const research = useMemo(() => tracking ? createMonitorPosition(board, imageName, liveRule) : null,
+    [tracking, board, imageName, liveRule]);
+  useEffect(() => {
+    onMonitorChange(paused ? null : research);
+    if (research) setRule(liveRule);
+  }, [research, paused, onMonitorChange, liveRule]);
 
   useEffect(() => {
     if (open && initialFile) {
@@ -327,7 +346,7 @@ export function DesktopCaptureDialog({
       return;
     }
     if (target === "record" && recognition) {
-      onImportToRecord(recognition, board, title.trim() || imageName);
+      onImportToRecord(board, title.trim() || imageName, rule);
       onClose();
       return;
     }
@@ -368,6 +387,10 @@ export function DesktopCaptureDialog({
   const grid = recognition?.grid;
   const imageBox = recognition?.gridCanvas ?? { width: 1000, height: 1000 };
   const canSave = !monitor && !recognizing && stoneCounts.total > 0;
+  const live = research && !paused && !analysisBlocked && !research.message && analysis.contextKey === research.currentPositionKey ? analysis : null;
+  const best = live?.move ?? live?.candidates?.[0]?.move;
+  const recommendation = best && board[best.row]?.[best.col] === null ? best : null;
+  const candidate = recommendation && live?.candidates?.find(c => c.move.row === recommendation.row && c.move.col === recommendation.col);
   const last = boardSize - 1;
   const position = grid && <>
     {board.map((_, i) => (
@@ -512,6 +535,12 @@ export function DesktopCaptureDialog({
                     <g transform={`translate(${grid.originX} ${grid.originY}) scale(${grid.spacingX} ${grid.spacingY})`}
                       stroke="rgba(54,94,75,0.55)" opacity={0.9}>
                       {position}
+                      {recommendation && (
+                        <g transform={`translate(${recommendation.col} ${recommendation.row})`}>
+                          <circle r={0.42} fill="#067460" stroke="#fff" strokeWidth={0.06} />
+                          <circle r={0.13} fill="#fff" stroke="none" />
+                        </g>
+                      )}
                     </g>
                   )}
                 </svg>
@@ -521,8 +550,11 @@ export function DesktopCaptureDialog({
 
           <aside className="desk-cap-side">
             {monitor && <div className="desk-cap-live" role="status">
-              <b>{paused ? "监控已暂停，等待窗口恢复" : roi ? "正在监控框选区域" : "正在监控窗口"}</b>
-              <span>停止后可校正棋子、保存残局或导入研究盘。</span>
+              <b>{paused ? "监控已暂停，等待窗口恢复" : roi ? "实时研究盘 · 正在监控框选区域" : "实时研究盘 · 正在监控窗口"}</b>
+              {research && !paused && <strong className="desk-cap-recommendation">
+                {research.message || (analysisBlocked ? "当前对局或复盘占用引擎" :
+                  `${research.nextPlayer === "black" ? "黑" : "白"}方 · ${recommendation ? `AI 推荐 ${coordinateName(recommendation, boardSize)}` : live?.status === "error" ? "未找到可用落点" : "AI 分析中…"}`)}
+              </strong>}
             </div>}
             {!monitor && (
               <div className="desk-engine-seg" role="radiogroup" aria-label="导入去向">
@@ -539,23 +571,28 @@ export function DesktopCaptureDialog({
               {recognizing
                 ? "正在识别棋盘与棋子…"
                 : recognition
-                  ? `黑 ${stoneCounts.black} / 白 ${stoneCounts.white} · ${stoneCounts.total ? `置信度 ${Math.round(recognition.confidence * 100)}%` : "空棋盘"}`
+                  ? `黑 ${stoneCounts.black} / 白 ${stoneCounts.white} · ${recognition.boardStyle === "yanyun" ? "燕云十六声 · " : ""}${stoneCounts.total ? `${recognition.boardStyle ? "网格" : "识别"}置信度 ${Math.round(recognition.confidence * 100)}%` : "空棋盘"}`
                   : monitor ? "等待识别棋盘" : "等待截取或粘贴棋盘图片"}
             </div>
 
             {errorMsg && <div className="desk-engine-pop-alert">{errorMsg}</div>}
 
-            {monitor && grid && (
-              <svg className="desk-cap-board" role="img" aria-label="识别到的局面" viewBox="-1.65 -0.85 16.5 16.5">
-                <g fill="currentColor" textAnchor="middle" fontSize={0.6}>
-                  {board.map((_, i) => <g key={i}>
-                    <text x={i} y={15.25}>{columnName(i)}</text>
-                    <text x={-1} y={i + 0.2}>{boardSize - i}</text>
-                  </g>)}
-                </g>
-                <g stroke="currentColor">{position}</g>
-              </svg>
+            {research && !paused && (
+              <div className="desk-cap-board desk-board-space" aria-label="实时研究盘">
+                <Board document={research.viewDocument} currentId={research.currentId} showCoordinates showNumbers={false}
+                  rotation={0} mirrored={false} largeBoard={false} disabled onPlay={readOnly} onMark={readOnly}
+                  winningLines={research.winningLines} analysisCandidates={recommendation ? [candidate ?? { move: recommendation }] : []} />
+              </div>
             )}
+
+            {monitor && <label className="desk-cap-rule">研究盘规则
+              <select value={monitorRule} onChange={event => setMonitorRule(event.target.value as RuleSet | "auto")}>
+                <option value="auto">自动（{liveRule === "freestyle" ? "自由五子" : "连珠"}）</option>
+                <option value="freestyle">自由五子</option>
+                <option value="standard">标准五子</option>
+                <option value="renju">连珠</option>
+              </select>
+            </label>}
 
             {imageUrl && (
               <>

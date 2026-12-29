@@ -9,6 +9,7 @@ export interface RecognizeOptions {
   skipMoveOrder?: boolean;
   /** 窗口监控允许空盘，但必须检测到真实网格。 */
   live?: boolean;
+  desktopCapture?: boolean;
   roi?: BoardRoi;
   parallel?: boolean;
   digitReader?: DigitReader;
@@ -70,6 +71,7 @@ export const recognizeBoardImage = async (file: File, boardSize = 15, opts: Reco
 };
 
 export interface ImageRecognitionResult {
+  boardStyle?: "yanyun";
   boardSize: number;
   board: Cell[][];
   /** 网格拟合是否失败并退回了「标准边距」（2026-10-07 局部图救援用）：true 表示
@@ -2283,6 +2285,59 @@ const detectGridUncached = async (
 const hasGridLines = (window: GridWindowQuality, size: number) =>
   window.rowContinuity >= 0.68 && window.columnContinuity >= 0.68
   && window.validRowCount >= size - 1 && window.validColumnCount >= size - 1;
+
+// 燕云的内框是高亮的正方形。先找四条边，再用实际网格验证，避免把窗口边框当作棋盘。
+function readYanyunBoard(image: SampledImage, roi?: BoardRoi) {
+  const { width, height, gray } = image;
+  const x0 = Math.floor((roi?.x ?? 0) * width);
+  const y0 = Math.floor((roi?.y ?? 0) * height);
+  const x1 = Math.min(width, Math.ceil(x0 + (roi?.w ?? 1) * width));
+  const y1 = Math.min(height, Math.ceil(y0 + (roi?.h ?? 1) * height));
+  const minSide = Math.min(x1 - x0, y1 - y0) * 0.5;
+  const rows = new Uint16Array(height), cols = new Uint16Array(width);
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      if (gray[y * width + x] < 155) continue;
+      rows[y]++;
+      cols[x]++;
+    }
+  }
+  const borders = (scores: Uint16Array) => {
+    const bands: { center: number; width: number }[] = [];
+    for (let i = 0; i < scores.length; i++) {
+      if (scores[i] < minSide) continue;
+      const start = i;
+      while (scores[i + 1] >= minSide) i++;
+      if (i - start < minSide * 0.04) bands.push({ center: (start + i) / 2, width: i + 1 - start });
+    }
+    return bands.sort((a, b) => b.width - a.width).slice(0, 2).map(b => b.center).sort((a, b) => a - b);
+  };
+  const xs = borders(cols), ys = borders(rows);
+  if (xs.length !== 2 || ys.length !== 2) return null;
+  const span = xs[1] - xs[0];
+  if (span < minSide || Math.abs(span - (ys[1] - ys[0])) > span * 0.025) return null;
+  const grid = { originX: xs[0], originY: ys[0], spacingX: span / 14, spacingY: (ys[1] - ys[0]) / 14 };
+  const quality = scoreGridWindow(image, xs[0], ys[0], grid.spacingX, grid.spacingY, 15);
+  // 缩放后粗边框可能挡住最外两列交点，用整盘的线条连续性和交点覆盖率验证。
+  if (!quality || quality.continuity < 0.9 || quality.fullLineShare < 0.75 || quality.intersectionSupport < 0.7) return null;
+
+  // 在四个对角方向取样，避开中心星位、十字线、末手光圈及穿过棋子的胜负线。
+  const at = (c: number, r: number) => gray[Math.round(ys[0] + r * grid.spacingY) * width + Math.round(xs[0] + c * grid.spacingX)];
+  const background = median(Array.from({ length: 196 }, (_, i) => at(i % 14 + 0.5, Math.floor(i / 14) + 0.5)));
+  if (background < 30 || background > 115) return null;
+  const board = Array.from({ length: 15 }, (_, r) => Array.from({ length: 15 }, (_, c): Cell => {
+    const samples: number[] = [];
+    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+      if (c + dx < 0 || c + dx > 14 || r + dy < 0 || r + dy > 14) continue;
+      samples.push(at(c + dx * 0.14, r + dy * 0.21), at(c + dx * 0.21, r + dy * 0.14));
+    }
+    const disc = median(samples);
+    if (disc < Math.min(39, background * 0.65)) return "black";
+    if (disc > Math.max(145, background + 62)) return "white";
+    return null;
+  }));
+  return { grid, board, confidence: quality.intersectionSupport };
+}
 
 const meanPatchGray = (image: SampledImage, x: number, y: number, radius: number, excludeRadius = 0) => {
   const { gray, width, height } = image;
@@ -4517,6 +4572,17 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
     const data = ctx.getImageData(0, 0, canvasWidth, canvasHeight).data;
     const sampled = createSampledImage(data, canvasWidth, canvasHeight);
     const gray = sampled.gray;
+    if (boardSize === 15 && !opts.knownBoard && (opts.live || opts.desktopCapture)) {
+      const yanyun = readYanyunBoard(sampled, opts.roi);
+      if (yanyun) {
+        return {
+          ...yanyun, boardSize, boardStyle: "yanyun", gridFallback: false,
+          imageWidth: sourceWidth, imageHeight: sourceHeight, gridCanvas: { width: canvasWidth, height: canvasHeight },
+          numberedMoves: [], readMoveNumbers: [], numberedSkippedStone: null, ignoredColoredMarkers: 0,
+          note: "已识别燕云十六声棋盘",
+        };
+      }
+    }
     moveOrderPerf.decodeMs = Math.round(performance.now() - tDecode0);
     const tDetect0 = performance.now();
 

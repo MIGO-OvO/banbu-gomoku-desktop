@@ -864,9 +864,37 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
 .desk-cap-board {
   flex: none;
   width: 100%;
+  aspect-ratio: 1;
+}
+
+.desk-cap-side:has(.desk-cap-live) {
+  gap: 8px;
+}
+
+.desk-cap-side:has(.desk-cap-live) .desk-cap-board {
+  width: min(100%, max(220px, calc(100vh - 345px)));
+  align-self: center;
+}
+
+.desk-cap-recommendation {
   color: var(--ink);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--green) 8%, var(--paper));
+  font-size: 17px;
+}
+
+.desk-cap-rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.desk-cap-rule select {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px;
 }
 
 .desk-cap-body {

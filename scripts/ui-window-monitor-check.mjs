@@ -1,5 +1,6 @@
 // Run after npm run build:desktop. Only native IPC is simulated.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 
@@ -15,6 +16,7 @@ const reads = () => page.evaluate(() => window.reads);
 
 try {
   await page.addInitScript(() => {
+    localStorage.setItem("banbu-ai-engine-choice-v1", "strong");
     window.reads = 0;
     window.frame = "empty";
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
@@ -31,6 +33,7 @@ try {
         if (frameId === "closed") throw "目标窗口已关闭";
         if (frameId === "hidden") return null;
         if (frameId === args.monitor.previous) return { frameId, dataUrl: "" };
+        if (window.samples?.[frameId]) return { frameId, ...window.samples[frameId] };
         const canvas = document.createElement("canvas");
         canvas.width = 960;
         canvas.height = 660;
@@ -81,7 +84,9 @@ try {
     const rect = board.getBoundingClientRect();
     return stone && stone.x > rect.x + 0.58 * rect.width;
   });
-  assert.equal(await dialog.locator(".desk-cap-board circle").count(), 2);
+  assert.equal(await dialog.locator('.desk-cap-board .board-hit[aria-label$="已有棋子"]').count(), 2);
+  await expectText("黑方 · AI 推荐");
+  await dialog.locator(".analysis-candidate-point.is-top1").waitFor();
   await click("停止并框选");
   const image = await dialog.locator("img").boundingBox();
   await page.mouse.move(image.x + image.width * 0.28, image.y + image.height * 0.03);
@@ -112,6 +117,48 @@ try {
   const afterClose = await reads();
   await page.waitForTimeout(900);
   assert.equal(await reads(), afterClose);
+  // Optional local Yanyun screenshots in order: empty, 14 stones, black wins on F5, 49 stones.
+  if (process.argv.length >= 5) {
+    const samples = process.argv.slice(2).map(file => "data:image/png;base64," + readFileSync(file).toString("base64"));
+    await page.evaluate(async urls => {
+      window.samples = await Promise.all(urls.map(async dataUrl => {
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        return { width: image.width, height: image.height, dataUrl };
+      }));
+    }, samples);
+    await page.locator(".desk-nav-item--capture").click();
+    await dialog.getByLabel("选择目标窗口").selectOption("2");
+    await change("0");
+    await click("开始监控");
+    await expectText("燕云十六声 · 空棋盘");
+    await expectText("黑方 · AI 推荐");
+    await change("1");
+    await expectText("黑 7 / 白 7");
+    await expectText("黑方 · AI 推荐");
+    await change("2");
+    await expectText("黑 14 / 白 13");
+    await expectText("黑棋已连五");
+    assert.equal(await dialog.locator(".analysis-candidate-point").count(), 0);
+    if (samples[3]) {
+      await change("3");
+      await expectText("黑 25 / 白 24");
+      const points = await dialog.locator('.desk-cap-overlay circle[r="0.44"]').evaluateAll(circles =>
+        circles.map(c => String.fromCharCode(65 + Number(c.getAttribute("cx"))) + (15 - Number(c.getAttribute("cy"))) +
+          (c.getAttribute("fill") === "#191916" ? "b" : "w")));
+      const black = "J13 L12 G11 K11 F10 H10 I10 H9 G8 H8 K8 G7 H7 I7 J7 L7 D6 F6 I6 J6 M6 G5 H5 N5 H4".split(" ");
+      const white = "I13 F12 J12 K12 H11 J11 E10 J10 G9 J9 L9 D8 I8 F7 K7 C6 H6 L6 E5 J5 G4 L4 O4 I3".split(" ");
+      assert.deepEqual(points.sort(), [...black.map(p => p + "b"), ...white.map(p => p + "w")].sort());
+      await expectText("白方 · AI 推荐 J8");
+      const text = await dialog.locator(".desk-cap-recommendation").innerText();
+      console.log("PASS 49 stones", text);
+    }
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(await page.locator('.board-hit[aria-label$="已有棋子"]').count(), 2);
+    console.log("PASS Yanyun recognition, AI, terminal position and record restoration");
+  }
   console.log("PASS window monitor and position import");
 } catch (error) {
   console.error(await dialog.allTextContents());

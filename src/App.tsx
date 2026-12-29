@@ -172,6 +172,7 @@ import { DesktopCommandPalette, type CommandPaletteItem } from "./desktop/Deskto
 import { DesktopEnginePopover } from "./desktop/DesktopEnginePopover";
 import { DesktopWinrateBar } from "./desktop/DesktopWinrateBar";
 import { DesktopCaptureDialog } from "./desktop/DesktopCaptureDialog";
+import { createMonitorPosition, type MonitorPosition } from "./desktop/monitor-position";
 import { useDesktopEnhancements } from "./desktop/useDesktopEnhancements";
 import { IKATAGO_PLATFORM_CHOICES, loadIkatagoConfig, saveIkatagoConfig, ikatagoUrlProblem, type IkatagoConfig } from "./features/ai/ikatago";
 
@@ -1295,6 +1296,9 @@ export default function App() {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [enginePopoverOpen, setEnginePopoverOpen] = useState(false);
   const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
+  const [monitorPosition, setMonitorPosition] = useState<MonitorPosition | null>(null);
+  const monitorBlocked = !!aiGame || aiThinking || gameReview.status === "running";
+  const monitoring = !!monitorPosition && !monitorBlocked;
   const [captureInitialFile, setCaptureInitialFile] = useState<File | null>(null);
   const [actionLayouts, setActionLayouts] = useState(loadActionLayouts);
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
@@ -2967,10 +2971,12 @@ export default function App() {
    * ⚠ 只在选了旗舰档时动作：换网会**取消正在算的分析**（restart handler 就干这个），
    *   若用户跑的是 Rapfi/云端，跟着调会平白打断他 —— Rapfi 与网无关，不参与换网。
    */
+  const analysisRule = monitoring ? monitorPosition.viewDocument.metadata.rule : viewDocument.metadata.rule;
+  const kataRuleReady = useRef<Promise<boolean> | null>(null);
   useEffect(() => {
     if (aiEngineChoice !== "kata") return;
-    void ensureKataNetForRule(viewDocument.metadata.rule);
-  }, [aiEngineChoice, viewDocument.metadata.rule]);
+    kataRuleReady.current = ensureKataNetForRule(analysisRule);
+  }, [aiEngineChoice, analysisRule]);
   const reviewMarkKey = `${document.id}:${currentId}`;
   const reviewDocument = useMemo(() => {
     if (mode !== "review") return viewDocument;
@@ -6154,14 +6160,17 @@ export default function App() {
       ? withAnalysisMode({ ...enhancementSettings, analysisAuto: true }, "continuous")
       : { ...enhancementSettings, analysisAuto: enabled });
   };
-  const startThink = (options: { auto?: boolean; continuous?: boolean; playMove?: "hint" | "selfplay"; timeMsOverride?: number } = {}) => {
+  const analysisTarget = monitoring ? monitorPosition : { viewDocument, currentId, currentPositionKey, board, nextPlayer };
+  const startThink = (options: { monitor?: boolean; auto?: boolean; continuous?: boolean; playMove?: "hint" | "selfplay"; timeMsOverride?: number } = {}) => {
+    if (monitoring !== !!options.monitor) return;
+    const { viewDocument, currentId, currentPositionKey, board, nextPlayer } = analysisTarget;
     // **后台不点火**（真机取证见 appHidden 注释）：自动分析、自愈保活、自对弈三条路都会
     // 绕到这里重发请求，拦在入口比在三处 effect 各补一遍可靠。这里必须在改任何状态之前返回，
     // `autoAnalysisKey` 保持旧值，回前台时自动分析 effect 会照常重新开一轮。
     if (appHidden()) return;
     // 用户主动的落子型回合（提示/自对弈）可以打断正在跑的后台滚动分析：否则
     // 「提示模式下点分析没反应」——分析轮把请求静默吞掉（用户 09-10 反馈）。
-    if (thinkRunning && !options.auto && !options.playMove) return;
+    if (thinkRunning && !monitoring && !options.auto && !options.playMove) return;
     // 整局复盘独占引擎：复盘运行时不接受新的分析请求（提示/自对弈同样让路）。
     if (gameReviewRunRef.current?.active) {
       if (!options.auto && !options.playMove) setToast("整局复盘运行中，请先在复盘区点「停止」再分析");
@@ -6169,7 +6178,7 @@ export default function App() {
     }
     // 做题只放行「提示模式」这一种落子型请求（用户 2026-09-10）；持续分析/自对弈仍限打谱。
     const puzzleHint = mode === "puzzle" && options.playMove === "hint";
-    if ((mode === "puzzle" && !puzzleHint) || aiGame) return;
+    if ((mode === "puzzle" && !puzzleHint && !monitoring) || aiGame) return;
     // 引擎支持 22 路以内的任意盘面（实测 5–22 生效、23 路起引擎回
     // "Unsupported board size!"）。非 15 路仍可分析，只是冠军权重覆盖不同，
     // 由 announceEngineDowngrade() 明确提示，不再静默禁用。
@@ -6271,7 +6280,7 @@ export default function App() {
       setAiAnalysis((current) => ({ ...current, status: result.move ? "complete" : "error", engine: aiAnalysisEngineRef.current, depth: Math.max(result.depth || 0, current.depth || 0), selDepth: Math.max(result.selDepth || 0, current.selDepth || 0), nodes: Math.max(result.nodes || 0, current.nodes || 0), speed: result.speed, score: result.score, scoreAvailable: result.scoreAvailable, winRate: result.winRate !== undefined ? result.winRate : current.winRate, move: result.move, candidates: result.candidates?.length ? result.candidates : current.candidates, principalVariation: result.principalVariation, elapsedMs: result.elapsedMs }));
       // 分析结果沉淀（用户 09-17 第一梯队②）：面板驱动的分析每轮完成都写缓存，
       // 供下次打开同一局面时「载入上次结果」。提示/自对弈的落子型回合不入缓存。
-      if (enhancementSettings.analysisCache && result.move && !options.playMove) {
+      if (!monitoring && enhancementSettings.analysisCache && result.move && !options.playMove) {
         setAnalysisCacheVersion((version) => version + 1);
         putAnalysisCacheEntry(viewDocument.id, currentId, {
           ts: Date.now(), mover: nextPlayer,
@@ -6302,7 +6311,7 @@ export default function App() {
       // 旧写法只在「本轮由 auto 触发」时续算，任何一次由别的入口（面板按钮、
       // 提示回落、自愈重试）起的轮次结束后就静默停摆，用户看到的就是「点一手
       // 没反应、引擎只在第一次算」。提示/自对弈模式仍不续（它们有自己的通路）。
-      if (enhancementSettings.analysisAuto && !options.playMove && !enhancementSettings.analysisSelfPlay && !enhancementSettings.analysisHintMode) {
+      if (!monitoring && enhancementSettings.analysisAuto && !options.playMove && !enhancementSettings.analysisSelfPlay && !enhancementSettings.analysisHintMode) {
         window.setTimeout(() => {
           if (thinkGeneration.current === generation && autoAnalysisKey.current === currentPositionKey && !aiGame) startThink({ auto: true, continuous: true });
         }, 0);
@@ -6367,7 +6376,7 @@ export default function App() {
         const first = event.data.candidates?.[0]?.move;
         if (first) analysisThinkLive.current.best = { row: first.row, col: first.col };
       }
-      if (event.data.type === "progress" && typeof event.data.winRate === "number") {
+      if (!monitoring && event.data.type === "progress" && typeof event.data.winRate === "number") {
         const [documentId, nodeId] = handle.contextKey.split("/");
         if (documentId && nodeId) liveAnalysisRef.current = { contextKey: handle.contextKey, documentId, nodeId, mover: nextPlayer, winRate: event.data.winRate, depth: event.data.depth || 0, nodes: event.data.nodes || 0, score: event.data.score, scoreAvailable: event.data.score !== undefined, engine: (event.data.variant === "kata" || event.data.variant === "ikatago" ? event.data.variant : "rapfi") };
       }
@@ -6464,6 +6473,25 @@ export default function App() {
   // 发请求（例如换面后仍按旧局面的 moves 开轮）。
   const startThinkRef = useRef(startThink);
   startThinkRef.current = startThink;
+  useEffect(() => {
+    if (!monitoring) return;
+    autoAnalysisKey.current = "";
+    cancelActiveAiComputation("position-change");
+    let cancelled = false;
+    const analyze = () => {
+      if (!cancelled) startThinkRef.current({ monitor: true });
+    };
+    if (!monitorPosition.message && appVisible) {
+      // 切换规则可能重启 KataGo，等换网完成后再发当前局面的请求。
+      if (aiEngineChoice === "kata" && kataRuleReady.current) void kataRuleReady.current.then(analyze);
+      else analyze();
+    }
+    return () => {
+      cancelled = true;
+      cancelActiveAiComputation("position-change");
+      setAiAnalysis(INITIAL_AI_ANALYSIS);
+    };
+  }, [monitoring, monitorPosition, appVisible, aiEngineChoice, kataEngineReady]);
   // 提示模式：不展开分析面板，点一下就是「为当前行棋方想一手」——有界 10s、
   // 引擎宣告杀棋立刻落子；落子走 play() 正常通路（禁手/音/动画/终局检测全复用）。
   const runHintMove = () => {
@@ -6486,7 +6514,7 @@ export default function App() {
     if (appHidden()) return undefined;
     // 只有「开启」按钮打开（analysisAuto）且模式为自对弈时才逐回合落子；
     // 仅在模式选择器里选中自对弈不会启动。
-    if (!(enhancementSettings.analysisAuto && enhancementSettings.analysisSelfPlay) || enhancementSettings.analysisHintMode) { selfPlayKeyRef.current = ""; return; }
+    if (monitoring || !(enhancementSettings.analysisAuto && enhancementSettings.analysisSelfPlay) || enhancementSettings.analysisHintMode) { selfPlayKeyRef.current = ""; return; }
     // 与持续分析同一道会话闸门：本次会话没主动开过就不自动对弈
     if (!analysisAutoArmedRef.current) { selfPlayKeyRef.current = ""; return; }
     // 桌面旗舰：等启动探测落定再开轮。否则初始化阶段 kataEngineReady 还是 false，
@@ -6507,10 +6535,10 @@ export default function App() {
     selfPlayKeyRef.current = currentPositionKey;
     const timer = window.setTimeout(() => { setPlacementLocked(false); startThink({ playMove: "selfplay", timeMsOverride: enhancementSettings.analysisSelfPlayTimeMs }); }, 200);
     return () => window.clearTimeout(timer);
-  }, [enhancementSettings.analysisAuto, enhancementSettings.analysisSelfPlay, enhancementSettings.analysisSelfPlayTimeMs, tab, mode, aiGame, viewDocument, currentPositionKey, thinkRunning, aiThinking, boardWinningLines.length, board, appVisible, kataEngineReady]);
+  }, [monitoring, enhancementSettings.analysisAuto, enhancementSettings.analysisSelfPlay, enhancementSettings.analysisSelfPlayTimeMs, tab, mode, aiGame, viewDocument, currentPositionKey, thinkRunning, aiThinking, boardWinningLines.length, board, appVisible, kataEngineReady]);
   useEffect(() => {
     kataDiag(`app:autoEffect auto=${enhancementSettings.analysisAuto} armed=${analysisAutoArmedRef.current} tab=${tab} mode=${mode} thinkRunning=${thinkRunning} autoKey=${autoAnalysisKey.current} curKey=${currentPositionKey}`);
-    if (!enhancementSettings.analysisAuto) { autoAnalysisKey.current = ""; return undefined; }
+    if (monitoring || !enhancementSettings.analysisAuto) { autoAnalysisKey.current = ""; return undefined; }
     // 后台不自动开跑：切出时那次取消必须真的停在「停止」，否则引擎在看不见的地方全速烧 CPU，
     // 五分钟后被系统按 EXCESSIVE CPU USAGE 杀掉（真机取证见 appHidden 注释）。
     // 回前台时 appVisible 变化会让本 effect 重新评估，照常给当前局面续一轮。
@@ -6572,7 +6600,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
     // enginePackState / nativeEngineReady 必须进依赖：上面的「等包还是不等」判据读它们。
     // 同一局面重入会在最前面的 autoAnalysisKey 守卫处直接返回，不会打断正在跑的一轮。
-  }, [currentPositionKey, enhancementSettings.analysisAuto, enhancementSettings.analysisCandidateCount, enhancementSettings.analysisSelfPlay, tab, mode, aiGame, aiThinking, thinkRunning, aiEngineChoice, enginePackReady, enginePackState, nativeEngineReady, appVisible, kataEngineReady]);
+  }, [monitoring, currentPositionKey, enhancementSettings.analysisAuto, enhancementSettings.analysisCandidateCount, enhancementSettings.analysisSelfPlay, tab, mode, aiGame, aiThinking, thinkRunning, aiEngineChoice, enginePackReady, enginePackState, nativeEngineReady, appVisible, kataEngineReady]);
   // **持续分析的自愈保活**（09-27 真机定位「引擎只有第一次开在计算」后加的兜底）：
   // 开关开着、模式/局面都满足，却长时间**没有任何一轮在跑**（thinkRunning 为假且
   // 分析槽 controller 无活动请求）＝ 某个触发环节丢了（换手 effect 被守卫挡下、
@@ -6581,7 +6609,7 @@ export default function App() {
   // 把任何单点失效降级成一次静默重试。空闲计时跨 interval 两次采样确认，避免与
   // 「一轮刚结束、续算 setTimeout 还没跑」的正常交接窗口抢发（会变成双轮）。
   useEffect(() => {
-    if (!enhancementSettings.analysisAuto || !analysisAutoArmedRef.current) return undefined;
+    if (monitoring || !enhancementSettings.analysisAuto || !analysisAutoArmedRef.current) return undefined;
     const timer = window.setInterval(() => {
       // **后台不补发**——真机被杀那次就是这条 interval 在切后台 4 秒后重新点火的
       //（16:16:28 stop → 16:16:32 kata-analyze 10，见 appHidden 注释）。
@@ -6608,7 +6636,7 @@ export default function App() {
       startThinkRef.current({ auto: true, continuous: true });
     }, 700);
     return () => window.clearInterval(timer);
-  }, [enhancementSettings.analysisAuto, enhancementSettings.analysisSelfPlay, enhancementSettings.analysisHintMode, tab, mode, aiGame, aiThinking, viewDocument, board, boardWinningLines.length, thinkRunning, aiEngineChoice, enginePackState, nativeEngineReady]);
+  }, [monitoring, enhancementSettings.analysisAuto, enhancementSettings.analysisSelfPlay, enhancementSettings.analysisHintMode, tab, mode, aiGame, aiThinking, viewDocument, board, boardWinningLines.length, thinkRunning, aiEngineChoice, enginePackState, nativeEngineReady]);
   useEffect(() => {
     if (!enhancementSettings.analysisAuto || !engineNeedsPack(aiEngineChoice) || !strongEngineReady) return;
     // 引擎包下载完成 = 可重试 rapfi（解开会话级锁轻量）。
@@ -10741,7 +10769,7 @@ export default function App() {
                 nextPlayer={nextPlayer}
                 onClick={() => setDockPanel("analysis")}
               />}
-              <div className="desk-board-space">{boardElement}</div>
+              <div className="desk-board-space">{!monitorPosition && boardElement}</div>
             </div>
           ) : boardElement}
           {/* 双栏横屏：走棋区挂在棋盘正下方，一屏内够得着（用户 10-04）。 */}
@@ -11202,7 +11230,9 @@ export default function App() {
     {desktopMode && captureDialogOpen && (
       <DesktopCaptureDialog
         open={captureDialogOpen}
-        onClose={() => { setCaptureDialogOpen(false); setCaptureInitialFile(null); }}
+        onClose={() => { setMonitorPosition(null); setCaptureDialogOpen(false); setCaptureInitialFile(null); }}
+        onMonitorChange={setMonitorPosition}
+        analysisBlocked={monitorBlocked}
         collections={puzzleCollections}
         initialFile={captureInitialFile}
         onToast={setToast}
@@ -11238,19 +11268,12 @@ export default function App() {
             setToast(`已录入并打开残局题「${puzzle.title}」`);
           }
         }}
-        onImportToRecord={(result, boardGrid, name) => {
-          const nextDoc = createDocument(name || "抓图棋谱", result.boardSize || 15);
-          const root = nextDoc.nodes[nextDoc.rootId];
-          root.setup = { black: [], white: [], empty: [], nextPlayer: "black" };
-          boardGrid.forEach((row, r) => row.forEach((player, c) => {
-            if (player) root.setup?.[player].push({ row: r, col: c });
-          }));
-          root.setup.nextPlayer = root.setup.black.length > root.setup.white.length ? "white" : "black";
-          setTab("record");
-          performOpenRecord(nextDoc, nextDoc.rootId);
+        onImportToRecord={(boardGrid, name, rule) => withDraftGuard(() => {
+          const { viewDocument: nextDoc } = createMonitorPosition(boardGrid, name || "抓图棋谱", rule);
+          performOpenRecord(nextDoc);
           setSaved(false);
-          setToast(`已从截图导入研究盘：${root.setup.black.length + root.setup.white.length} 子`);
-        }}
+          setToast(`已从截图导入研究盘，共 ${boardGrid.flat().filter(Boolean).length} 子`);
+        })}
       />
     )}
       {importProgress && <ImportProgressCard state={importProgress}/>}
