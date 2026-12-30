@@ -64,6 +64,18 @@ const EVENT_MAP: Record<string, string> = {
   exit: "katago://exit",
 };
 
+// WebView2 的并发 IPC 可能乱序。上一批写入期间收到的摆子命令合并成一次管道写入。
+const pendingLines: string[] = [];
+let lastWrite = Promise.resolve();
+function writeKata({ line }: { line: string }) {
+  pendingLines.push(line);
+  if (pendingLines.length === 1) {
+    const flush = () => invoke<void>("kata_write", { line: pendingLines.splice(0).join("\n") });
+    lastWrite = lastWrite.then(flush, flush);
+  }
+  return lastWrite;
+}
+
 /**
  * Provides the exact same surface as Capacitor's NativeKataGoApi so
  * `src/features/ai/native-engine.ts` and `public/rapfi/rapfi-worker.js`
@@ -78,7 +90,7 @@ export const createTauriKataApi = () => ({
     invoke<{ profile: string }>("kata_set_profile", { profile: options.profile }),
   setRule: (options: { rule: string }) =>
     invoke<{ rule: string }>("kata_set_rule", { rule: options.rule }),
-  write: (options: { line: string }) => invoke<void>("kata_write", { line: options.line }),
+  write: writeKata,
   stop: (options?: { reason?: string }) =>
     invoke<void>("kata_stop", { reason: options?.reason ?? null }),
   diag: (options: { text: string }) => invoke<void>("kata_diag", { text: options.text }),

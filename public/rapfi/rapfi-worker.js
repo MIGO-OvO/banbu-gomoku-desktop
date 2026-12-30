@@ -256,6 +256,10 @@ function scheduleStop(request) {
     // budget. The engine may answer synchronously or on a later stdout turn.
     send(stopCommand());
     if (!active || active !== request || request.finished) return;
+    if (request.monitorAnalysis && request.stats.candidates.length) {
+      finish(request, request.stats.candidates[0].move, request.stats);
+      return;
+    }
     request.finishTimer = setTimeout(() => {
       if (!active || active !== request || request.finished) return;
       finish(request, request.bestMove || (request.stats.candidates[0] || {}).move, request.stats);
@@ -471,6 +475,7 @@ function parseInfo(text) {
 
 function rememberCandidate(request, move, options) {
   const stats = request.stats;
+  if (request.monitor && stats.pvIndex !== 0) return;
   const key = `${move.row}:${move.col}`;
   const existing = (stats.candidates || []).find((candidate) => `${candidate.move.row}:${candidate.move.col}` === key);
   // Iterations stream in at their own pace; an older/shallower line must
@@ -490,7 +495,8 @@ function rememberCandidate(request, move, options) {
     ...(stats.depth === undefined ? {} : { depth: stats.depth }),
     principalVariation: stats.bestline || [],
   };
-  if (existing) Object.assign(existing, next);
+  if (request.monitor) stats.candidates = [next];
+  else if (existing) Object.assign(existing, next);
   else stats.candidates.push(next);
 }
 
@@ -615,6 +621,8 @@ function rememberKataLine(request, text) {
   if (/\bisSymmetryOf\b/.test(text)) return;
   const orderMatch = text.match(/\border\s+(\d+)/i);
   const isPrimary = !orderMatch || Number(orderMatch[1]) === 0;
+  // 监控只画当前首选，历史首选和次选都不参与下一帧推荐。
+  if (request.monitor && !isPrimary) return;
   const stats = request.stats;
   // PV 交替着色，首格是行棋方（request.player）
   let lineMoves = null;
@@ -682,7 +690,8 @@ function rememberKataLine(request, text) {
     ...(drawRateMatch ? { drawRate: Math.max(0, Math.min(100, Number(drawRateMatch[1]))) } : {}),
     principalVariation: lineMoves || [],
   };
-  if (existing) Object.assign(existing, next);
+  if (request.monitor) stats.candidates = [next];
+  else if (existing) Object.assign(existing, next);
   else stats.candidates.push(next);
 }
 
@@ -756,10 +765,15 @@ function parseKataRecord(text) {
     // 已证明，提前收手别让用户白等满预算。停止后引擎会回 "play X"，走终局分支。
     if (active.stopOnProvenWin && !active.provenWinStopSent
         && typeof active.stats.primaryWinRate === "number" && active.stats.primaryWinRate >= 0.999) {
+      const request = active;
       active.provenWinStopSent = true;
       active.stopRequested = true;
       if (active.stopTimer) { clearTimeout(active.stopTimer); active.stopTimer = null; }
       send(stopCommand());
+      if (request.monitorAnalysis && request.stats.candidates.length) {
+        finish(request, request.stats.candidates[0].move, request.stats);
+        return;
+      }
       active.stopTimer = setTimeout(() => {
         if (!active || active !== request || active.finished) return;
         finish(request, request.bestMove || (request.stats.candidates.length ? request.stats.candidates[0].move : null), request.stats);
@@ -1355,7 +1369,10 @@ function runKata(request) {
   //     → 基准标脏，下一轮全量重摆。
   // 行棋方必须是**当前该走的一方**（request.player）：旧实现硬编码 black，
   // 白先局面下引擎按黑方视角给候选——选点整批错位（09-27 真机日志实锤）。
-  if (request.continuous) {
+  // 监控换手要能立即打断搜索。指定访问上限或极短时限时，仍由引擎按预算返回终局着。
+  request.monitorAnalysis = request.monitor && activeVariant === "kata" && !(request.maxVisits > 0)
+    && (request.unlimited || request.timeMs >= 500);
+  if (request.continuous || request.monitorAnalysis) {
     // interval 10 厘秒 = 每 0.1s 一帧——**与参考软件（智子本地版）逐字一致**
     // （它的 dex 里就是 `kata-analyze 10`，用户 10-01 对照后要求对齐）。
     // 旧值 20（0.2s）是 09-30 那次"对标智子"的误解：注释写着对标，实际取了它两倍。
@@ -1365,7 +1382,7 @@ function runKata(request) {
     send("kata-analyze 10");
     armKataSilence(request, true);
   } else {
-    send("kata-genmove_analyze");
+    send(request.monitor ? "kata-genmove_analyze 10" : "kata-genmove_analyze");
     kataLiveDirty = true;              // 本轮结束/被打断时引擎会落下自己那一步
     armKataSilence(request, true);     // 不限时轮也挂（进程僵死时用快照收尾）
   }
@@ -2121,7 +2138,7 @@ self.onmessage = (event) => {
       //  · 持续分析（kata-analyze）：只停止搜索，没有收尾行、不落子。
       if (isKataFamily()) {
         clearKataSilence();
-        if (!request.continuous) {
+        if (!request.continuous && !request.monitorAnalysis) {
           kataSetupAcks = Math.max(kataSetupAcks, 1);
           kataLiveDirty = true;
         }
@@ -2225,7 +2242,7 @@ self.onmessage = (event) => {
     // 新命令（随后的增量 play/搜索）会打断旧搜索。只有落子型旧轮会吐旧收尾行、
     // 并在引擎盘上真的落子（见 runKata 的注释）；持续分析（kata-analyze）被打断
     // 只是停止搜索。据此把「欠一条旧尾巴」记在新请求上、并在落子轮后标脏基准。
-    if (!old.continuous) {
+    if (!old.continuous && !old.monitorAnalysis) {
       message.pendingInterruptTail = true;
       kataLiveDirty = true;
     }

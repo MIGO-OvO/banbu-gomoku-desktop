@@ -43,25 +43,55 @@ export function monitorWindow(
   let stopped = false;
   let timer: number;
   let previous: string | undefined;
+  let region: number[] | undefined;
 
-  const schedule = () => { timer = window.setTimeout(read, 400); };
   const read = async () => {
+    const started = performance.now();
+    // 单帧在途，按抓帧起点计时，慢帧不排队。
+    const schedule = (interval: number) => {
+      timer = window.setTimeout(read, Math.max(32, interval - (performance.now() - started)));
+    };
     try {
-      const frame = await invoke<(CapturedImageResult & { frameId: string }) | null>("capture_window_image", {
-        hwnd, monitor: { pid, previous },
+      const response = await invoke<ArrayBuffer | number[] | false | null>("capture_window_image", {
+        hwnd, monitor: { pid, previous, region },
       });
       if (stopped) return;
-      onPause(!frame);
-      if (!frame?.dataUrl) return schedule();
-      const file = await dataUrlToImageFile(frame.dataUrl, "window.bmp");
-      if (stopped) return;
-      previous = frame.frameId;
+      if (!response) {
+        onPause(response === null);
+        return schedule(response === null ? 500 : 150);
+      }
+      // Tauri 的 postMessage 通道会把二进制响应转成数字数组。
+      const frame = Array.isArray(response) ? Uint8Array.from(response).buffer : response;
+      // 前 8 字节是帧指纹，随后是完整 BMP，宽高位于 BMP 头的 18、22 字节处。
+      const header = new DataView(frame);
+      previous = header.getBigUint64(0, true).toString();
+      const width = header.getInt32(8 + 18, true), height = header.getInt32(8 + 22, true);
+      const file = new File([new Uint8Array(frame, 8)], "window.bmp", { type: "image/bmp" });
       worker.onmessage = ({ data }: MessageEvent<MonitorResult>) => {
         if (stopped) return;
+        const result = "result" in data ? data.result : null;
+        const lostGrid = region && !result;
+        region = undefined;
+        if (result?.grid && result.gridCanvas) {
+          const { originX, originY, spacingX, spacingY } = result.grid;
+          const sx = width / result.gridCanvas.width, sy = height / result.gridCanvas.height;
+          region = [
+            Math.max(0, Math.floor((originX - spacingX / 2) * sx)),
+            Math.max(0, Math.floor((originY - spacingY / 2) * sy)),
+            Math.min(width, Math.ceil((originX + 14.5 * spacingX) * sx)),
+            Math.min(height, Math.ceil((originY + 14.5 * spacingY) * sy)),
+          ];
+        }
+        // 窗口重绘可能夹一帧黑屏。先重新抓一次，避免来回切换规则和模型。
+        if (lostGrid) {
+          previous = undefined;
+          return schedule(150);
+        }
+        onPause(false);
         onFrame(file, data);
-        schedule();
+        schedule(150);
       };
-      worker.postMessage({ file, width: frame.width, height: frame.height, roi } satisfies MonitorFrame);
+      worker.postMessage({ file, width, height, roi } satisfies MonitorFrame);
     } catch (error) {
       if (!stopped) onStop(error instanceof Error ? error.message : String(error));
     }

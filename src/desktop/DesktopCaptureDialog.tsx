@@ -16,9 +16,11 @@ import { recognizeBoardImage, type BoardRoi, type ImageRecognitionResult } from 
 import { coordinateName, emptyBoard } from "../game";
 import { Board } from "../features/board/Board";
 import { useAiAnalysisState } from "../features/ai/analysis-store";
+import { isKataProcessReady } from "../features/ai/native-engine";
+import PuzzleAiWorker from "../puzzle-ai.worker?worker";
 import { createMonitorPosition, type MonitorPosition } from "./monitor-position";
 import type { Puzzle, PuzzleCollection, PuzzleStone } from "../puzzles";
-import type { Cell, Player, RuleSet } from "../types";
+import type { Cell, Player, Position, RuleSet } from "../types";
 import {
   captureScreenImage,
   captureWindowImage,
@@ -175,6 +177,22 @@ export function DesktopCaptureDialog({
   const tracking = open && monitor && !!recognition;
   const research = useMemo(() => tracking ? createMonitorPosition(board, imageName, liveRule) : null,
     [tracking, board, imageName, liveRule]);
+  const live = research && !paused && !analysisBlocked && !research.message && analysis.contextKey === research.currentPositionKey ? analysis : null;
+  const best = live?.move ?? live?.candidates?.[0]?.move;
+  const waitingForKata = live?.engine === "kata" && live.status === "thinking" && !best;
+  const [quickMove, setQuickMove] = useState<{ key: string; move: Position } | null>(null);
+  useEffect(() => {
+    setQuickMove(null);
+    if (!research || !waitingForKata || isKataProcessReady()) return;
+    const worker = new PuzzleAiWorker();
+    worker.onmessage = ({ data }) => {
+      setQuickMove({ key: research.currentPositionKey, move: data.result.move });
+      worker.terminate();
+    };
+    worker.onerror = () => worker.terminate();
+    worker.postMessage({ board: research.board, player: research.nextPlayer, rule: liveRule, timeMs: 250 });
+    return () => worker.terminate();
+  }, [research, waitingForKata, liveRule]);
   useEffect(() => {
     onMonitorChange(paused ? null : research);
     if (research) setRule(liveRule);
@@ -387,9 +405,11 @@ export function DesktopCaptureDialog({
   const grid = recognition?.grid;
   const imageBox = recognition?.gridCanvas ?? { width: 1000, height: 1000 };
   const canSave = !monitor && !recognizing && stoneCounts.total > 0;
-  const live = research && !paused && !analysisBlocked && !research.message && analysis.contextKey === research.currentPositionKey ? analysis : null;
-  const best = live?.move ?? live?.candidates?.[0]?.move;
-  const recommendation = best && board[best.row]?.[best.col] === null ? best : null;
+  const suggested = best ?? (waitingForKata && quickMove?.key === research?.currentPositionKey ? quickMove?.move : null);
+  const recommendation = suggested && board[suggested.row]?.[suggested.col] === null ? suggested : null;
+  const recommendationText = recommendation
+    ? `${best ? "AI 推荐" : "内置引擎初选"} ${coordinateName(recommendation, boardSize)}`
+    : live?.status === "error" ? "未找到可用落点" : "AI 分析中…";
   const candidate = recommendation && live?.candidates?.find(c => c.move.row === recommendation.row && c.move.col === recommendation.col);
   const last = boardSize - 1;
   const position = grid && <>
@@ -553,7 +573,7 @@ export function DesktopCaptureDialog({
               <b>{paused ? "监控已暂停，等待窗口恢复" : roi ? "实时研究盘 · 正在监控框选区域" : "实时研究盘 · 正在监控窗口"}</b>
               {research && !paused && <strong className="desk-cap-recommendation">
                 {research.message || (analysisBlocked ? "当前对局或复盘占用引擎" :
-                  `${research.nextPlayer === "black" ? "黑" : "白"}方 · ${recommendation ? `AI 推荐 ${coordinateName(recommendation, boardSize)}` : live?.status === "error" ? "未找到可用落点" : "AI 分析中…"}`)}
+                  `${research.nextPlayer === "black" ? "黑" : "白"}方 · ${recommendationText}`)}
               </strong>}
             </div>}
             {!monitor && (

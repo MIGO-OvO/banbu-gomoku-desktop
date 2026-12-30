@@ -19,6 +19,36 @@ try {
     localStorage.setItem("banbu-ai-engine-choice-v1", "strong");
     window.reads = 0;
     window.frame = "empty";
+    window.searches = [];
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message?.type === "analyze" && message.monitor) window.searches.push(message);
+      return post.call(this, message, ...args);
+    };
+    const ids = new Map();
+    const bitmap = (canvas, id) => {
+      const { width, height } = canvas;
+      const rgba = canvas.getContext("2d").getImageData(0, 0, width, height).data;
+      const stride = (width * 3 + 3) & ~3;
+      const bytes = new Uint8Array(8 + 54 + stride * height);
+      const header = new DataView(bytes.buffer, 8);
+      new DataView(bytes.buffer).setBigUint64(0, BigInt(id), true);
+      bytes.set([66, 77], 8);
+      for (const [offset, value] of [[2, bytes.length - 8], [10, 54], [14, 40], [18, width], [22, height]]) {
+        header.setUint32(offset, value, true);
+      }
+      header.setUint16(26, 1, true);
+      header.setUint16(28, 24, true);
+      for (let y = 0; y < height; y++) {
+        let dest = 62 + (height - 1 - y) * stride;
+        for (let src = y * width * 4; src < (y + 1) * width * 4; src += 4) {
+          bytes[dest++] = rgba[src + 2];
+          bytes[dest++] = rgba[src + 1];
+          bytes[dest++] = rgba[src];
+        }
+      }
+      return bytes.buffer;
+    };
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
@@ -32,19 +62,22 @@ try {
         const frameId = window.frame;
         if (frameId === "closed") throw "目标窗口已关闭";
         if (frameId === "hidden") return null;
-        if (frameId === args.monitor.previous) return { frameId, dataUrl: "" };
-        if (window.samples?.[frameId]) return { frameId, ...window.samples[frameId] };
+        if (!ids.has(frameId)) ids.set(frameId, String(ids.size + 1));
+        const id = ids.get(frameId);
+        if (id === args.monitor.previous) return false;
+        if (window.samples?.[frameId]) return bitmap(window.samples[frameId], id);
         const canvas = document.createElement("canvas");
         canvas.width = 960;
         canvas.height = 660;
         const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#eeeeee";
+        const hover = frameId.startsWith("hover");
+        ctx.fillStyle = hover ? "#232426" : "#eeeeee";
         ctx.fillRect(0, 0, 960, 660);
         if (frameId !== "blank") {
           ctx.translate(frameId === "moved" ? 304 : 64, 50);
-          ctx.fillStyle = "#e6b973";
+          ctx.fillStyle = hover ? "#45464a" : "#e6b973";
           ctx.fillRect(-30, -30, 620, 620);
-          ctx.strokeStyle = "#41301f";
+          ctx.strokeStyle = hover ? "#888" : "#41301f";
           ctx.lineWidth = 2;
           for (let i = 0; i < 15; i++) {
             ctx.beginPath();
@@ -58,10 +91,28 @@ try {
             ctx.fillStyle = color;
             ctx.fill(); ctx.stroke();
           };
+          if (hover) {
+            const [col, row] = frameId === "hover1" ? [5, 7] : [8, 10];
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 3;
+            ctx.strokeRect(0, 0, 560, 560);
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(col * 40, 0); ctx.lineTo(col * 40, 560);
+            ctx.moveTo(0, row * 40); ctx.lineTo(560, row * 40);
+            ctx.stroke();
+            ctx.fillStyle = "#fff";
+            for (const [x, y] of [[col, row], [3, 3], [11, 11]]) {
+              ctx.beginPath(); ctx.arc(x * 40, y * 40, 5, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.lineWidth = 1;
+            stone(0, 0, "#111"); stone(14, 14, "#fff");
+            if (frameId === "hover-play") stone(col, row, "#111");
+          }
           if (frameId !== "empty") stone(7, 7, "#111");
-          if (frameId === "pair" || frameId === "moved") stone(8, 6, "#fff");
+          if (hover || frameId === "pair" || frameId === "moved") stone(8, 6, "#fff");
         }
-        return { frameId, width: canvas.width, height: canvas.height, dataUrl: canvas.toDataURL() };
+        return bitmap(canvas, id);
       },
     };
   });
@@ -70,6 +121,27 @@ try {
   await dialog.getByLabel("选择目标窗口").selectOption("2");
   await click("开始监控");
   await expectText("空棋盘");
+  await change("hover1");
+  await expectText("黑 2 / 白 2 · 燕云十六声");
+  await expectText("黑方 · AI 推荐");
+  const lastImage = await dialog.locator("img").getAttribute("src");
+  const searches = await page.evaluate(() => window.searches.length);
+  await change("hover2");
+  await page.waitForFunction(old => document.querySelector(".desk-cap-dialog img").src !== old, lastImage);
+  await expectText("黑 2 / 白 2 · 燕云十六声");
+  assert.equal(await page.evaluate(() => window.searches.length), searches);
+  await change("hover-play");
+  await expectText("黑 3 / 白 2 · 燕云十六声");
+  await expectText("白方 · AI 推荐");
+  const requests = await page.evaluate(() => window.searches);
+  assert.equal(requests.length, searches + 1);
+  assert.equal(requests.at(-1).topN, 1);
+  assert.deepEqual(requests.at(-1).moves, [
+    { row: 0, col: 0, player: "black" }, { row: 7, col: 7, player: "black" },
+    { row: 10, col: 8, player: "black" }, { row: 6, col: 8, player: "white" },
+    { row: 14, col: 14, player: "white" },
+  ]);
+  console.log("PASS moving bright cross, real move at cursor and AI request count");
   for (const [frame, expected] of [
     ["one", "黑 1 / 白 0"], ["pair", "黑 1 / 白 1"], ["undo", "黑 1 / 白 0"],
     ["hidden", "等待窗口恢复"], ["blank", "未找到完整"], ["pair", "黑 1 / 白 1"],
@@ -125,7 +197,10 @@ try {
         const image = new Image();
         image.src = dataUrl;
         await image.decode();
-        return { width: image.width, height: image.height, dataUrl };
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width; canvas.height = image.height;
+        canvas.getContext("2d").drawImage(image, 0, 0);
+        return canvas;
       }));
     }, samples);
     await page.locator(".desk-nav-item--capture").click();

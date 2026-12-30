@@ -372,10 +372,17 @@ describe("原生引擎桥的生命周期", () => {
     expect(kata.calls).toContain("stop");
     const stopped = worker.posted.filter((m) => m.type === "kata-stopped");
     expect(stopped.length).toBe(1);
+    await flush();
+    expect(worker.posted.some(m => m.type === "kata-start-failed")).toBe(false);
     // 进程随后真的退出：带 intentional 标记，App 不该看到崩溃报错
     kata.emit("exit", { code: 0 });
     const exit = worker.posted.filter((m) => m.type === "kata-exit").pop();
     expect(exit?.intentional).toBe(true);
+    worker.deliver({ type: "kata-start", skipCalibrate: true });
+    await flush();
+    kata.emit("stdout", { line: "GTP ready, beginning main protocol loop" });
+    await flush();
+    expect(worker.posted.filter(m => m.type === "kata-ready")).toHaveLength(1);
     detach();
   });
 

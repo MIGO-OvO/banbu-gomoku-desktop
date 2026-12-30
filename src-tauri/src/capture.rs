@@ -15,7 +15,6 @@ pub struct CaptureWindowInfo {
 #[serde(rename_all = "camelCase")]
 pub struct CapturedImageResult {
     pub data_url: String,
-    pub frame_id: Option<String>,
     pub width: i32,
     pub height: i32,
 }
@@ -24,6 +23,7 @@ pub struct CapturedImageResult {
 pub struct WindowMonitor {
     pid: u32,
     previous: Option<String>,
+    region: Option<[i32; 4]>,
 }
 
 #[cfg(windows)]
@@ -32,6 +32,7 @@ mod win_impl {
     use std::ffi::OsString;
     use std::hash::{DefaultHasher, Hash, Hasher};
     use std::os::windows::ffi::OsStringExt;
+    use tauri::ipc::{InvokeResponseBody, IpcResponse};
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
@@ -145,11 +146,12 @@ mod win_impl {
         out
     }
 
-    fn encode_bmp_data_url(width: i32, height: i32, bgr_rows: &[u8]) -> CapturedImageResult {
+    fn bmp_header(width: i32, height: i32, prefix: usize) -> Vec<u8> {
         let row_stride = ((width * 3 + 3) & !3) as usize;
         let pixel_size = row_stride * (height as usize);
         let file_size = 54 + pixel_size;
-        let mut bmp = Vec::with_capacity(file_size);
+        let mut bmp = Vec::with_capacity(prefix + file_size);
+        bmp.resize(prefix, 0);
         // BITMAPFILEHEADER (14 bytes)
         bmp.extend_from_slice(b"BM");
         bmp.extend_from_slice(&(file_size as u32).to_le_bytes());
@@ -167,20 +169,39 @@ mod win_impl {
         bmp.extend_from_slice(&2835u32.to_le_bytes());
         bmp.extend_from_slice(&0u32.to_le_bytes());
         bmp.extend_from_slice(&0u32.to_le_bytes());
-        bmp.extend_from_slice(bgr_rows);
+        bmp
+    }
 
+    fn encode_bmp_data_url(width: i32, height: i32, bmp: &[u8]) -> CapturedImageResult {
         CapturedImageResult {
-            data_url: format!("data:image/bmp;base64,{}", base64_encode(&bmp)),
-            frame_id: None,
+            data_url: format!("data:image/bmp;base64,{}", base64_encode(bmp)),
             width,
             height,
         }
     }
 
+    // The DIB is bottom-up. Once located, only the board and its margin drive new frames.
+    pub(super) fn frame_id(width: i32, height: i32, pixels: &[u8], region: Option<[i32; 4]>) -> u64 {
+        let mut hash = DefaultHasher::new();
+        (width, height, region).hash(&mut hash);
+        if let Some([left, top, right, bottom]) = region.filter(|&[l, t, r, b]| {
+            0 <= l && l < r && r <= width && 0 <= t && t < b && b <= height
+        }) {
+            let stride = ((width * 3 + 3) & !3) as usize;
+            for row in (height - bottom)..(height - top) {
+                let start = row as usize * stride;
+                hash.write(&pixels[start + left as usize * 3..start + right as usize * 3]);
+            }
+        } else {
+            hash.write(pixels);
+        }
+        hash.finish()
+    }
+
     pub fn capture_window(
         hwnd_raw: isize,
         monitor: Option<WindowMonitor>,
-    ) -> Result<Option<CapturedImageResult>, String> {
+    ) -> Result<InvokeResponseBody, String> {
         let hwnd = hwnd_raw as HWND;
         unsafe {
             if let Some(target) = &monitor {
@@ -189,7 +210,7 @@ mod win_impl {
                     return Err("目标窗口已关闭，请刷新列表后重新选择。".into());
                 }
                 if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
-                    return Ok(None);
+                    return Ok(InvokeResponseBody::Json("null".into()));
                 }
             } else if IsIconic(hwnd) != 0 {
                 return Err("目标窗口已最小化，请先还原该窗口后再抓取。".to_string());
@@ -216,7 +237,11 @@ mod win_impl {
             SelectObject(mem_dc, old_obj);
 
             let row_stride = ((width * 3 + 3) & !3) as usize;
-            let mut buf = vec![0u8; row_stride * (height as usize)];
+            // Monitor IPC carries an eight-byte frame ID followed by a complete BMP.
+            let mut bmp = bmp_header(width, height, if monitor.is_some() { 8 } else { 0 });
+            let offset = bmp.len();
+            bmp.resize(offset + row_stride * height as usize, 0);
+            let buf = &mut bmp[offset..];
             let mut bi = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -250,25 +275,15 @@ mod win_impl {
             if !captured || rows != height {
                 return Err("窗口图像读取失败。".to_string());
             }
-            let frame_id = if let Some(target) = monitor {
-                let mut hash = DefaultHasher::new();
-                (width, height, &buf).hash(&mut hash);
-                let id = hash.finish().to_string();
-                if target.previous.as_ref() == Some(&id) {
-                    return Ok(Some(CapturedImageResult {
-                        data_url: String::new(),
-                        width,
-                        height,
-                        frame_id: Some(id),
-                    }));
+            if let Some(target) = monitor {
+                let id = frame_id(width, height, buf, target.region);
+                if target.previous.as_ref() == Some(&id.to_string()) {
+                    return Ok(InvokeResponseBody::Json("false".into()));
                 }
-                Some(id)
-            } else {
-                None
-            };
-            let mut frame = encode_bmp_data_url(width, height, &buf);
-            frame.frame_id = frame_id;
-            Ok(Some(frame))
+                bmp[..8].copy_from_slice(&id.to_le_bytes());
+                return Ok(InvokeResponseBody::Raw(bmp));
+            }
+            encode_bmp_data_url(width, height, &bmp).body().map_err(|e| e.to_string())
         }
     }
 
@@ -322,7 +337,9 @@ mod win_impl {
             if !ok || rows == 0 {
                 return Err("屏幕截图失败。".to_string());
             }
-            Ok(encode_bmp_data_url(width, height, &buf))
+            let mut bmp = bmp_header(width, height, 0);
+            bmp.extend_from_slice(&buf);
+            Ok(encode_bmp_data_url(width, height, &bmp))
         }
     }
 }
@@ -343,7 +360,7 @@ pub async fn capture_list_windows() -> Result<Vec<CaptureWindowInfo>, String> {
 pub async fn capture_window_image(
     hwnd: isize,
     monitor: Option<WindowMonitor>,
-) -> Result<Option<CapturedImageResult>, String> {
+) -> Result<tauri::ipc::InvokeResponseBody, String> {
     #[cfg(windows)]
     {
         tauri::async_runtime::spawn_blocking(move || win_impl::capture_window(hwnd, monitor))
@@ -373,8 +390,23 @@ pub async fn capture_screen_image() -> Result<CapturedImageResult, String> {
 
 #[cfg(all(test, windows))]
 #[test]
+fn monitor_hash_tracks_board_pixels_in_padded_bottom_up_rows() {
+    let mut pixels = [0u8; 4 * 16]; // 5 pixels + one byte of padding
+    let id = |data: &[u8]| win_impl::frame_id(5, 4, data, Some([1, 0, 4, 2]));
+    let first = id(&pixels);
+    pixels[4] = 1;
+    pixels[48] = 1;
+    pixels[63] = 1;
+    assert_eq!(id(&pixels), first);
+    pixels[51] = 1;
+    assert_ne!(id(&pixels), first);
+}
+
+#[cfg(all(test, windows))]
+#[test]
 fn monitor_own_test_window() {
     use std::ptr::null_mut;
+    use tauri::ipc::InvokeResponseBody::{Json, Raw};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
     unsafe {
         let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, windows_sys::w!("STATIC"),
@@ -382,22 +414,34 @@ fn monitor_own_test_window() {
             -8000, -8000, 340, 280, null_mut(), null_mut(), null_mut(), null_mut());
         assert!(!hwnd.is_null());
         let read = |pid, previous| {
-            win_impl::capture_window(hwnd as isize, Some(WindowMonitor { pid, previous }))
+            win_impl::capture_window(hwnd as isize, Some(WindowMonitor { pid, previous, region: None }))
         };
         let pid = std::process::id();
         assert!(read(pid + 1, None).is_err());
-        let first = read(pid, None).unwrap().unwrap();
-        assert!(first.data_url.starts_with("data:image/bmp;base64,Qk"));
-        assert_eq!((first.width, first.height), (340, 280));
-        let unchanged = read(pid, first.frame_id.clone()).unwrap().unwrap();
-        assert!(unchanged.data_url.is_empty());
+        let Raw(first) = read(pid, None).unwrap() else { panic!("expected a BMP") };
+        assert_eq!(&first[8..10], b"BM");
+        assert_eq!(u32::from_le_bytes(first[10..14].try_into().unwrap()) as usize, first.len() - 8);
+        assert_eq!(i32::from_le_bytes(first[26..30].try_into().unwrap()), 340);
+        assert_eq!(i32::from_le_bytes(first[30..34].try_into().unwrap()), 280);
+        // PrintWindow can return an earlier composited frame during creation and WM_SETTEXT.
+        let frame_id = |bmp: &[u8]| u64::from_le_bytes(bmp[..8].try_into().unwrap()).to_string();
+        let mut id = frame_id(&first);
+        let next = |id: &String| {
+            std::thread::sleep(std::time::Duration::from_millis(16));
+            read(pid, Some(id.clone())).unwrap()
+        };
+        assert!((0..20).any(|_| match next(&id) {
+            Raw(frame) => { id = frame_id(&frame); false }
+            Json(s) => s == "false",
+        }));
+        let single = win_impl::capture_window(hwnd as isize, None).unwrap();
+        assert!(matches!(single, Json(s) if s.contains("data:image/bmp;base64,Qk")));
         SetWindowTextW(hwnd, windows_sys::w!("Changed"));
-        let changed = read(pid, first.frame_id).unwrap().unwrap();
-        assert!(!changed.data_url.is_empty());
+        assert!((0..20).any(|_| matches!(next(&id), Raw(_))));
         ShowWindow(hwnd, SW_HIDE);
-        assert!(read(pid, None).unwrap().is_none());
+        assert!(matches!(read(pid, None).unwrap(), Json(s) if s == "null"));
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-        assert!(read(pid, None).unwrap().is_some());
+        assert!(matches!(read(pid, None).unwrap(), Raw(_)));
         DestroyWindow(hwnd);
         assert!(read(pid, None).is_err());
     }

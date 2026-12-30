@@ -315,6 +315,10 @@ export default defineConfig({
         cssTarget: "chrome79",
       },
   plugins: [
+    isDesktopBuild && {
+      name: "tauri-binary-ipc",
+      transformIndexHtml: html => html.replace("connect-src 'self'", "connect-src 'self' http://ipc.localhost"),
+    },
     devServiceWorkerReset(),
     renLibWebAssets(),
     enginePackDevServer(),

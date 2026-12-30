@@ -205,6 +205,53 @@ describe("rapfi-worker kata 变体", () => {
     worker.send({ type: "stop" });
   });
 
+  it("监控换手直接中断旧分析，预算到期只提交新局面的首选", async () => {
+    const worker = loadWorkerSandbox();
+    const request = {
+      type: "analyze", engine: "kata", native: true, size: 15, rule: "freestyle",
+      player: "black", moves: [], monitor: true, timeMs: 600, maxVisits: 0,
+    };
+    worker.send({ ...request, requestId: "first" });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await warmupKata(worker);
+    expect(worker.commands().pop()).toBe("kata-analyze 10");
+    worker.send({ type: "kata-stdout", line: "=" });
+    worker.send({ type: "kata-stdout", line: "info move H8 visits 40 order 0 pv H8" });
+    worker.send({ ...request, requestId: "second", player: "white", moves: [{ row: 7, col: 7, player: "black" }] });
+    expect(worker.last("stopped")?.requestId).toBe("first");
+    expect(worker.commands().filter(c => c === "kata-analyze 10")).toHaveLength(2);
+    worker.send({ type: "kata-stdout", line: "info move H8 visits 45 order 0 pv H8" });
+    worker.send({ type: "kata-stdout", line: "=" });
+    worker.send({ type: "kata-stdout", line: "info move G7 visits 22 order 0 pv G7" });
+    await new Promise(resolve => setTimeout(resolve, 650));
+    expect(worker.commands().pop()).toBe("stop");
+    expect(worker.last("result")).toMatchObject({ requestId: "second", result: { move: { row: 8, col: 6 } } });
+  });
+
+  it("监控只回传当前首选，首选改变时移除上一帧的旧点", async () => {
+    const worker = loadWorkerSandbox();
+    worker.send({
+      type: "analyze", requestId: "monitor", generation: 1, engine: "kata", native: true,
+      size: 15, moves: [], player: "black", rule: "freestyle", monitor: true, topN: 1, timeMs: 2000, maxVisits: 1000, stopOnProvenWin: true,
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await warmupKata(worker);
+    expect(worker.commands()).toContain("kata-genmove_analyze 10");
+    for (const _ of worker.commands()) worker.send({ type: "kata-stdout", line: "=" });
+    const info = (best: string) => worker.send({
+      type: "kata-stdout", line: `info move ${best} visits 40 order 0 pv ${best} info move E4 visits 5 order 1 pv E4`,
+    });
+    info("F5");
+    expect(worker.last("progress")?.candidates).toMatchObject([{ move: { row: 10, col: 5 } }]);
+    await new Promise(resolve => setTimeout(resolve, 110));
+    info("H8");
+    expect(worker.last("progress")?.candidates).toMatchObject([{ move: { row: 7, col: 7 } }]);
+    worker.send({ type: "kata-stdout", line: "info move H8 visits 60 winrate 1 order 0 pv H8" });
+    expect(worker.commands().pop()).toBe("stop");
+    await new Promise(resolve => setTimeout(resolve, 850));
+    expect(worker.last("result")?.result).toMatchObject({ move: { row: 7, col: 7 } });
+  });
+
   it("启动超时足够宽裕，且加载文案如实（不承诺「约几秒」）", async () => {
     // 用户 09-26 报「每次 1 秒左右就说启动失败，我还以为真的失败了呢」。
     // 两件事都要锁住：① 引擎侧启动超时必须是「宁可得等」的量级（90s），

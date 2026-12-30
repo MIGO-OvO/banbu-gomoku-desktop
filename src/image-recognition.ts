@@ -2286,8 +2286,8 @@ const hasGridLines = (window: GridWindowQuality, size: number) =>
   window.rowContinuity >= 0.68 && window.columnContinuity >= 0.68
   && window.validRowCount >= size - 1 && window.validColumnCount >= size - 1;
 
-// 燕云的内框是高亮的正方形。先找四条边，再用实际网格验证，避免把窗口边框当作棋盘。
-function readYanyunBoard(image: SampledImage, roi?: BoardRoi) {
+// 缩放后候选十字可能比内框还粗。保留各轴的亮带，按四边能否围成完整棋盘配对。
+function findYanyunGrid(image: SampledImage, roi?: BoardRoi) {
   const { width, height, gray } = image;
   const x0 = Math.floor((roi?.x ?? 0) * width);
   const y0 = Math.floor((roi?.y ?? 0) * height);
@@ -2303,33 +2303,62 @@ function readYanyunBoard(image: SampledImage, roi?: BoardRoi) {
     }
   }
   const borders = (scores: Uint16Array) => {
-    const bands: { center: number; width: number }[] = [];
+    const bands: { center: number; votes: number }[] = [];
     for (let i = 0; i < scores.length; i++) {
       if (scores[i] < minSide) continue;
       const start = i;
-      while (scores[i + 1] >= minSide) i++;
-      if (i - start < minSide * 0.04) bands.push({ center: (start + i) / 2, width: i + 1 - start });
+      let votes = scores[i];
+      while (scores[i + 1] >= minSide) votes += scores[++i];
+      if (i - start < minSide * 0.04) bands.push({ center: (start + i) / 2, votes });
     }
-    return bands.sort((a, b) => b.width - a.width).slice(0, 2).map(b => b.center).sort((a, b) => a - b);
+    const peaks = bands.sort((a, b) => b.votes - a.votes).slice(0, 6).sort((a, b) => a.center - b.center);
+    return peaks.flatMap((a, i) => peaks.slice(i + 1).map(b => ({
+      start: a.center, span: b.center - a.center, votes: a.votes + b.votes,
+    }))).filter(pair => pair.span >= minSide);
   };
   const xs = borders(cols), ys = borders(rows);
-  if (xs.length !== 2 || ys.length !== 2) return null;
-  const span = xs[1] - xs[0];
-  if (span < minSide || Math.abs(span - (ys[1] - ys[0])) > span * 0.025) return null;
-  const grid = { originX: xs[0], originY: ys[0], spacingX: span / 14, spacingY: (ys[1] - ys[0]) / 14 };
-  const quality = scoreGridWindow(image, xs[0], ys[0], grid.spacingX, grid.spacingY, 15);
-  // 缩放后粗边框可能挡住最外两列交点，用整盘的线条连续性和交点覆盖率验证。
-  if (!quality || quality.continuity < 0.9 || quality.fullLineShare < 0.75 || quality.intersectionSupport < 0.7) return null;
+  const squares = xs.flatMap(x => ys.filter(y => Math.abs(x.span - y.span) <= x.span * 0.025)
+    .map(y => ({ x, y, votes: x.votes + y.votes })));
+  for (const { x, y } of squares.sort((a, b) => b.votes - a.votes)) {
+    const grid = { originX: x.start, originY: y.start, spacingX: x.span / 14, spacingY: y.span / 14 };
+    const result = readYanyunGrid(image, grid);
+    if (result) return result;
+  }
+  return null;
+}
+
+function readYanyunGrid(image: SampledImage, grid: NonNullable<RecognizeOptions["knownGrid"]>) {
+  const { gray, width, height } = image;
+  const { originX, originY, spacingX, spacingY } = grid;
+  if (spacingX <= 0 || spacingY <= 0 || originX < 0 || originY < 0
+    || originX + 14 * spacingX >= width || originY + 14 * spacingY >= height) return null;
+  const at = (c: number, r: number) => gray[Math.round(originY + r * spacingY) * width + Math.round(originX + c * spacingX)];
+  // 复用上帧网格时仍要看到四条亮边和内部格线，窗口内移盘、切画面都要重新定位。
+  for (const edge of [0, 14]) {
+    let horizontal = 0, vertical = 0;
+    const x = originX + edge * spacingX, y = originY + edge * spacingY;
+    for (let i = 0.5; i < 14; i++) {
+      // 边框中心可能落在两个像素之间，缩放后两侧的亮度并不相同。
+      const col = Math.round(originX + i * spacingX), row = Math.round(originY + i * spacingY) * width;
+      if (gray[Math.floor(y) * width + col] >= 145 || gray[Math.ceil(y) * width + col] >= 145) horizontal++;
+      if (gray[row + Math.floor(x)] >= 145 || gray[row + Math.ceil(x)] >= 145) vertical++;
+    }
+    if (horizontal < 9 || vertical < 9) return null;
+  }
+  const quality = scoreGridWindow(image, originX, originY, spacingX, spacingY, 15);
+  if (!quality || quality.continuity < 0.9 || quality.fullLineShare < 0.75) return null;
+  // 小窗口里细线缩成亚像素，交点证据会减弱。仅在整条格线仍清晰时接受。
+  const smallGrid = spacingX < 28 && quality.fullLineShare >= 0.9 && quality.spatialCoverage >= 0.9;
+  if (quality.intersectionSupport < (smallGrid ? 0.6 : 0.7)) return null;
 
   // 在四个对角方向取样，避开中心星位、十字线、末手光圈及穿过棋子的胜负线。
-  const at = (c: number, r: number) => gray[Math.round(ys[0] + r * grid.spacingY) * width + Math.round(xs[0] + c * grid.spacingX)];
   const background = median(Array.from({ length: 196 }, (_, i) => at(i % 14 + 0.5, Math.floor(i / 14) + 0.5)));
   if (background < 30 || background > 115) return null;
   const board = Array.from({ length: 15 }, (_, r) => Array.from({ length: 15 }, (_, c): Cell => {
     const samples: number[] = [];
     for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
       if (c + dx < 0 || c + dx > 14 || r + dy < 0 || r + dy > 14) continue;
-      samples.push(at(c + dx * 0.14, r + dy * 0.21), at(c + dx * 0.21, r + dy * 0.14));
+      samples.push(at(c + dx * 0.16, r + dy * 0.25), at(c + dx * 0.25, r + dy * 0.16));
     }
     const disc = median(samples);
     if (disc < Math.min(39, background * 0.65)) return "black";
@@ -4533,6 +4562,8 @@ export const localAccelerator = (image: SampledImage): RecognitionAccelerator =>
   dispose: () => { /* 无资源可释放 */ },
 });
 
+const liveGridMissing = "未找到完整的 15 路棋盘。请让棋盘完整显示，或框选棋盘区域。";
+
 const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: RecognizeOptions = {}): Promise<ImageRecognitionResult> => {
   // boardSize = 0 是「自动识别路数」的哨兵（实验功能）：真正的路数在解码出图像、
   // 建好加速器之后才检测得出，所以这里只放行 0，不校验为合法路数。
@@ -4572,8 +4603,10 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
     const data = ctx.getImageData(0, 0, canvasWidth, canvasHeight).data;
     const sampled = createSampledImage(data, canvasWidth, canvasHeight);
     const gray = sampled.gray;
+    if (opts.live && gray.every(value => value === gray[0])) throw new Error(liveGridMissing);
     if (boardSize === 15 && !opts.knownBoard && (opts.live || opts.desktopCapture)) {
-      const yanyun = readYanyunBoard(sampled, opts.roi);
+      const tracked = opts.live && opts.knownGrid ? readYanyunGrid(sampled, opts.knownGrid) : null;
+      const yanyun = tracked ?? findYanyunGrid(sampled, opts.roi);
       if (yanyun) {
         return {
           ...yanyun, boardSize, boardStyle: "yanyun", gridFallback: false,
@@ -4688,7 +4721,7 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
     // 用户框选（ROI）存在时以框为中心生成网格——整屏截图（含状态栏/UI）在
     // 网格探测失败时，标准边距会落在页面中间的错误位置，框选直接救回。
     const fallback = !grid;
-    if (!grid && opts.live) throw new Error("未找到完整的 15 路棋盘。请让棋盘完整显示，或框选棋盘区域。");
+    if (!grid && opts.live) throw new Error(liveGridMissing);
     if (!grid) {
       if (opts.roi && opts.roi.w > 0 && opts.roi.h > 0) {
         const roiW = opts.roi.w * canvasWidth, roiH = opts.roi.h * canvasHeight;

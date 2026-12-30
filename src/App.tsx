@@ -6396,6 +6396,15 @@ export default function App() {
       // 非 progress 的帧（result/error/ready/stopped）先把窗口里最后一帧补齐落地：
       // 节流**绝不能丢终值** —— 面板上的深度/节点/胜率必须停在引擎真正算到的那一档。
       if (event.data.type !== "progress") analysisProgressPump.current?.flush();
+      if (monitoring && event.data.type === "progress") {
+        const candidates = event.data.candidates;
+        if (!candidates?.length) return;
+        const previous = aiAnalysisRef.current.candidates?.[0]?.move;
+        const best = candidates[0].move;
+        analysisProgressPump.current?.push({ candidates });
+        if (best.row !== previous?.row || best.col !== previous.col) analysisProgressPump.current?.flush();
+        return;
+      }
       if (event.data.type === "progress") analysisProgressPump.current?.push(progressFrameSlices(event.data));
       else if (event.data.type === "result" && event.data.result) accept(event.data.result);
       else if (event.data.type === "error") {
@@ -6466,7 +6475,7 @@ export default function App() {
     aiAnalysisEngineRef.current = analysisEngineVariant;
     setAiAnalysis((current) => ({ ...current, engine: aiAnalysisEngineRef.current }));
     kataDiag(`app:startThink post gen=${generation} slot=${slotIndex} continuous=${continuous} key=${currentPositionKey}`);
-    worker.postMessage({ type: "analyze", requestId: handle.requestId, generation: handle.generation, engine: analysisEngineVariant === "kata" ? "kata" : analysisEngineVariant === "ikatago" ? "ikatago" : analysisPackUrl ? "auto" : "fallback", ikatago: loadIkatagoConfig(), dataUrl: analysisPackUrl || undefined, size: viewDocument.metadata.boardSize || 15, moves, player: nextPlayer, rule: viewDocument.metadata.rule, timeMs: options.timeMsOverride ?? (continuous ? continuousBudgetMs(currentPositionKey) : enhancementSettings.analysisTimeMs), maxVisits: isTauri() ? loadKataMaxVisits() : undefined, maxDepth: enhancementSettings.analysisDepthMax > 0 ? enhancementSettings.analysisDepthMax : continuous ? 512 : options.playMove ? 64 : 96, topN: options.playMove ? 1 : enhancementSettings.analysisCandidateCount, finishOnBareMove: !continuous, stopOnProvenWin: !continuous, continuous, depthMin: enhancementSettings.analysisDepthMin, maxMemoryMb: resolveAnalyzeMemoryMb(aiEngineChoice, enhancementSettings.analysisMaxMemoryMb, engineMemoryRetryRef.current), multi: enhancementSettings.engineMultiThread, threads: enhancementSettings.engineThreads, bigCores: nativeEngineInfo()?.bigCores, native: nativeEngineUsable() });
+    worker.postMessage({ type: "analyze", requestId: handle.requestId, generation: handle.generation, engine: analysisEngineVariant === "kata" ? "kata" : analysisEngineVariant === "ikatago" ? "ikatago" : analysisPackUrl ? "auto" : "fallback", ikatago: loadIkatagoConfig(), dataUrl: analysisPackUrl || undefined, size: viewDocument.metadata.boardSize || 15, moves, player: nextPlayer, rule: viewDocument.metadata.rule, timeMs: options.timeMsOverride ?? (continuous ? continuousBudgetMs(currentPositionKey) : enhancementSettings.analysisTimeMs), maxVisits: isTauri() ? loadKataMaxVisits() : undefined, maxDepth: enhancementSettings.analysisDepthMax > 0 ? enhancementSettings.analysisDepthMax : continuous ? 512 : options.playMove ? 64 : 96, monitor: monitoring, topN: monitoring || options.playMove ? 1 : enhancementSettings.analysisCandidateCount, finishOnBareMove: !continuous, stopOnProvenWin: !continuous, continuous, depthMin: enhancementSettings.analysisDepthMin, maxMemoryMb: resolveAnalyzeMemoryMb(aiEngineChoice, enhancementSettings.analysisMaxMemoryMb, engineMemoryRetryRef.current), multi: enhancementSettings.engineMultiThread, threads: enhancementSettings.engineThreads, bigCores: nativeEngineInfo()?.bigCores, native: nativeEngineUsable() });
   };
   // 保活 effect 用 ref 调 startThink：interval 闭包捕获的是渲染期的函数实例，
   // 而 startThink 读大量 state（棋盘/设置）——经 ref 取最新一份，避免用旧状态

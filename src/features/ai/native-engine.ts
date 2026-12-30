@@ -838,7 +838,10 @@ export const attachKataEngineBridge = (worker: Worker): (() => void) => {
             if (kataStartPromise !== start) return;
             // 热重载后接管的活进程不会再发 GTP ready。
             if ((started as { spawned?: boolean } | undefined)?.spawned === false) setKataProcessReady(true);
-            if (!await waitForKataReady()) throw new Error("KataGo 进程启动后未在预期时间内就绪");
+            const ready = await waitForKataReady();
+            // 切规则会主动结束旧模型的等待，旧启动任务不能向新一轮报告失败。
+            if (kataStartPromise !== start) return;
+            if (!ready) throw new Error("KataGo 进程启动后未在预期时间内就绪");
             engineLoadStore.clear();
           };
           const start = initialize().finally(() => {
