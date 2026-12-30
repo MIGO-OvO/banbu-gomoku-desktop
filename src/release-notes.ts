@@ -35,6 +35,21 @@ export interface ReleaseNotes {
 }
 
 export const RELEASE_NOTES: Record<string, ReleaseNotes> = {
+  "0.3.1": {
+    version: "0.3.1",
+    date: "12-31",
+    summary: "改进《燕云十六声》的末手识别，减少监控时推荐点来回跳动。",
+    items: [
+      {
+        title: "跟踪棋盘和最新落子",
+        text: "窗口缩放或棋盘移动后会自动重新对齐。识别时避开棋子外沿的光圈，退出棋局后暂停推荐。",
+      },
+      {
+        title: "稳定首选点",
+        text: "搜索中短暂领先的候选点不再反复替换首选。叠图改用空心圈，方便核对原图上的落子。",
+      },
+    ],
+  },
   "0.3.0": {
     version: "0.3.0",
     date: "12-31",
