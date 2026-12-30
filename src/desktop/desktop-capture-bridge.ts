@@ -33,7 +33,7 @@ export async function captureWindowImage(hwnd: number): Promise<CapturedImageRes
 }
 
 export function monitorWindow(
-  { hwnd, pid }: CaptureWindowInfo,
+  { hwnd, pid, title }: CaptureWindowInfo,
   roi: BoardRoi | null,
   onFrame: (file: File, result: MonitorResult) => void,
   onPause: (paused: boolean) => void,
@@ -44,6 +44,7 @@ export function monitorWindow(
   let timer: number;
   let previous: string | undefined;
   let region: number[] | undefined;
+  const yanyun = /燕云十六声|燕雲十六聲|Where Winds Meet/i.test(title);
 
   const read = async () => {
     const started = performance.now();
@@ -67,8 +68,13 @@ export function monitorWindow(
       previous = header.getBigUint64(0, true).toString();
       const width = header.getInt32(8 + 18, true), height = header.getInt32(8 + 22, true);
       const file = new File([new Uint8Array(frame, 8)], "window.bmp", { type: "image/bmp" });
-      worker.onmessage = ({ data }: MessageEvent<MonitorResult>) => {
+      worker.onmessage = ({ data }: MessageEvent<MonitorResult | { retry: true }>) => {
         if (stopped) return;
+        if ("retry" in data) {
+          // 复核时即使画面完全静止，也需要第二帧。
+          previous = undefined;
+          return schedule(100);
+        }
         const result = "result" in data ? data.result : null;
         const lostGrid = region && !result;
         region = undefined;
@@ -91,7 +97,7 @@ export function monitorWindow(
         onFrame(file, data);
         schedule(150);
       };
-      worker.postMessage({ file, width, height, roi } satisfies MonitorFrame);
+      worker.postMessage({ file, width, height, roi, yanyun } satisfies MonitorFrame);
     } catch (error) {
       if (!stopped) onStop(error instanceof Error ? error.message : String(error));
     }

@@ -557,8 +557,8 @@ export function DesktopCaptureDialog({
                       {position}
                       {recommendation && (
                         <g transform={`translate(${recommendation.col} ${recommendation.row})`}>
-                          <circle r={0.42} fill="#067460" stroke="#fff" strokeWidth={0.06} />
-                          <circle r={0.13} fill="#fff" stroke="none" />
+                          <circle r={0.42} fill="none" stroke="#fff" strokeWidth={0.13} />
+                          <circle r={0.42} fill="none" stroke="#067460" strokeWidth={0.075} />
                         </g>
                       )}
                     </g>

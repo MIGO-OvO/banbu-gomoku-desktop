@@ -55,11 +55,12 @@ try {
       transformCallback: () => 1, unregisterCallback() {}, convertFileSrc: path => path,
       invoke: async (cmd, args) => {
         if (cmd === "capture_list_windows") return [1, 2].map(hwnd =>
-          ({ hwnd, pid: hwnd * 10, title: "棋局 " + hwnd, width: 960, height: 660, minimized: false }));
+          ({ hwnd, pid: hwnd * 10, title: hwnd === 1 ? "燕云十六声" : "棋局 2", width: 960, height: 660, minimized: false }));
         if (cmd !== "capture_window_image") return cmd.includes("listen") ? 1 : null;
-        if (args.hwnd !== 2 || args.monitor.pid !== 20) throw "目标窗口不匹配";
+        if (args.monitor.pid !== args.hwnd * 10) throw "目标窗口不匹配";
         window.reads++;
         const frameId = window.frame;
+        if (frameId === "hover-blink") window.frame = "hover-glow";
         if (frameId === "closed") throw "目标窗口已关闭";
         if (frameId === "hidden") return null;
         if (!ids.has(frameId)) ids.set(frameId, String(ids.size + 1));
@@ -74,12 +75,12 @@ try {
         ctx.fillStyle = hover ? "#232426" : "#eeeeee";
         ctx.fillRect(0, 0, 960, 660);
         if (frameId !== "blank") {
-          ctx.translate(frameId === "moved" ? 304 : 64, 50);
+          ctx.translate(frameId === "moved" || frameId === "hover-moved" ? 304 : 64, 50);
           ctx.fillStyle = hover ? "#45464a" : "#e6b973";
           ctx.fillRect(-30, -30, 620, 620);
           ctx.strokeStyle = hover ? "#888" : "#41301f";
           ctx.lineWidth = 2;
-          for (let i = 0; i < 15; i++) {
+          for (let i = 0; i < 15 && frameId !== "hover-menu"; i++) {
             ctx.beginPath();
             ctx.moveTo(i * 40, 0); ctx.lineTo(i * 40, 560);
             ctx.moveTo(0, i * 40); ctx.lineTo(560, i * 40);
@@ -108,6 +109,15 @@ try {
             ctx.lineWidth = 1;
             stone(0, 0, "#111"); stone(14, 14, "#fff");
             if (frameId === "hover-play") stone(col, row, "#111");
+            if (frameId === "hover-glow" || frameId === "hover-moved") {
+              // H4 的末手光圈照亮黑子外沿，内圈依然是深黑色。
+              const glow = ctx.createRadialGradient(280, 440, 0, 280, 440, 21);
+              for (const [radius, color] of [[0, "#090909"], [0.4, "#111"], [0.56, "#303030"], [0.7, "#444"], [0.88, "#888"], [1, "#45464a"]]) {
+                glow.addColorStop(radius, color);
+              }
+              ctx.fillStyle = glow;
+              ctx.fillRect(259, 419, 42, 42);
+            }
           }
           if (frameId !== "empty") stone(7, 7, "#111");
           if (hover || frameId === "pair" || frameId === "moved") stone(8, 6, "#fff");
@@ -121,6 +131,11 @@ try {
   await dialog.getByLabel("选择目标窗口").selectOption("2");
   await click("开始监控");
   await expectText("空棋盘");
+  await click("停止监控");
+  await dialog.getByLabel("选择目标窗口").selectOption("1");
+  await click("开始监控");
+  await expectText("等待燕云十六声的五子棋棋盘");
+  assert.equal(await dialog.locator(".desk-cap-board").count(), 0);
   await change("hover1");
   await expectText("黑 2 / 白 2 · 燕云十六声");
   await expectText("黑方 · AI 推荐");
@@ -142,6 +157,33 @@ try {
     { row: 14, col: 14, player: "white" },
   ]);
   console.log("PASS moving bright cross, real move at cursor and AI request count");
+  await change("hover-glow");
+  await dialog.locator('.desk-cap-board .board-hit[aria-label="H4已有棋子"]').waitFor();
+  await expectText("白方 · AI 推荐");
+  const glowSearches = await page.evaluate(() => window.searches.length);
+  assert.deepEqual(await page.evaluate(() => window.searches.at(-1).moves[2]), { row: 11, col: 7, player: "black" });
+  await change("hover-blink");
+  await page.waitForFunction(count => window.reads >= count + 3, await reads());
+  await expectText("黑 3 / 白 2");
+  await change("hover-moved");
+  await page.waitForFunction(() => {
+    const origin = document.querySelector(".desk-cap-overlay > g")?.transform.baseVal.getItem(0).matrix.e;
+    return Math.abs(origin - 304) <= 1;
+  });
+  assert.equal(await page.evaluate(() => window.searches.length), glowSearches);
+  await change("hover2");
+  await expectText("黑 2 / 白 2");
+  await change("hover-menu");
+  await expectText("等待燕云十六声的五子棋棋盘");
+  assert.equal(await dialog.locator(".desk-cap-recommendation").count(), 0);
+  await change("hover-glow");
+  await expectText("黑 3 / 白 2");
+  await click("停止监控");
+  await dialog.getByLabel("选择目标窗口").selectOption("2");
+  await change("empty");
+  await click("开始监控");
+  await expectText("空棋盘");
+  console.log("PASS Yanyun last-move halo, transient loss, alignment, undo, menu rejection and recovery");
   for (const [frame, expected] of [
     ["one", "黑 1 / 白 0"], ["pair", "黑 1 / 白 1"], ["undo", "黑 1 / 白 0"],
     ["hidden", "等待窗口恢复"], ["blank", "未找到完整"], ["pair", "黑 1 / 白 1"],

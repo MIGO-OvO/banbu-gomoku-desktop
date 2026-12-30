@@ -172,7 +172,7 @@ import { DesktopCommandPalette, type CommandPaletteItem } from "./desktop/Deskto
 import { DesktopEnginePopover } from "./desktop/DesktopEnginePopover";
 import { DesktopWinrateBar } from "./desktop/DesktopWinrateBar";
 import { DesktopCaptureDialog } from "./desktop/DesktopCaptureDialog";
-import { createMonitorPosition, type MonitorPosition } from "./desktop/monitor-position";
+import { createMonitorMoveFilter, createMonitorPosition, type MonitorPosition } from "./desktop/monitor-position";
 import { useDesktopEnhancements } from "./desktop/useDesktopEnhancements";
 import { IKATAGO_PLATFORM_CHOICES, loadIkatagoConfig, saveIkatagoConfig, ikatagoUrlProblem, type IkatagoConfig } from "./features/ai/ikatago";
 
@@ -6360,6 +6360,7 @@ export default function App() {
       };
       fallback.postMessage({ requestId: handle.requestId, generation: handle.generation, board, player: nextPlayer, rule: viewDocument.metadata.rule, purpose: "think" });
     };
+    const showMonitorMove = monitoring ? createMonitorMoveFilter() : null;
     worker.onmessage = (event: MessageEvent<{ type: string; requestId?: string; generation?: number; result?: AiMoveResult; message?: string; variant?: string; depth?: number; selDepth?: number; nodes?: number; speed?: number; score?: number; winRate?: number; drawRate?: number; candidates?: AiAnalysisCandidate[]; percent?: number; label?: string; done?: boolean }>) => {
       if (generation !== thinkGeneration.current || !controller.isCurrent(handle, event.data.requestId || handle.requestId, event.data.generation ?? handle.generation)) return;
       // 引擎切换/冷启动进度（kata）：画进度条，100% 时清掉
@@ -6396,9 +6397,9 @@ export default function App() {
       // 非 progress 的帧（result/error/ready/stopped）先把窗口里最后一帧补齐落地：
       // 节流**绝不能丢终值** —— 面板上的深度/节点/胜率必须停在引擎真正算到的那一档。
       if (event.data.type !== "progress") analysisProgressPump.current?.flush();
-      if (monitoring && event.data.type === "progress") {
+      if (showMonitorMove && event.data.type === "progress") {
         const candidates = event.data.candidates;
-        if (!candidates?.length) return;
+        if (!candidates?.length || !showMonitorMove(candidates[0].move, performance.now())) return;
         const previous = aiAnalysisRef.current.candidates?.[0]?.move;
         const best = candidates[0].move;
         analysisProgressPump.current?.push({ candidates });

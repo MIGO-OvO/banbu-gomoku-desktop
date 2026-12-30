@@ -10,6 +10,7 @@ export interface RecognizeOptions {
   /** 窗口监控允许空盘，但必须检测到真实网格。 */
   live?: boolean;
   desktopCapture?: boolean;
+  yanyunOnly?: boolean;
   roi?: BoardRoi;
   parallel?: boolean;
   digitReader?: DigitReader;
@@ -2330,7 +2331,7 @@ function findYanyunGrid(image: SampledImage, roi?: BoardRoi) {
 function readYanyunGrid(image: SampledImage, grid: NonNullable<RecognizeOptions["knownGrid"]>) {
   const { gray, width, height } = image;
   const { originX, originY, spacingX, spacingY } = grid;
-  if (spacingX <= 0 || spacingY <= 0 || originX < 0 || originY < 0
+  if (spacingX <= 0 || spacingY <= 0 || Math.abs(spacingX - spacingY) > 0.025 * spacingX || originX < 0 || originY < 0
     || originX + 14 * spacingX >= width || originY + 14 * spacingY >= height) return null;
   const at = (c: number, r: number) => gray[Math.round(originY + r * spacingY) * width + Math.round(originX + c * spacingX)];
   // 复用上帧网格时仍要看到四条亮边和内部格线，窗口内移盘、切画面都要重新定位。
@@ -2345,27 +2346,51 @@ function readYanyunGrid(image: SampledImage, grid: NonNullable<RecognizeOptions[
     }
     if (horizontal < 9 || vertical < 9) return null;
   }
-  const quality = scoreGridWindow(image, originX, originY, spacingX, spacingY, 15);
-  if (!quality || quality.continuity < 0.9 || quality.fullLineShare < 0.75) return null;
-  // 小窗口里细线缩成亚像素，交点证据会减弱。仅在整条格线仍清晰时接受。
-  const smallGrid = spacingX < 28 && quality.fullLineShare >= 0.9 && quality.spatialCoverage >= 0.9;
-  if (quality.intersectionSupport < (smallGrid ? 0.6 : 0.7)) return null;
+  // 燕云是暗底亮线。在每段格线的中点比较两侧底色，避开交点上的棋子和星位。
+  // 即使框的位置没有变，菜单或过场画面也必须重新通过两轴的格线验证。
+  const smallGrid = Math.min(spacingX, spacingY) < 25;
+  const lineSupport = (vertical: boolean) => {
+    const spacing = vertical ? spacingX : spacingY;
+    const radius = Math.max(1, Math.round(spacing * 0.05));
+    let lines = 0, hits = 0;
+    for (let i = 1; i < 14; i++) {
+      const support = new Uint8Array(2 * radius + 1);
+      for (let j = 0.5; j < 14; j++) {
+        const sample = (offset: number) => vertical ? at(i + offset, j) : at(j, i + offset);
+        const base = (sample(-0.2) + sample(0.2)) / 2;
+        for (let d = -radius; d <= radius; d++) {
+          if (sample(d / spacing) > base + (smallGrid ? 4 : 6)) support[d + radius]++;
+        }
+      }
+      const segments = Math.max(...support);
+      if (segments >= 7) lines++;
+      hits += segments;
+    }
+    return lines >= (smallGrid ? 7 : 11) ? hits / (13 * 14) : 0;
+  };
+  const confidence = Math.min(lineSupport(true), lineSupport(false));
+  if (confidence < (smallGrid ? 0.5 : 0.65)) return null;
 
-  // 在四个对角方向取样，避开中心星位、十字线、末手光圈及穿过棋子的胜负线。
-  const background = median(Array.from({ length: 196 }, (_, i) => at(i % 14 + 0.5, Math.floor(i / 14) + 0.5)));
+  const floor = Array.from({ length: 14 }, (_, r) => Array.from({ length: 14 }, (_, c) => at(c + 0.5, r + 0.5)));
+  const background = median(floor.flat());
   if (background < 30 || background > 115) return null;
   const board = Array.from({ length: 15 }, (_, r) => Array.from({ length: 15 }, (_, c): Cell => {
-    const samples: number[] = [];
+    // 末手黑子的光圈会照亮外沿。只读内圈和中圈，两圈都要相对本格底色有反差。
+    let black = 0, white = 0, samples = 0;
     for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
       if (c + dx < 0 || c + dx > 14 || r + dy < 0 || r + dy > 14) continue;
-      samples.push(at(c + dx * 0.16, r + dy * 0.25), at(c + dx * 0.25, r + dy * 0.16));
+      const base = floor[dy < 0 ? r - 1 : r][dx < 0 ? c - 1 : c];
+      const inner = at(c + dx * 0.135, r + dy * 0.135);
+      const middle = at(c + dx * 0.19, r + dy * 0.19);
+      if (inner < Math.min(50, base - 20) && middle < base - 10) black++;
+      if (Math.min(inner, middle) > Math.max(130, base + 48)) white++;
+      samples++;
     }
-    const disc = median(samples);
-    if (disc < Math.min(39, background * 0.65)) return "black";
-    if (disc > Math.max(145, background + 62)) return "white";
+    if (black >= samples * 0.75) return "black";
+    if (white >= samples * 0.75) return "white";
     return null;
   }));
-  return { grid, board, confidence: quality.intersectionSupport };
+  return { grid, board, confidence };
 }
 
 const meanPatchGray = (image: SampledImage, x: number, y: number, radius: number, excludeRadius = 0) => {
@@ -4615,6 +4640,7 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
           note: "已识别燕云十六声棋盘",
         };
       }
+      if (opts.yanyunOnly) throw new Error("等待燕云十六声的五子棋棋盘");
     }
     moveOrderPerf.decodeMs = Math.round(performance.now() - tDecode0);
     const tDetect0 = performance.now();
