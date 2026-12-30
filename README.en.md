@@ -36,9 +36,11 @@ npm install
 npm run prepare:desktop   # download & verify KataGomo OpenCL/CPU binaries and weights
 npm run tauri dev         # desktop dev mode
 npx tsc -b; npm test      # frontend typecheck & unit tests
-cd src-tauri; cargo test  # Rust unit tests
-npm run tauri build       # build NSIS installer (+ updater signature when key is set)
+cargo test --manifest-path src-tauri/Cargo.toml
+npm run tauri -- build --bundles nsis
 ```
+
+The build uses `TAURI_SIGNING_PRIVATE_KEY` for updater signatures. If unset, it uses `~/.tauri/banbu-gomoku-desktop.key` when the accompanying `.key.pub` matches the configured updater public key. For encrypted keys, set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
 ## Credits & Licenses
 

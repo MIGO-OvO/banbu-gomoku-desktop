@@ -35,6 +35,25 @@ export interface ReleaseNotes {
 }
 
 export const RELEASE_NOTES: Record<string, ReleaseNotes> = {
+  "0.3.0": {
+    version: "0.3.0",
+    date: "12-31",
+    summary: "新增窗口棋盘监控，落子后自动更新研究盘和 AI 推荐。",
+    items: [
+      {
+        title: "实时跟踪棋局",
+        text: "打开抓图，选中目标窗口并开始监控。可以框选 15 路棋盘，也可以把当前局面导入打谱研究。",
+      },
+      {
+        title: "识别燕云候选亮线",
+        text: "在《燕云十六声》中移动候选十字，研究盘会保留原有棋子。真正落子后，AI 再计算下一手。",
+      },
+      {
+        title: "更快看到推荐点",
+        text: "KataGo 加载期间先显示内置引擎初选。连续落子时，AI 会切换到最新局面，及时更新推荐点。",
+      },
+    ],
+  },
   "0.2.0": {
     version: "0.2.0",
     date: "12-19",

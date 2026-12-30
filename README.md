@@ -68,12 +68,16 @@ npm run tauri dev
 # 4. 运行前后端测试
 npx tsc -b
 npm test
-cd src-tauri; cargo test
+cargo test --manifest-path src-tauri/Cargo.toml
 
-# 5. 构建签名 NSIS 安装包（需配置 TAURI_SIGNING_PRIVATE_KEY）
-npm run tauri build
+# 5. 构建 NSIS 安装包和自动更新签名
+npm run tauri -- build --bundles nsis
+
+# 6. 发布时生成更新清单和校验文件
 node scripts/generate-updater-manifest.mjs
 ```
+
+构建时优先使用 `TAURI_SIGNING_PRIVATE_KEY`。未设置时，脚本会检查 `~/.tauri/banbu-gomoku-desktop.key` 和同目录下的 `banbu-gomoku-desktop.key.pub`，公钥与项目配置一致才使用这把密钥。加密密钥的密码通过 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 提供。
 
 ## 致谢与开源许可
 

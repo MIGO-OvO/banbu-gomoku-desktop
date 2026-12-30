@@ -2,7 +2,7 @@
   "name": "banbu-gomoku-desktop",
   "private": true,
   "license": "MIT",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +12,7 @@
     "build:desktop": "npm run prepare:ai && tsc -b && node scripts/build-desktop-frontend.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "tauri": "tauri",
+    "tauri": "node scripts/tauri.mjs",
     "qa:smoke": "node scripts/run-qa.mjs smoke",
     "qa:browser": "node scripts/run-qa.mjs browser",
     "qa:visual": "node qa/visual-ui-regression.mjs",

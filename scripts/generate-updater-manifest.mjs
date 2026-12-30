@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = process.cwd();
@@ -13,10 +13,10 @@ if (!existsSync(nsisDir)) {
   throw new Error(`NSIS bundle directory not found: ${nsisDir}`);
 }
 
-const files = readdirSync(nsisDir);
-const installerName = files.find((name) => name.endsWith("-setup.exe"));
-if (!installerName) {
-  throw new Error(`NSIS setup.exe not found in ${nsisDir}`);
+const { productName } = JSON.parse(readFileSync(resolve(root, "src-tauri/tauri.conf.json"), "utf8"));
+const installerName = `${productName}_${version}_x64-setup.exe`;
+if (!existsSync(join(nsisDir, installerName))) {
+  throw new Error(`${installerName} not found in ${nsisDir}`);
 }
 const sigName = `${installerName}.sig`;
 const installerSrc = join(nsisDir, installerName);
