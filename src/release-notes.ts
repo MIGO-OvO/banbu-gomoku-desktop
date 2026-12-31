@@ -35,6 +35,21 @@ export interface ReleaseNotes {
 }
 
 export const RELEASE_NOTES: Record<string, ReleaseNotes> = {
+  "0.4.1": {
+    version: "0.4.1",
+    date: "01-01",
+    summary: "监控时能直接看出哪一步可以成五，哪里需要防守。",
+    items: [
+      {
+        title: "查看攻防理由",
+        text: "自由五子棋监控会标出成五、挡四、活四和双杀。能在两处成五时，监控面板会列出下一手的落点。",
+      },
+      {
+        title: "连续对局",
+        text: "监控会记住连续落子的顺序，换局后按新棋盘分析。修复了 KataGo 误读极低胜率、提前结束分析的问题。",
+      },
+    ],
+  },
   "0.4.0": {
     version: "0.4.0",
     date: "01-01",

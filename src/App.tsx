@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, lazy, Suspense } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
 import { ActionLayoutEditor } from "./features/workspace/ActionLayoutEditor";
@@ -172,7 +172,7 @@ import { DesktopCommandPalette, type CommandPaletteItem } from "./desktop/Deskto
 import { DesktopEnginePopover } from "./desktop/DesktopEnginePopover";
 import { DesktopWinrateBar } from "./desktop/DesktopWinrateBar";
 import { DesktopCaptureDialog } from "./desktop/DesktopCaptureDialog";
-import { createMonitorMoveFilter, createMonitorPosition, type MonitorPosition } from "./desktop/monitor-position";
+import { createMonitorMoveFilter, createMonitorPosition, trackMonitorPosition } from "./desktop/monitor-position";
 import { useDesktopEnhancements } from "./desktop/useDesktopEnhancements";
 import { IKATAGO_PLATFORM_CHOICES, loadIkatagoConfig, saveIkatagoConfig, ikatagoUrlProblem, type IkatagoConfig } from "./features/ai/ikatago";
 
@@ -1296,7 +1296,7 @@ export default function App() {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [enginePopoverOpen, setEnginePopoverOpen] = useState(false);
   const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
-  const [monitorPosition, setMonitorPosition] = useState<MonitorPosition | null>(null);
+  const [monitorPosition, setMonitorPosition] = useReducer(trackMonitorPosition, null);
   const monitorBlocked = !!aiGame || aiThinking || gameReview.status === "running";
   const monitoring = !!monitorPosition && !monitorBlocked;
   const monitoringRef = useRef(monitoring);
@@ -6471,7 +6471,7 @@ export default function App() {
     // live in node.setup (图片识谱 static positions, SGF AB/AW setups) must travel
     // with it — otherwise分析拿到的是空棋盘（复现：识谱 8 子，moves=0，回天元）。
     // canonicalBoardMoves 会把任意颜色石子袋重排成引擎要求的 SELF/OPPO 流。
-    const moves = pathToNode(viewDocument, currentId).flatMap((node) => [
+    const moves = monitoring ? monitorPosition.moves : pathToNode(viewDocument, currentId).flatMap((node) => [
       ...(node.setup?.black ?? []).map((point) => ({ row: point.row, col: point.col, player: "black" as const })),
       ...(node.setup?.white ?? []).map((point) => ({ row: point.row, col: point.col, player: "white" as const })),
       ...(node.move ? [{ row: node.move.row, col: node.move.col, player: node.move.player }] : []),

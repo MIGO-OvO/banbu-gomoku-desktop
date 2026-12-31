@@ -23,6 +23,7 @@ import { useAiAnalysisState } from "../features/ai/analysis-store";
 import { isKataProcessReady } from "../features/ai/native-engine";
 import PuzzleAiWorker from "../puzzle-ai.worker?worker";
 import { createMonitorPosition, type MonitorPosition } from "./monitor-position";
+import { monitorTactics, selectMonitorMove } from "./monitor-tactics";
 import type { Puzzle, PuzzleCollection, PuzzleStone } from "../puzzles";
 import type { Cell, Player, Position, RuleSet } from "../types";
 import {
@@ -187,9 +188,12 @@ export function DesktopCaptureDialog({
   const tracking = open && monitor && !!recognition;
   const research = useMemo(() => tracking ? createMonitorPosition(board, imageName, liveRule) : null,
     [tracking, board, imageName, liveRule]);
-  const live = research && !paused && !analysisBlocked && !research.message && analysis.contextKey === research.currentPositionKey ? analysis : null;
-  const best = live?.move ?? live?.candidates?.[0]?.move;
-  const waitingForKata = live?.engine === "kata" && live.status === "thinking" && !best;
+  const active = research && !paused && !analysisBlocked && !research.message ? research : null;
+  const tactics = useMemo(() => active ? monitorTactics(active.board, active.nextPlayer, liveRule) : [], [active, liveRule]);
+  const live = active && analysis.contextKey === active.currentPositionKey ? analysis : null;
+  // 有明确攻防时立即标点，搜索中途的候选不切换这个点。
+  const best = tactics.length && live?.status !== "complete" ? null : live?.move ?? live?.candidates?.[0]?.move;
+  const waitingForKata = !tactics.length && live?.engine === "kata" && live.status === "thinking" && !best;
   const [quickMove, setQuickMove] = useState<{ key: string; move: Position } | null>(null);
   useEffect(() => {
     setQuickMove(null);
@@ -414,11 +418,13 @@ export function DesktopCaptureDialog({
   const imageBox = recognition?.gridCanvas ?? { width: 1000, height: 1000 };
   const canSave = !monitor && !recognizing && stoneCounts.total > 0;
   const suggested = best ?? (waitingForKata && quickMove?.key === research?.currentPositionKey ? quickMove?.move : null);
-  const recommendation = suggested && board[suggested.row]?.[suggested.col] === null ? suggested : null;
+  const choice = selectMonitorMove(tactics, suggested && board[suggested.row]?.[suggested.col] === null ? suggested : null);
+  const recommendation = choice?.move;
+  const ends = choice?.ends?.map(point => coordinateName(point, boardSize)).join(" / ");
   const recommendationText = recommendation
-    ? `${best ? "AI 推荐" : "内置引擎初选"} ${coordinateName(recommendation, boardSize)}`
+    ? `${choice.reason || (best ? "AI 推荐" : "内置引擎初选")} ${coordinateName(recommendation, boardSize)}`
     : live?.status === "error" ? "未找到可用落点" : "AI 分析中…";
-  const candidate = recommendation && live?.candidates?.find(c => c.move.row === recommendation.row && c.move.col === recommendation.col);
+  const candidate = best && recommendation && live?.candidates?.find(c => c.move.row === recommendation.row && c.move.col === recommendation.col);
   const winRate = candidate?.winRate === undefined ? "" : `胜率 ${Math.round(candidate.winRate * 100)}%`;
   const headline = research && !paused ? research.message || (analysisBlocked ? "当前对局或复盘占用引擎" :
     `${research.nextPlayer === "black" ? "黑" : "白"}方 · ${recommendationText}`) : "";
@@ -432,6 +438,7 @@ export function DesktopCaptureDialog({
   const pointX = recommendation ? pixelX(recommendation.col) : null;
   const pointY = recommendation ? pixelY(recommendation.row) : null;
   const osdStatus = grid ? `已对齐 · 黑 ${stoneCounts.black} / 白 ${stoneCounts.white}${winRate ? " · " + winRate : ""}` : "窗口监控";
+  const osdAnalysis = choice?.ends?.length === 2 ? `${headline} → ${ends}` : headline || "等待棋盘出现";
   useEffect(() => {
     if (!osdTarget) return;
     const hide = () => { void setCaptureOsd(null); };
@@ -447,12 +454,12 @@ export function DesktopCaptureDialog({
       hwnd: osdTarget.hwnd, pid: osdTarget.pid, size: [width, height],
       grid: right > left ? [left, top, right, bottom] : null,
       point: pointX !== null && pointY !== null ? [pointX, pointY] : null,
-      status: osdStatus, analysis: headline || "等待棋盘出现",
+      status: osdStatus, analysis: osdAnalysis,
     }).catch((error) => {
       setOsdEnabled(false);
       setOsdError(`浮层未能开启。${String(error)}`);
     });
-  }, [osdTarget, width, height, left, top, right, bottom, pointX, pointY, osdStatus, headline]);
+  }, [osdTarget, width, height, left, top, right, bottom, pointX, pointY, osdStatus, osdAnalysis]);
 
   if (!open) return null;
 
@@ -686,7 +693,9 @@ export function DesktopCaptureDialog({
               </select>
             </label>}
 
-            {monitor && osdEnabled && !paused && <small className="desk-cap-hint">切回游戏查看推荐，浮层不会挡住鼠标点击。</small>}
+            {monitor && !paused && (ends || osdEnabled) && <small className="desk-cap-hint">
+              {ends ? `下一手可在 ${ends} 成五` : "切回游戏查看推荐，浮层不会挡住鼠标点击。"}
+            </small>}
 
             {imageUrl && !monitor && (
               <>

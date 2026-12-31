@@ -13,7 +13,8 @@ export function createMonitorPosition(board: Cell[][], title: string, rule: Rule
   const nextPlayer: Player = black.length > white.length ? "white" : "black";
   viewDocument.nodes[currentId].setup = { black, white, empty: [], nextPlayer };
 
-  const stones = [...black, ...white];
+  const stones = [...black.map(point => ({ ...point, player: "black" as const })),
+    ...white.map(point => ({ ...point, player: "white" as const }))];
   let winningLines: Position[][] = [];
   for (const stone of stones) {
     winningLines = winningLinesAt(board, stone, rule);
@@ -24,10 +25,20 @@ export function createMonitorPosition(board: Cell[][], title: string, rule: Rule
     : stones.length === board.length ** 2 ? "棋盘已满"
     : black.length !== white.length && black.length !== white.length + 1 ? "黑白子数不符，等待下一帧" : "";
   const currentPositionKey = `monitor:${rule}:${positionKey(board, nextPlayer, false)}`;
-  return { viewDocument, currentId, board, nextPlayer, currentPositionKey, winningLines, message };
+  return { viewDocument, currentId, board, nextPlayer, currentPositionKey, winningLines, message, moves: stones };
 }
 
 export type MonitorPosition = ReturnType<typeof createMonitorPosition>;
+
+// 连续看到的落子按实战顺序交给引擎。中途接入、换局或跳帧时，只使用本帧的摆子。
+export function trackMonitorPosition(previous: MonitorPosition | null, current: MonitorPosition | null) {
+  if (!previous || !current || previous.message || current.message ||
+    previous.board.length !== current.board.length || current.moves.length !== previous.moves.length + 1 ||
+    previous.moves.some(({ row, col, player }) => current.board[row][col] !== player)) return current;
+  const added = current.moves.find(({ row, col }) => !previous.board[row][col]);
+  if (!added || added.player !== previous.nextPlayer) return current;
+  return { ...current, moves: [...previous.moves, added] };
+}
 
 // 每轮搜索单独计时。先等首选重复出现，之后只跟随持续领先的点，终局结果直接显示。
 export function createMonitorMoveFilter() {

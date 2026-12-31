@@ -109,6 +109,11 @@ try {
               ctx.beginPath(); ctx.arc(x * 40, y * 40, 5, 0, Math.PI * 2); ctx.fill();
             }
             ctx.lineWidth = 1;
+            if (frameId === "hover-fork") {
+              for (const [x, y] of [[0, 0], [7, 7], [8, 6], [14, 14]]) stone(x, y, "#111");
+              for (const [x, y] of [[4, 5], [6, 7], [7, 8]]) stone(x, y, "#fff");
+              return bitmap(canvas, id);
+            }
             stone(0, 0, "#111"); stone(14, 14, "#fff");
             if (frameId === "hover-play") stone(col, row, "#111");
             if (frameId === "hover-glow" || frameId === "hover-moved") {
@@ -181,8 +186,8 @@ try {
   assert.equal(requests.at(-1).topN, 1);
   assert.deepEqual(requests.at(-1).moves, [
     { row: 0, col: 0, player: "black" }, { row: 7, col: 7, player: "black" },
-    { row: 10, col: 8, player: "black" }, { row: 6, col: 8, player: "white" },
-    { row: 14, col: 14, player: "white" },
+    { row: 6, col: 8, player: "white" }, { row: 14, col: 14, player: "white" },
+    { row: 10, col: 8, player: "black" },
   ]);
   console.log("PASS moving bright cross, real move at cursor and AI request count");
   await change("hover-glow");
@@ -205,8 +210,17 @@ try {
   await expectText("等待燕云十六声的五子棋棋盘");
   await page.waitForFunction(() => window.osd?.grid === null && window.osd.point === null);
   assert.equal(await dialog.locator(".desk-cap-recommendation").count(), 0);
+  await change("hover-fork");
+  await expectText("白方 · 活四 F9");
+  await expectText("下一手可在 D11 / I6 成五");
+  await page.waitForFunction(() => window.osd?.analysis === "白方 · 活四 F9 → D11 / I6");
+  const fork = await page.evaluate(() => window.osd);
+  assert.ok(fork.point.every((v, i) => Math.abs(v - [264, 290][i]) <= 1));
+  assert.ok(await dialog.locator(".desk-cap-side").evaluate(el => el.scrollHeight <= el.clientHeight + 1));
   await change("hover-glow");
   await expectText("黑 3 / 白 2");
+  await expectText("白方 · AI 推荐");
+  assert.equal(await dialog.getByText("下一手可在", { exact: false }).count(), 0);
   await click("停止监控");
   await page.waitForFunction(() => window.osd === null);
   await dialog.getByLabel("选择目标窗口").selectOption("2");
@@ -302,7 +316,7 @@ try {
       const black = "J13 L12 G11 K11 F10 H10 I10 H9 G8 H8 K8 G7 H7 I7 J7 L7 D6 F6 I6 J6 M6 G5 H5 N5 H4".split(" ");
       const white = "I13 F12 J12 K12 H11 J11 E10 J10 G9 J9 L9 D8 I8 F7 K7 C6 H6 L6 E5 J5 G4 L4 O4 I3".split(" ");
       assert.deepEqual(points.sort(), [...black.map(p => p + "b"), ...white.map(p => p + "w")].sort());
-      await expectText("白方 · AI 推荐 J8");
+      await expectText("白方 · 成五 J8");
       const text = await dialog.locator(".desk-cap-recommendation").innerText();
       console.log("PASS 49 stones", text);
     }

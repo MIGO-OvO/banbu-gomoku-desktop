@@ -638,10 +638,11 @@ function rememberKataLine(request, text) {
     }
   }
   const visits = text.match(/\bvisits\s+(\d+)/i);
-  const winRate = text.match(/\bwinrate\s+(-?[\d.]+)/i);
+  // 极小概率会输出为 1e-08，丢掉指数会把败势当成证胜。
+  const winRate = text.match(/\bwinrate\s+(-?[\d.]+(?:e[+-]?\d+)?)(?=\s|$)/i);
   // 和棋率：本构建把 scoreMean 字段复用为 drawrate（gtp.cpp:649 逐行核实），
   // 每个候选各带一份（不只是 order 0）——「选点显示内容=和棋率」要用。
-  const drawRateMatch = text.match(/\bscoreMean\s+(-?[\d.]+)/i);
+  const drawRateMatch = text.match(/\bscoreMean\s+(-?[\d.]+(?:e[+-]?\d+)?)(?=\s|$)/i);
   // **胜率视角（两个独立真机局面交叉验证）**：cfg 的 reportAnalysisWinratesAs=
   // SIDETOMOVE 配合 gtp.cpp:637-643 的翻转逻辑，输出的 winrate **就是行棋方视角**
   // （黑行棋输出黑、白行棋输出白）：空盘黑行棋输出 ≈0.97（黑大优，合理）、黑优
@@ -662,9 +663,8 @@ function rememberKataLine(request, text) {
     // （源码逐行核实：`out << " scoreMean " << drawrate;`，drawrate = 100 × noResultValue，
     // 单位是百分数 0~100）。所以 scoreMean 在这里**不是评估分**，是「和棋率%」。
     // 面板因此把它显示为「和棋率」，绝不进评估分槽位（否则恒为 0，误导用户）。
-    const scoreMean = text.match(/\bscoreMean\s+(-?[\d.]+)/i);
-    if (scoreMean) {
-      const pct = Number(scoreMean[1]);
+    if (drawRateMatch) {
+      const pct = Number(drawRateMatch[1]);
       if (Number.isFinite(pct)) stats.drawRate = Math.max(0, Math.min(100, pct));
     }
   }

@@ -205,6 +205,24 @@ describe("rapfi-worker kata 变体", () => {
     worker.send({ type: "stop" });
   });
 
+  it("监控完整读取科学计数法的胜率，极低胜率不会触发证胜早停", async () => {
+    const worker = loadWorkerSandbox();
+    worker.send({
+      type: "analyze", requestId: "low-rate", engine: "kata", native: true, size: 15, rule: "freestyle",
+      player: "black", moves: [], monitor: true, timeMs: 2000, maxVisits: 0, stopOnProvenWin: true,
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await warmupKata(worker);
+    worker.send({ type: "kata-stdout", line: "=" });
+    worker.send({ type: "kata-stdout", line: "info move F11 visits 37 winrate 1e-08 scoreMean 2.3E-06 order 0 pv F11 G12" });
+    expect(worker.last("progress")).toMatchObject({
+      winRate: 1e-8, drawRate: 2.3e-6, candidates: [{ winRate: 1e-8, drawRate: 2.3e-6 }],
+    });
+    expect(worker.find("result")).toBeUndefined();
+    expect(worker.commands()).not.toContain("stop");
+    worker.send({ type: "stop" });
+  });
+
   it("监控换手直接中断旧分析，预算到期只提交新局面的首选", async () => {
     const worker = loadWorkerSandbox();
     const request = {
