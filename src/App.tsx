@@ -1299,6 +1299,8 @@ export default function App() {
   const [monitorPosition, setMonitorPosition] = useState<MonitorPosition | null>(null);
   const monitorBlocked = !!aiGame || aiThinking || gameReview.status === "running";
   const monitoring = !!monitorPosition && !monitorBlocked;
+  const monitoringRef = useRef(monitoring);
+  monitoringRef.current = monitoring;
   const [captureInitialFile, setCaptureInitialFile] = useState<File | null>(null);
   const [actionLayouts, setActionLayouts] = useState(loadActionLayouts);
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
@@ -3905,7 +3907,8 @@ export default function App() {
     const suspend = () => {
       const hidden = appHidden();
       setAppVisible(!hidden);
-      if (hidden) stopLongRunningWork();
+      // 游戏在前台时，桌面监控仍要为浮层分析新落子。
+      if (hidden && !monitoringRef.current) stopLongRunningWork();
     };
     const pageHide = () => stopLongRunningWork();
     globalThis.document?.addEventListener("visibilitychange", suspend);
@@ -6167,7 +6170,7 @@ export default function App() {
     // **后台不点火**（真机取证见 appHidden 注释）：自动分析、自愈保活、自对弈三条路都会
     // 绕到这里重发请求，拦在入口比在三处 effect 各补一遍可靠。这里必须在改任何状态之前返回，
     // `autoAnalysisKey` 保持旧值，回前台时自动分析 effect 会照常重新开一轮。
-    if (appHidden()) return;
+    if (appHidden() && !monitoring) return;
     // 用户主动的落子型回合（提示/自对弈）可以打断正在跑的后台滚动分析：否则
     // 「提示模式下点分析没反应」——分析轮把请求静默吞掉（用户 09-10 反馈）。
     if (thinkRunning && !monitoring && !options.auto && !options.playMove) return;
@@ -6424,7 +6427,7 @@ export default function App() {
           // 让加载走完（引擎侧有 40s 启动超时兜底）。用户 09-26 报「每次 1 秒
           // 左右就说启动失败」就是这里抢跑了。
           if (takeKataLoadGrace()) {
-            aiRequestRetry.current.schedule(() => { startThink(options); }, 800, () => !appHidden() && controller.isCurrent(handle));
+            aiRequestRetry.current.schedule(() => { startThink(options); }, 800, () => (monitoring || !appHidden()) && controller.isCurrent(handle));
             return;
           }
           // **连续 5 次失败才弹提示**（用户 09-26 明确要求）：前 4 次静默重试——
@@ -6434,7 +6437,7 @@ export default function App() {
           if (kataRetryRef.current < KATA_FAIL_TOAST_THRESHOLD) {
             cancelActiveAiComputation("settings-change");
             void stopNativeKataGo("analysis-retry");
-            aiRequestRetry.current.schedule(() => startThink(options), 400, () => !appHidden());
+            aiRequestRetry.current.schedule(() => startThink(options), 400, () => monitoring || !appHidden());
             return;
           }
           useFallback();
@@ -6450,7 +6453,7 @@ export default function App() {
           recordAction(`AI 引擎内存分配失败（原 ${usedMem}MB），降到 256MB 重试：${event.data.message || "引擎未给原因"}`);
           setToast("AI 引擎内存分配失败，已自动降至 256MB 重试");
           cancelActiveAiComputation("settings-change");
-          aiRequestRetry.current.schedule(() => startThink(options), 0, () => !appHidden());
+          aiRequestRetry.current.schedule(() => startThink(options), 0, () => monitoring || !appHidden());
           return;
         }
         useFallback();
@@ -6491,7 +6494,7 @@ export default function App() {
     const analyze = () => {
       if (!cancelled) startThinkRef.current({ monitor: true });
     };
-    if (!monitorPosition.message && appVisible) {
+    if (!monitorPosition.message) {
       // 切换规则可能重启 KataGo，等换网完成后再发当前局面的请求。
       if (aiEngineChoice === "kata" && kataRuleReady.current) void kataRuleReady.current.then(analyze);
       else analyze();
@@ -6501,7 +6504,7 @@ export default function App() {
       cancelActiveAiComputation("position-change");
       setAiAnalysis(INITIAL_AI_ANALYSIS);
     };
-  }, [monitoring, monitorPosition, appVisible, aiEngineChoice, kataEngineReady]);
+  }, [monitoring, monitorPosition, aiEngineChoice, kataEngineReady]);
   // 提示模式：不展开分析面板，点一下就是「为当前行棋方想一手」——有界 10s、
   // 引擎宣告杀棋立刻落子；落子走 play() 正常通路（禁手/音/动画/终局检测全复用）。
   const runHintMove = () => {

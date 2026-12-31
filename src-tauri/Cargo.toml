@@ -1,6 +1,6 @@
 [package]
 name = "banbu-gomoku-desktop"
-version = "0.3.1"
+version = "0.4.0"
 description = "半步五子棋桌面版（内置满血 KataGo / Renju / Gomoku）"
 authors = ["MIGO-OvO", "banbu-gomoku contributors"]
 edition = "2021"
@@ -31,7 +31,9 @@ windows-sys = { version = "0.59", features = [
   "Win32_Graphics_Gdi",
   "Win32_Security",
   "Win32_System_JobObjects",
+  "Win32_System_LibraryLoader",
   "Win32_System_Threading",
+  "Win32_UI_HiDpi",
   "Win32_UI_WindowsAndMessaging",
 ] }
 

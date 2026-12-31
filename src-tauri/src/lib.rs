@@ -1,4 +1,5 @@
 mod capture;
+mod capture_osd;
 mod engine;
 mod fs_commands;
 mod platform;
@@ -61,6 +62,8 @@ pub fn run() {
             capture_list_windows,
             capture_window_image,
             capture_screen_image,
+            capture::capture_is_elevated,
+            capture_osd::capture_osd,
             read_local_file_bytes,
             write_local_file_text,
             write_local_file_bytes,

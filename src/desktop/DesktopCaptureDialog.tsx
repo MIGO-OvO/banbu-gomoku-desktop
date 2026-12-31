@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Camera,
   ClipboardPaste,
   Eye,
+  Minus,
   Monitor,
   Pin,
   PinOff,
   Radio,
   RefreshCw,
+  ScanLine,
+  ShieldCheck,
   Square,
   Upload,
   X,
@@ -22,11 +26,13 @@ import { createMonitorPosition, type MonitorPosition } from "./monitor-position"
 import type { Puzzle, PuzzleCollection, PuzzleStone } from "../puzzles";
 import type { Cell, Player, Position, RuleSet } from "../types";
 import {
+  captureIsElevated,
   captureScreenImage,
   captureWindowImage,
   dataUrlToImageFile,
   listCaptureWindows,
   monitorWindow,
+  setCaptureOsd,
   setDesktopWindowTopmost,
   type CaptureWindowInfo,
 } from "./desktop-capture-bridge";
@@ -69,6 +75,9 @@ export function DesktopCaptureDialog({
   const [selectedHwnd, setSelectedHwnd] = useState<number>(0);
   const [monitor, setMonitor] = useState<CaptureWindowInfo | null>(null);
   const [paused, setPaused] = useState(false);
+  const [elevated, setElevated] = useState<boolean | null>(null);
+  const [osdEnabled, setOsdEnabled] = useState(true);
+  const [osdError, setOsdError] = useState("");
   const [imageWindow, setImageWindow] = useState<CaptureWindowInfo | null>(null);
   const [topmost, setTopmost] = useState(false);
   const [imageUrl, setImageUrl] = useState<string>("");
@@ -152,6 +161,7 @@ export function DesktopCaptureDialog({
   useEffect(() => {
     if (!open) return;
     void refreshWindows();
+    void captureIsElevated().then(setElevated, () => setElevated(null));
   }, [open, refreshWindows]);
 
   useEffect(() => {
@@ -400,8 +410,6 @@ export function DesktopCaptureDialog({
     }
   };
 
-  if (!open) return null;
-
   const grid = recognition?.grid;
   const imageBox = recognition?.gridCanvas ?? { width: 1000, height: 1000 };
   const canSave = !monitor && !recognizing && stoneCounts.total > 0;
@@ -411,7 +419,43 @@ export function DesktopCaptureDialog({
     ? `${best ? "AI 推荐" : "内置引擎初选"} ${coordinateName(recommendation, boardSize)}`
     : live?.status === "error" ? "未找到可用落点" : "AI 分析中…";
   const candidate = recommendation && live?.candidates?.find(c => c.move.row === recommendation.row && c.move.col === recommendation.col);
+  const winRate = candidate?.winRate === undefined ? "" : `胜率 ${Math.round(candidate.winRate * 100)}%`;
+  const headline = research && !paused ? research.message || (analysisBlocked ? "当前对局或复盘占用引擎" :
+    `${research.nextPlayer === "black" ? "黑" : "白"}方 · ${recommendationText}`) : "";
   const last = boardSize - 1;
+  const osdTarget = open && osdEnabled && !paused ? monitor : null;
+  const width = recognition?.imageWidth ?? 0, height = recognition?.imageHeight ?? 0;
+  // 识盘画布可能经过缩放。原生浮层与抓窗都使用窗口外框内的物理像素。
+  const pixelX = (col: number) => grid ? Math.round((grid.originX + grid.spacingX * col) * width / imageBox.width) : 0;
+  const pixelY = (row: number) => grid ? Math.round((grid.originY + grid.spacingY * row) * height / imageBox.height) : 0;
+  const left = pixelX(0), top = pixelY(0), right = pixelX(last), bottom = pixelY(last);
+  const pointX = recommendation ? pixelX(recommendation.col) : null;
+  const pointY = recommendation ? pixelY(recommendation.row) : null;
+  const osdStatus = grid ? `已对齐 · 黑 ${stoneCounts.black} / 白 ${stoneCounts.white}${winRate ? " · " + winRate : ""}` : "窗口监控";
+  useEffect(() => {
+    if (!osdTarget) return;
+    const hide = () => { void setCaptureOsd(null); };
+    window.addEventListener("pagehide", hide);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      hide();
+    };
+  }, [osdTarget]);
+  useEffect(() => {
+    if (!osdTarget) return;
+    void setCaptureOsd({
+      hwnd: osdTarget.hwnd, pid: osdTarget.pid, size: [width, height],
+      grid: right > left ? [left, top, right, bottom] : null,
+      point: pointX !== null && pointY !== null ? [pointX, pointY] : null,
+      status: osdStatus, analysis: headline || "等待棋盘出现",
+    }).catch((error) => {
+      setOsdEnabled(false);
+      setOsdError(`浮层未能开启。${String(error)}`);
+    });
+  }, [osdTarget, width, height, left, top, right, bottom, pointX, pointY, osdStatus, headline]);
+
+  if (!open) return null;
+
   const position = grid && <>
     {board.map((_, i) => (
       <path key={i} d={`M${i} 0V${last}M0 ${i}H${last}`} strokeWidth={i === 0 || i === last ? 0.065 : 0.035} />
@@ -433,11 +477,19 @@ export function DesktopCaptureDialog({
     >
       <div className="desk-cap-dialog" role="dialog" aria-modal="true" aria-label="窗口监控与抓图录题">
         <header className="desk-cap-head">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Camera size={16} aria-hidden="true" />
+          <div className="desk-cap-title">
+            <ScanLine size={18} aria-hidden="true" />
             <b>窗口监控与抓图录题</b>
+            {elevated != null && <span className="desk-cap-permission"
+              title={elevated ? "已使用管理员权限运行" : "如无法捕捉游戏窗口，请以管理员身份重新启动半步"}>
+              <ShieldCheck size={13} aria-hidden="true" />{elevated ? "管理员" : "普通权限"}
+            </span>}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <div className="desk-cap-title">
+            {monitor && <button type="button" className="desk-chip-btn" title="最小化到任务栏，继续监控"
+              onClick={() => { void getCurrentWindow().minimize().catch(() => onToast?.("无法最小化窗口")); }}>
+              <Minus size={13} aria-hidden="true" />最小化
+            </button>}
             <button type="button" className="desk-chip-btn" onClick={() => { void handleToggleTopmost(); }}>
               {topmost ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
               <span>{topmost ? "取消置顶" : "窗口置顶"}</span>
@@ -465,22 +517,30 @@ export function DesktopCaptureDialog({
               ))
             )}
           </select>
-          <button type="button" className="desk-chip-btn" disabled={!!monitor || recognizing} onClick={() => { void refreshWindows(); }} title="刷新窗口列表">
+          {!monitor && <button type="button" className="desk-chip-btn" disabled={recognizing} onClick={() => { void refreshWindows(); }} title="刷新窗口列表">
             <RefreshCw size={12} aria-hidden="true" />
-          </button>
+          </button>}
           <button type="button" className="desk-chip-btn desk-cap-monitor" disabled={!monitor && (!selectedWindow || recognizing)}
             onClick={() => monitor ? setMonitor(null) : startMonitor()}>
             {monitor ? <><Square size={12} fill="currentColor" />停止监控</> : <><Radio size={14} />开始监控</>}
           </button>
-          <button type="button" className="desk-chip-btn" disabled={!selectedWindow || !!monitor || recognizing} onClick={() => { if (selectedWindow) void captureOnce(selectedWindow); }}>
-            <Camera size={12} aria-hidden="true" />抓取窗口
-          </button>
-          <button type="button" className="desk-chip-btn" disabled={!!monitor || recognizing} onClick={() => { void captureOnce(null); }}>
-            <Monitor size={12} aria-hidden="true" />全屏抓图
-          </button>
-          <button type="button" className="desk-chip-btn" disabled={!!monitor} onClick={() => fileInputRef.current?.click()}>
-            <Upload size={12} aria-hidden="true" />选择图片
-          </button>
+          {monitor ? (
+            <button type="button" className="desk-chip-btn desk-cap-osd" aria-pressed={osdEnabled}
+              title="切回目标窗口即可查看识别范围和 AI 落点，鼠标可穿透浮层"
+              onClick={() => { setOsdError(""); setOsdEnabled(on => !on); }}>
+              <Monitor size={14} aria-hidden="true" />游戏浮层 OSD<span aria-hidden="true" />
+            </button>
+          ) : <>
+            <button type="button" className="desk-chip-btn" disabled={!selectedWindow || recognizing} onClick={() => { if (selectedWindow) void captureOnce(selectedWindow); }}>
+              <Camera size={13} aria-hidden="true" />抓取窗口
+            </button>
+            <button type="button" className="desk-chip-btn" disabled={recognizing} onClick={() => { void captureOnce(null); }}>
+              <Monitor size={13} aria-hidden="true" />全屏抓图
+            </button>
+            <button type="button" className="desk-chip-btn" onClick={() => fileInputRef.current?.click()}>
+              <Upload size={13} aria-hidden="true" />选择图片
+            </button>
+          </>}
           <input
             ref={fileInputRef}
             type="file"
@@ -512,69 +572,80 @@ export function DesktopCaptureDialog({
         </div>
 
         <div className="desk-cap-body">
-          <div className="desk-cap-stage">
-            {!imageUrl ? (
-              <div className="desk-cap-empty">
-                <ClipboardPaste size={28} aria-hidden="true" />
-                {monitor ? <p>{paused ? "等待窗口恢复显示" : "正在定位棋盘…"}</p> : <>
-                  <p>选择五子棋或直播窗口，点击“开始监控”，实时查看 15 路棋局。</p>
-                  <small>也可以单次抓图、按 <b>Ctrl+V</b> 粘贴截图或选择图片。</small>
-                </>}
+          <div className="desk-cap-preview">
+            <div className="desk-cap-stage">
+              {!imageUrl ? (
+                <div className="desk-cap-empty">
+                  <ClipboardPaste size={28} aria-hidden="true" />
+                  {monitor ? <p>{paused ? "等待窗口恢复显示" : "正在定位棋盘…"}</p> : <>
+                    <p>选择游戏窗口，开始监控后切回游戏查看 AI 推荐。</p>
+                    <small>录题可直接抓图、选择图片，或按 <kbd>Ctrl+V</kbd> 粘贴截图。</small>
+                  </>}
+                </div>
+              ) : (
+                <div className="desk-cap-canvas-wrap">
+                  <img
+                    src={imageUrl}
+                    alt={imageName}
+                    draggable={false}
+                    style={{ opacity: viewMode === "result" ? 0.12 : 1 }}
+                  />
+                  <svg
+                    className="desk-cap-overlay"
+                    viewBox={`0 0 ${imageBox.width} ${imageBox.height}`}
+                    preserveAspectRatio="none"
+                    style={{ cursor: monitor ? "default" : "crosshair" }}
+                    onPointerDown={handleOverlayPointerDown}
+                    onPointerMove={handleOverlayPointerMove}
+                    onPointerUp={handleOverlayPointerUp}
+                    onPointerCancel={() => { roiDragRef.current = null; }}
+                  >
+                    {draftRoi && roiMode && (
+                      <rect
+                        x={draftRoi.x * imageBox.width}
+                        y={draftRoi.y * imageBox.height}
+                        width={draftRoi.w * imageBox.width}
+                        height={draftRoi.h * imageBox.height}
+                        fill="rgba(54, 94, 75, 0.18)"
+                        stroke="#365e4b"
+                        strokeWidth={2}
+                        strokeDasharray="6 4"
+                      />
+                    )}
+                    {grid && viewMode !== "photo" && (
+                      <g transform={`translate(${grid.originX} ${grid.originY}) scale(${grid.spacingX} ${grid.spacingY})`}
+                        stroke="rgba(54,94,75,0.55)" opacity={0.9}>
+                        {position}
+                        {recommendation && (
+                          <g transform={`translate(${recommendation.col} ${recommendation.row})`}>
+                            <circle r={0.42} fill="none" stroke="#fff" strokeWidth={0.13} />
+                            <circle r={0.42} fill="none" stroke="#067460" strokeWidth={0.075} />
+                          </g>
+                        )}
+                      </g>
+                    )}
+                  </svg>
+                </div>
+              )}
+            </div>
+
+            {imageUrl && <div className="desk-cap-preview-tools">
+              <span>{roiMode ? "拖动框选棋盘范围" : paused ? "窗口已暂停" : grid ? `${boardSize} 路 · ${roi ? "框选区域" : "自动对齐"}` : "等待识别"}</span>
+              <div className="desk-engine-seg" role="group" aria-label="预览方式">
+                {([["overlay", "叠图"], ["photo", "原图"], ["result", "结果"]] as const).map(([mode, label]) =>
+                  <button type="button" key={mode} className={viewMode === mode ? "is-selected" : ""}
+                    aria-pressed={viewMode === mode} onClick={() => setViewMode(mode)}>{label}</button>)}
               </div>
-            ) : (
-              <div className="desk-cap-canvas-wrap">
-                <img
-                  src={imageUrl}
-                  alt={imageName}
-                  draggable={false}
-                  style={{ opacity: viewMode === "result" ? 0.12 : 1 }}
-                />
-                <svg
-                  className="desk-cap-overlay"
-                  viewBox={`0 0 ${imageBox.width} ${imageBox.height}`}
-                  preserveAspectRatio="none"
-                  style={{ cursor: monitor ? "default" : "crosshair" }}
-                  onPointerDown={handleOverlayPointerDown}
-                  onPointerMove={handleOverlayPointerMove}
-                  onPointerUp={handleOverlayPointerUp}
-                  onPointerCancel={() => { roiDragRef.current = null; }}
-                >
-                  {draftRoi && roiMode && (
-                    <rect
-                      x={draftRoi.x * imageBox.width}
-                      y={draftRoi.y * imageBox.height}
-                      width={draftRoi.w * imageBox.width}
-                      height={draftRoi.h * imageBox.height}
-                      fill="rgba(54, 94, 75, 0.18)"
-                      stroke="#365e4b"
-                      strokeWidth={2}
-                      strokeDasharray="6 4"
-                    />
-                  )}
-                  {grid && viewMode !== "photo" && (
-                    <g transform={`translate(${grid.originX} ${grid.originY}) scale(${grid.spacingX} ${grid.spacingY})`}
-                      stroke="rgba(54,94,75,0.55)" opacity={0.9}>
-                      {position}
-                      {recommendation && (
-                        <g transform={`translate(${recommendation.col} ${recommendation.row})`}>
-                          <circle r={0.42} fill="none" stroke="#fff" strokeWidth={0.13} />
-                          <circle r={0.42} fill="none" stroke="#067460" strokeWidth={0.075} />
-                        </g>
-                      )}
-                    </g>
-                  )}
-                </svg>
-              </div>
-            )}
+            </div>}
           </div>
 
           <aside className="desk-cap-side">
             {monitor && <div className="desk-cap-live" role="status">
-              <b>{paused ? "监控已暂停，等待窗口恢复" : roi ? "实时研究盘 · 正在监控框选区域" : "实时研究盘 · 正在监控窗口"}</b>
-              {research && !paused && <strong className="desk-cap-recommendation">
-                {research.message || (analysisBlocked ? "当前对局或复盘占用引擎" :
-                  `${research.nextPlayer === "black" ? "黑" : "白"}方 · ${recommendationText}`)}
-              </strong>}
+              <b className={paused || !grid ? "is-waiting" : ""}>{paused ? "监控已暂停，等待窗口恢复" : roi ? "正在监控框选区域" : "正在监控窗口"}</b>
+              {headline && <div className="desk-cap-analysis">
+                <strong className="desk-cap-recommendation">{headline}</strong>
+                {winRate && <span>{winRate}</span>}
+              </div>}
             </div>}
             {!monitor && (
               <div className="desk-engine-seg" role="radiogroup" aria-label="导入去向">
@@ -596,6 +667,7 @@ export function DesktopCaptureDialog({
             </div>
 
             {errorMsg && <div className="desk-engine-pop-alert">{errorMsg}</div>}
+            {monitor && osdError && <div className="desk-engine-pop-alert">{osdError}</div>}
 
             {research && !paused && (
               <div className="desk-cap-board desk-board-space" aria-label="实时研究盘">
@@ -614,28 +686,23 @@ export function DesktopCaptureDialog({
               </select>
             </label>}
 
-            {imageUrl && (
+            {monitor && osdEnabled && !paused && <small className="desk-cap-hint">切回游戏查看推荐，浮层不会挡住鼠标点击。</small>}
+
+            {imageUrl && !monitor && (
               <>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button type="button" className="desk-chip-btn" onClick={() => setViewMode("overlay")} disabled={viewMode === "overlay"}>叠图</button>
-                  <button type="button" className="desk-chip-btn" onClick={() => setViewMode("photo")} disabled={viewMode === "photo"}>原图</button>
-                  <button type="button" className="desk-chip-btn" onClick={() => setViewMode("result")} disabled={viewMode === "result"}>结果</button>
+                <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 11.5, color: "var(--muted)" }}>点格校正:</span>
+                  <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "black" ? "var(--green)" : undefined }} onClick={() => setEditTool("black")}>补黑</button>
+                  <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "white" ? "var(--green)" : undefined }} onClick={() => setEditTool("white")}>补白</button>
+                  <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "erase" ? "var(--green)" : undefined }} onClick={() => setEditTool("erase")}>去子</button>
                 </div>
-                {!monitor && <>
-                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 11.5, color: "var(--muted)" }}>点格校正:</span>
-                    <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "black" ? "var(--green)" : undefined }} onClick={() => setEditTool("black")}>补黑</button>
-                    <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "white" ? "var(--green)" : undefined }} onClick={() => setEditTool("white")}>补白</button>
-                    <button type="button" className="desk-chip-btn" style={{ borderColor: editTool === "erase" ? "var(--green)" : undefined }} onClick={() => setEditTool("erase")}>去子</button>
-                  </div>
-                  <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                    <span style={{ fontSize: 11.5, color: "var(--muted)", marginRight: 4 }}>整盘平移:</span>
-                    <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(-1, 0)}>↑</button>
-                    <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(1, 0)}>↓</button>
-                    <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(0, -1)}>←</button>
-                    <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(0, 1)}>→</button>
-                  </div>
-                </>}
+                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  <span style={{ fontSize: 11.5, color: "var(--muted)", marginRight: 4 }}>整盘平移:</span>
+                  <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(-1, 0)}>↑</button>
+                  <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(1, 0)}>↓</button>
+                  <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(0, -1)}>←</button>
+                  <button type="button" className="desk-chip-btn" onClick={() => shiftBoard(0, 1)}>→</button>
+                </div>
               </>
             )}
 

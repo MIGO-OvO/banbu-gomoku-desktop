@@ -54,6 +54,8 @@ try {
       metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
       transformCallback: () => 1, unregisterCallback() {}, convertFileSrc: path => path,
       invoke: async (cmd, args) => {
+        if (cmd === "capture_is_elevated") return true;
+        if (cmd === "capture_osd") { window.osd = args.frame; return; }
         if (cmd === "capture_list_windows") return [1, 2].map(hwnd =>
           ({ hwnd, pid: hwnd * 10, title: hwnd === 1 ? "燕云十六声" : "棋局 2", width: 960, height: 660, minimized: false }));
         if (cmd !== "capture_window_image") return cmd.includes("listen") ? 1 : null;
@@ -128,6 +130,7 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0] + "?qa=1");
   await page.locator(".desk-nav-item--capture").click();
+  await expectText("管理员");
   await dialog.getByLabel("选择目标窗口").selectOption("2");
   await click("开始监控");
   await expectText("空棋盘");
@@ -139,15 +142,40 @@ try {
   await change("hover1");
   await expectText("黑 2 / 白 2 · 燕云十六声");
   await expectText("黑方 · AI 推荐");
+  await page.waitForFunction(() => window.osd?.point);
+  const osd = await page.evaluate(() => window.osd);
+  assert.deepEqual([osd.hwnd, osd.pid, ...osd.size], [1, 10, 960, 660]);
+  assert.ok(osd.grid.every((v, i) => Math.abs(v - [64, 50, 624, 610][i]) <= 1));
+  const [, col, row] = osd.analysis.match(/推荐 ([A-O])(\d+)/);
+  assert.ok(Math.abs(osd.point[0] - (64 + (col.charCodeAt(0) - 65) * 40)) <= 1);
+  assert.ok(Math.abs(osd.point[1] - (50 + (15 - Number(row)) * 40)) <= 1);
+  await click("游戏浮层 OSD");
+  await page.waitForFunction(() => window.osd === null);
+  await click("游戏浮层 OSD");
+  await page.waitForFunction(() => window.osd?.point);
+  await click("原图");
+  assert.equal(await dialog.locator(".desk-cap-overlay > g").count(), 0);
+  await click("叠图");
+  assert.ok(await dialog.locator(".desk-cap-side").evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+  console.log("PASS OSD physical coordinates, toggle, preview and compact layout");
   const lastImage = await dialog.locator("img").getAttribute("src");
   const searches = await page.evaluate(() => window.searches.length);
   await change("hover2");
   await page.waitForFunction(old => document.querySelector(".desk-cap-dialog img").src !== old, lastImage);
   await expectText("黑 2 / 白 2 · 燕云十六声");
   assert.equal(await page.evaluate(() => window.searches.length), searches);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   await change("hover-play");
   await expectText("黑 3 / 白 2 · 燕云十六声");
   await expectText("白方 · AI 推荐");
+  await page.waitForFunction(() => window.osd?.analysis.startsWith("白方 · AI 推荐"));
+  await page.evaluate(() => {
+    delete document.visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   const requests = await page.evaluate(() => window.searches);
   assert.equal(requests.length, searches + 1);
   assert.equal(requests.at(-1).topN, 1);
@@ -168,17 +196,19 @@ try {
   await change("hover-moved");
   await page.waitForFunction(() => {
     const origin = document.querySelector(".desk-cap-overlay > g")?.transform.baseVal.getItem(0).matrix.e;
-    return Math.abs(origin - 304) <= 1;
+    return Math.abs(origin - 304) <= 1 && Math.abs(window.osd?.grid?.[0] - 304) <= 1;
   });
   assert.equal(await page.evaluate(() => window.searches.length), glowSearches);
   await change("hover2");
   await expectText("黑 2 / 白 2");
   await change("hover-menu");
   await expectText("等待燕云十六声的五子棋棋盘");
+  await page.waitForFunction(() => window.osd?.grid === null && window.osd.point === null);
   assert.equal(await dialog.locator(".desk-cap-recommendation").count(), 0);
   await change("hover-glow");
   await expectText("黑 3 / 白 2");
   await click("停止监控");
+  await page.waitForFunction(() => window.osd === null);
   await dialog.getByLabel("选择目标窗口").selectOption("2");
   await change("empty");
   await click("开始监控");
@@ -190,6 +220,7 @@ try {
   ]) {
     await change(frame);
     await expectText(expected);
+    if (frame === "hidden") await page.waitForFunction(() => window.osd === null);
   }
   await change("moved");
   await page.waitForFunction(() => {
@@ -218,6 +249,7 @@ try {
   await expectText("黑 1 / 白 1");
   await change("closed");
   await expectText("目标窗口已关闭");
+  await page.waitForFunction(() => window.osd === null);
   await click("导入打谱研究");
   await click("确认导入研究盘");
   for (const coord of ["H8", "I9"]) await page.locator(`.board-hit[aria-label="${coord}已有棋子"]`).waitFor();
@@ -226,8 +258,11 @@ try {
   await change("hidden");
   await click("开始监控");
   await expectText("等待窗口恢复");
+  await change("pair");
+  await page.waitForFunction(() => window.osd?.point);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
+  await page.waitForFunction(() => window.osd === null);
   const afterClose = await reads();
   await page.waitForTimeout(900);
   assert.equal(await reads(), afterClose);

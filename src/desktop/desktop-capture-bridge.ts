@@ -19,6 +19,28 @@ export interface CapturedImageResult {
   height: number;
 }
 
+export function captureIsElevated() {
+  return invoke<boolean>("capture_is_elevated");
+}
+
+interface CaptureOsdFrame {
+  hwnd: number;
+  pid: number;
+  size: [number, number];
+  grid: [number, number, number, number] | null;
+  point: [number, number] | null;
+  status: string;
+  analysis: string;
+}
+
+// 同一时刻只提交一次原生更新，停止监控后不让前一帧重新打开浮层。
+let pendingOsd = Promise.resolve();
+export function setCaptureOsd(frame: CaptureOsdFrame | null) {
+  const next = pendingOsd.then(() => invoke<void>("capture_osd", { frame }));
+  pendingOsd = next.catch(() => {});
+  return next;
+}
+
 export async function listCaptureWindows(): Promise<CaptureWindowInfo[]> {
   if (!isTauri()) return [];
   try {

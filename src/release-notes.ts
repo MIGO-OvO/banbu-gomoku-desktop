@@ -35,6 +35,21 @@ export interface ReleaseNotes {
 }
 
 export const RELEASE_NOTES: Record<string, ReleaseNotes> = {
+  "0.4.0": {
+    version: "0.4.0",
+    date: "01-01",
+    summary: "在游戏窗口上直接查看棋盘识别范围和 AI 推荐落点。",
+    items: [
+      {
+        title: "在游戏里查看推荐",
+        text: "开始监控后切回游戏，四角标出棋盘范围，空心圈标出推荐落点。鼠标可以穿过浮层，照常落子。监控面板里可以单独关闭浮层。",
+      },
+      {
+        title: "启动时请求管理员权限",
+        text: "Windows 正式版启动时会请求管理员权限，方便捕捉以管理员身份运行的游戏窗口。",
+      },
+    ],
+  },
   "0.3.1": {
     version: "0.3.1",
     date: "12-31",

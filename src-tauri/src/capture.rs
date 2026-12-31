@@ -27,19 +27,34 @@ pub struct WindowMonitor {
 }
 
 #[cfg(windows)]
+pub(super) fn capture_size(rect: &windows_sys::Win32::Foundation::RECT) -> [i32; 2] {
+    [
+        (rect.right - rect.left).clamp(1, 3840),
+        (rect.bottom - rect.top).clamp(1, 2160),
+    ]
+}
+
+#[cfg(windows)]
 mod win_impl {
     use super::{CaptureWindowInfo, CapturedImageResult, WindowMonitor};
     use std::ffi::OsString;
     use std::hash::{DefaultHasher, Hash, Hasher};
+    use std::mem::{size_of, zeroed};
     use std::os::windows::ffi::OsStringExt;
+    use std::ptr::null_mut;
     use tauri::ipc::{InvokeResponseBody, IpcResponse};
-    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+    use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
         GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
         HDC, SRCCOPY,
     };
-    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetCurrentProcessId, OpenProcessToken,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetSystemMetrics, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
         GetWindowThreadProcessId, IsIconic, IsWindowVisible, SM_CXSCREEN, SM_CYSCREEN,
@@ -51,6 +66,26 @@ mod win_impl {
     }
 
     const PW_RENDERFULLCONTENT: u32 = 0x0000_0002;
+
+    pub fn elevated() -> bool {
+        unsafe {
+            let mut token = null_mut();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+                return false;
+            }
+            let mut elevation: TOKEN_ELEVATION = zeroed();
+            let mut len = 0;
+            let ok = GetTokenInformation(
+                token,
+                TokenElevation,
+                (&mut elevation as *mut TOKEN_ELEVATION).cast(),
+                size_of::<TOKEN_ELEVATION>() as u32,
+                &mut len,
+            );
+            CloseHandle(token);
+            ok != 0 && elevation.TokenIsElevated != 0
+        }
+    }
 
     struct EnumState {
         self_pid: u32,
@@ -219,8 +254,7 @@ mod win_impl {
             if GetWindowRect(hwnd, &mut rect) == 0 {
                 return Err("无法读取目标窗口位置（可能已关闭）。".to_string());
             }
-            let width = (rect.right - rect.left).clamp(1, 3840);
-            let height = (rect.bottom - rect.top).clamp(1, 2160);
+            let [width, height] = super::capture_size(&rect);
             let screen_dc = GetDC(std::ptr::null_mut());
             if screen_dc.is_null() {
                 return Err("无法获取屏幕绘制上下文。".to_string());
@@ -273,6 +307,9 @@ mod win_impl {
             ReleaseDC(std::ptr::null_mut(), screen_dc);
 
             if !captured || rows != height {
+                if !elevated() {
+                    return Err("抓取窗口失败，请以管理员身份重新启动半步后再试。".into());
+                }
                 return Err("窗口图像读取失败。".to_string());
             }
             if let Some(target) = monitor {
@@ -354,6 +391,16 @@ pub async fn capture_list_windows() -> Result<Vec<CaptureWindowInfo>, String> {
     {
         Ok(Vec::new())
     }
+}
+
+#[tauri::command]
+pub fn capture_is_elevated() -> bool {
+    #[cfg(windows)]
+    {
+        win_impl::elevated()
+    }
+    #[cfg(not(windows))]
+    false
 }
 
 #[tauri::command]

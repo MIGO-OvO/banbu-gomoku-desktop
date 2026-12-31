@@ -790,7 +790,9 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
 }
 
 .desk-cap-dialog {
-  width: min(1080px, calc(100vw - 40px));
+  --color-surface-raised: var(--surface);
+  --color-bg: var(--surface-3);
+  width: min(1160px, calc(100vw - 40px));
   height: min(740px, calc(100vh - 48px));
   display: flex;
   flex-direction: column;
@@ -816,6 +818,28 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
   font-weight: 700;
 }
 
+.desk-cap-title,
+.desk-cap-permission,
+.desk-cap-preview-tools,
+.desk-cap-analysis {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.desk-cap-title > svg {
+  color: var(--green);
+}
+
+.desk-cap-permission {
+  gap: 4px;
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .desk-cap-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -827,14 +851,55 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
 }
 
 .desk-cap-toolbar select {
-  height: 30px;
-  max-width: 280px;
+  flex: 1 1 180px;
+  min-width: 150px;
+  height: 34px;
   padding: 0 8px;
   border-radius: 7px;
   border: 1px solid var(--line);
   background: var(--paper);
   color: var(--ink);
   font-size: 12.5px;
+}
+
+.desk-cap-toolbar .desk-chip-btn {
+  height: 34px;
+  font-size: 12px;
+}
+
+.desk-cap-toolbar .desk-chip-btn:hover:not(:disabled) {
+  border-color: var(--green);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--green) 14%, transparent);
+}
+
+.desk-cap-toolbar select:disabled {
+  opacity: 1;
+  color: var(--ink);
+}
+
+.desk-cap-osd span {
+  width: 28px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--muted);
+  margin-left: 4px;
+}
+
+.desk-cap-osd span::after {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.desk-cap-osd[aria-pressed="true"] span {
+  background: var(--green);
+}
+
+.desk-cap-osd[aria-pressed="true"] span::after {
+  margin-left: auto;
 }
 
 .desk-cap-toolbar .desk-cap-monitor:not(:disabled) {
@@ -858,7 +923,39 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
 
 .desk-cap-live b {
   color: var(--green);
-  font-size: 14px;
+  font-size: 12px;
+}
+
+.desk-cap-live b::before {
+  content: "";
+  display: inline-block;
+  background: currentColor;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+
+.desk-cap-live b.is-waiting,
+.desk-cap-hint {
+  color: var(--muted);
+}
+
+.desk-cap-analysis {
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-cap-analysis span {
+  color: var(--green);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.desk-cap-hint {
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .desk-cap-board {
@@ -872,13 +969,14 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
 }
 
 .desk-cap-side:has(.desk-cap-live) .desk-cap-board {
-  width: min(100%, max(220px, calc(100vh - 345px)));
+  width: min(100%, max(210px, calc(100vh - 344px)));
   align-self: center;
+  margin-block: auto;
 }
 
 .desk-cap-recommendation {
   color: var(--ink);
-  font-size: 17px;
+  font-size: 18px;
 }
 
 .desk-cap-rule {
@@ -901,17 +999,46 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(290px, 340px);
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 31%, 364px);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.desk-cap-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.desk-cap-preview-tools {
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.desk-cap-preview-tools .desk-engine-seg {
+  width: 186px;
+}
+
+.desk-cap-empty kbd {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
 }
 
 .desk-cap-stage {
+  flex: 1;
+  min-height: 0;
   container-type: size;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: color-mix(in srgb, var(--color-bg) 82%, #1d1b17 18%);
+  background: color-mix(in srgb, var(--color-bg) 91%, var(--ink) 9%);
   overflow: hidden;
 }
 
@@ -961,6 +1088,23 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
   border-left: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
   background: var(--paper);
   overflow-y: auto;
+}
+
+@media (max-height: 720px) {
+  .desk-cap-head,
+  .desk-cap-toolbar,
+  .desk-cap-preview-tools {
+    padding-block: 7px;
+  }
+
+  .desk-cap-side:has(.desk-cap-live) {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .desk-cap-side:has(.desk-cap-live) .desk-cap-board {
+    width: min(100%, max(200px, calc(100vh - 326px)));
+  }
 }
 
 .desk-cap-field {
