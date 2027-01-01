@@ -249,8 +249,14 @@ function scheduleStop(request) {
   if (!request || request.unlimited || active !== request || request.finished || request.stopTimer) return;
   if (!Number.isFinite(request.deadline)) return;   // kata 等 markSearchStart 给出真实起点
   const delayMs = Math.max(0, request.deadline - performance.now());
-  request.stopTimer = setTimeout(() => {
+  request.stopTimer = setTimeout(function stopAtBudget() {
     if (!active || active !== request || request.finished || request.stopRequested) return;
+    // CPU 首批推理可能慢于预算。只等第一条候选，最多多等 4 秒，换手仍可立即取消。
+    if (request.monitor && activeVariant === "kata" && !request.stats.candidates.length &&
+        performance.now() < request.deadline + 4000) {
+      request.stopTimer = setTimeout(stopAtBudget, 50);
+      return;
+    }
     request.stopRequested = true;
     // Ask Rapfi to publish the best result accumulated within the requested
     // budget. The engine may answer synchronously or on a later stdout turn.

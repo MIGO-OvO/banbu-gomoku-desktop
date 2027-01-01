@@ -327,12 +327,19 @@ export interface NativeKataGoProbe {
   models?: KataModelInfo[];
 }
 
+interface KataStartResult {
+  running: boolean;
+  spawned?: boolean;
+  backend?: "opencl" | "cpu";
+  modelName?: string;
+}
+
 interface NativeKataGoApi {
   check?: () => Promise<NativeKataGoProbe>;
   prepare?: () => Promise<{ ready: boolean; dir: string }>;
-  start?: () => Promise<{ running: boolean }>;
+  start?: () => Promise<KataStartResult>;
   /** 大网档专属启动入口：命令行在原生侧写死成字面量，JS 只决定「调哪个」。 */
-  startZz?: () => Promise<{ running: boolean }>;
+  startZz?: () => Promise<KataStartResult>;
   /** 切换档位（原生侧归一化后写 engine.choice）；改档只影响下一次 spawn，需重启引擎。 */
   setProfile?: (options: { profile: string }) => Promise<{ profile: string }>;
   /** 切换规则贴纸（原生侧归一化后写 engine.rule）；只有 renju / freestyle 两个取值，
@@ -751,9 +758,11 @@ export const attachKataEngineBridge = (worker: Worker): (() => void) => {
     const message = (event.data || {}) as { type?: string; line?: string; text?: string; overhead?: number; skipCalibrate?: boolean };
     if (message.type === "kata-diag") { kataDiag("worker:" + String(message.text)); return; }
     if (message.type === "kata-command" && typeof message.line === "string") {
+      // 切换模型时，旧搜索的 stop 可能晚于进程退出，不能让它触发新进程重连。
+      if (kataStopIntent) return;
       kataDiag("cmd> " + message.line);
       void api.write?.({ line: message.line }).catch((error: unknown) => {
-        if (disposed) return;
+        if (disposed || kataStopIntent) return;
         kataDiag("cmd-write-error " + String(error));
         // **写入失败 ≠ 进程退出**（09-28 真机定位「换手后卡几十秒」的根因）：
         // Java 侧 write() 在 running=false 时抛「引擎未运行」——而 running 由
@@ -836,8 +845,12 @@ export const attachKataEngineBridge = (worker: Worker): (() => void) => {
               ? await api.startZz()
               : await api.start?.();
             if (kataStartPromise !== start) return;
+            // 按规则换网后，首次探测的模型名可能已过期。以本次进程启动回执为准。
+            if (kataProbed && started?.modelName) {
+              kataProbed = { ...kataProbed, activeModelName: started.modelName, activeBackend: started.backend ?? kataProbed.activeBackend };
+            }
             // 热重载后接管的活进程不会再发 GTP ready。
-            if ((started as { spawned?: boolean } | undefined)?.spawned === false) setKataProcessReady(true);
+            if (started?.spawned === false) setKataProcessReady(true);
             const ready = await waitForKataReady();
             // 切规则会主动结束旧模型的等待，旧启动任务不能向新一轮报告失败。
             if (kataStartPromise !== start) return;

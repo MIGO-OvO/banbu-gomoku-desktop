@@ -126,6 +126,12 @@ export const loadKataSettings = (): KataSettings => {
 
 export const loadKataMaxVisits = (): number => loadKataSettings().maxVisits ?? 0;
 
+// 访问上限由每次搜索的 GTP 命令设置，不需要改写线程、缓存和批量配置。
+export function saveKataMaxVisits(visits: number) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...loadKataSettings(), maxVisits: clampVisits(visits) }));
+  for (const listener of listeners) listener();
+}
+
 export const isKataDefaultSettings = (settings: KataSettings): boolean =>
   settings.threads === KATA_DEFAULT_SETTINGS.threads && settings.cachePower === KATA_DEFAULT_SETTINGS.cachePower;
 

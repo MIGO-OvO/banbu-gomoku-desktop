@@ -21,6 +21,7 @@ import {
   loadKataSettings,
   resetKataSettings,
   rewriteKataCfg,
+  saveKataMaxVisits,
   setKataRestartHandler,
   subscribeKataSettings,
 } from "./kata-settings";
@@ -43,6 +44,19 @@ afterEach(() => {
 });
 
 describe("kata-settings", () => {
+  it("只改监控访问量时同步读数，不改写配置或重启进程", () => {
+    localStorage.setItem("banbu-kata-settings-v1", JSON.stringify({ threads: 8, cachePower: 18, pondering: false }));
+    const restart = vi.fn(), changed = vi.fn();
+    setKataRestartHandler(restart);
+    const off = subscribeKataSettings(changed);
+    saveKataMaxVisits(400);
+    off();
+    expect(loadKataSettings()).toMatchObject({ threads: 8, cachePower: 18, maxVisits: 400, pondering: false });
+    expect(changed).toHaveBeenCalledOnce();
+    expect(restart).not.toHaveBeenCalled();
+    expect(writeMock).not.toHaveBeenCalled();
+  });
+
   it("只替换线程与缓存两行，其它配置原样保留", () => {
     const next = rewriteKataCfg(CFG, { threads: 8, cachePower: 20 });
     expect(next).toContain("numSearchThreads = 8");

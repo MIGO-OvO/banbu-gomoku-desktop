@@ -127,7 +127,10 @@ try {
             }
           }
           if (frameId !== "empty") stone(7, 7, "#111");
-          if (hover || frameId === "pair" || frameId === "moved") stone(8, 6, "#fff");
+          if (hover || ["pair", "moved", "three", "four", "five"].includes(frameId)) stone(8, 6, "#fff");
+          if (["three", "four", "five"].includes(frameId)) stone(6, 6, "#111");
+          if (["four", "five"].includes(frameId)) stone(8, 8, "#fff");
+          if (frameId === "five") stone(6, 8, "#111");
         }
         return bitmap(canvas, id);
       },
@@ -228,6 +231,61 @@ try {
   await click("开始监控");
   await expectText("空棋盘");
   console.log("PASS Yanyun last-move halo, transient loss, alignment, undo, menu rejection and recovery");
+  await change("one");
+  await expectText("黑 1 / 白 0");
+  await click("监控设置");
+  const time = dialog.getByLabel("每手用时");
+  const rule = dialog.getByLabel("规则模式");
+  const originalTime = await time.inputValue();
+  await click("云端");
+  await dialog.getByLabel("服务器地址").waitFor();
+  await click("Rapfi");
+  await dialog.locator(".ikatago-tuning").waitFor({ state: "hidden" });
+  const depth = dialog.getByLabel("最大深度");
+  await depth.selectOption("16");
+  await page.waitForFunction(() => window.searches.at(-1)?.maxDepth === 16);
+  await depth.selectOption("0");
+  await page.waitForFunction(() => window.searches.at(-1)?.maxDepth === 96);
+  const newTime = originalTime === "1000" ? "2000" : "1000";
+  await time.selectOption(newTime);
+  await page.waitForFunction(ms => window.searches.at(-1)?.timeMs === ms, Number(newTime));
+  await rule.selectOption("swap1");
+  await expectText("换边阶段");
+  await page.waitForFunction(() => window.osd?.point === null && window.osd.analysis.includes("换边"));
+  await click("执黑");
+  await expectText("等待黑方回合");
+  await click("返回研究盘");
+  await click("执黑 · 换边");
+  await expectText("白方 · AI 推荐");
+  await page.waitForFunction(() => window.osd?.engine.includes("Rapfi") && window.osd.point);
+  assert.equal(await page.evaluate(() => window.searches.at(-1).rule), "freestyle");
+  await click("监控设置");
+  await rule.selectOption("renju-free");
+  await page.waitForFunction(() => window.searches.at(-1)?.rule === "renju");
+  await rule.selectOption("swap2");
+  await change("three");
+  await expectText("换边阶段");
+  await click("再摆两子");
+  await page.waitForFunction(() => window.searches.at(-1)?.rule === "standard" && window.searches.at(-1)?.moves.length === 3);
+  await change("four");
+  await expectText("黑 2 / 白 2");
+  await change("five");
+  await expectText("换边阶段");
+  await page.waitForFunction(() => window.osd?.point === null && window.osd.analysis.includes("换边"));
+  await click("执白");
+  await expectText("白方 · AI 推荐");
+  await click("恢复默认");
+  await expectText("本局提示双方");
+  await change("empty");
+  await expectText("空棋盘");
+  await change("three");
+  await expectText("换边阶段");
+  await dialog.getByRole("button", { name: "再摆两子" }).waitFor();
+  await rule.selectOption("auto");
+  await time.selectOption(originalTime);
+  await page.keyboard.press("Escape");
+  await dialog.locator(".desk-cap-board").waitFor();
+  console.log("PASS live budgets, rule change, swaps, new-game reset and OSD source");
   for (const [frame, expected] of [
     ["one", "黑 1 / 白 0"], ["pair", "黑 1 / 白 1"], ["undo", "黑 1 / 白 0"],
     ["hidden", "等待窗口恢复"], ["blank", "未找到完整"], ["pair", "黑 1 / 白 1"],

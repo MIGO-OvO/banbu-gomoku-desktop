@@ -1297,6 +1297,8 @@ export default function App() {
   const [enginePopoverOpen, setEnginePopoverOpen] = useState(false);
   const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
   const [monitorPosition, setMonitorPosition] = useReducer(trackMonitorPosition, null);
+  const [monitorRevision, rerunMonitor] = useReducer((revision: number) => revision + 1, 0);
+  const kataStopping = useRef<Promise<void> | null>(null);
   const monitorBlocked = !!aiGame || aiThinking || gameReview.status === "running";
   const monitoring = !!monitorPosition && !monitorBlocked;
   const monitoringRef = useRef(monitoring);
@@ -2254,7 +2256,7 @@ export default function App() {
     const missingPack = enginePackMissingFor(value);
     const needsPackPreparation = engineNeedsPack(value) && !nativeEngineReady && !enginePackReady;
     engineSwitchStatusRef.current = missingConfig ? "config" : needsPackPreparation ? "download" : "loading";
-    setEngineSwitchMinimizedState(false);
+    setEngineSwitchMinimizedState(captureDialogOpen);
     setEngineSwitch({
       id,
       from: aiEngineChoice,
@@ -2386,7 +2388,7 @@ export default function App() {
   useEffect(() => {
     setKataRestartHandler(() => {
       cancelAiRef.current("settings-change");
-      void stopNativeKataGo("settings-restart");
+      kataStopping.current = stopNativeKataGo("settings-restart");
     });
     return () => setKataRestartHandler(null);
   }, []);
@@ -2977,7 +2979,8 @@ export default function App() {
   const kataRuleReady = useRef<Promise<boolean> | null>(null);
   useEffect(() => {
     if (aiEngineChoice !== "kata") return;
-    kataRuleReady.current = ensureKataNetForRule(analysisRule);
+    // 快速连续切换时，让最后一次规则选择在前一次写入后生效。
+    kataRuleReady.current = Promise.resolve(kataRuleReady.current).then(() => ensureKataNetForRule(analysisRule));
   }, [aiEngineChoice, analysisRule]);
   const reviewMarkKey = `${document.id}:${currentId}`;
   const reviewDocument = useMemo(() => {
@@ -6276,6 +6279,7 @@ export default function App() {
       if (slotIndex >= 0) { const entry = analysisPersistent.current[slotIndex]; if (entry?.worker === worker) entry.running = false; }
       analysisThinkLive.current = null;
       thinkWorker.current = null; rapfiThinkWorker.current = null; setThinkRunning(false);
+      if (monitoring && aiAnalysisEngineRef.current === "kata" && result.move) kataRetryRef.current = 0;
       // KataGo 式单调流：滚动轮 accept 时 depth/nodes 只涨不跌（max 合并），
       // 否则每 2s 一轮 accept 会把数字打回该轮起点——用户看到深度 21→18、
       // 节点 85 万→14 万周期性回跳（09-11 观察探针实锤）。换面时 contextKey
@@ -6340,12 +6344,14 @@ export default function App() {
       analysisPersistent.current[0] = null;
       analysisPersistent.current[1] = null;
       aiAnalysisEngineRef.current = "light";
-      setAiAnalysis((current) => ({ ...current, engine: "light" }));
+      setAiAnalysis((current) => monitoring
+        ? { ...INITIAL_AI_ANALYSIS, status: "thinking", builtinFallback: true, contextKey: currentPositionKey, mover: nextPlayer }
+        : { ...current, engine: "light" });
       // 选择器**只在本会话内**同步成 rapfi（面板显示与实际跑的必须一致），
       // 但**不再写进 localStorage**（用户 10-01：「现在默认是 rapfi…应该随着引擎切换而切换」）：
       // 之前每次旗舰启动失败就把档位永久落盘，等于一次失败之后他选的 katago 悄悄没了，
       // 做题/分析从此一直用 rapfi。失败提示已经说了这一轮用谁，下次启动该照他的选择再试。
-      if (thinkEngineChoice === "kata" || thinkEngineChoice === "ikatago") setAiEngineChoice("strong");
+      if (!monitoring && (thinkEngineChoice === "kata" || thinkEngineChoice === "ikatago")) setAiEngineChoice("strong");
       rapfiThinkWorker.current = null;
       thinkWorker.current = fallback;
       fallback.onmessage = (event: MessageEvent<AiMoveResult & { requestId?: string; generation?: number; result?: AiMoveResult }>) => {
@@ -6361,13 +6367,16 @@ export default function App() {
         controller.finish(handle); thinkWorker.current = null; setThinkRunning(false); setToast("AI 分析线程异常，请重试");
         if (taskManager.current.state?.taskId === handle.requestId) taskManager.current.fail(new Error("AI 思考线程异常"));
       };
-      fallback.postMessage({ requestId: handle.requestId, generation: handle.generation, board, player: nextPlayer, rule: viewDocument.metadata.rule, purpose: "think" });
+      fallback.postMessage({ requestId: handle.requestId, generation: handle.generation, board, player: nextPlayer, rule: viewDocument.metadata.rule, purpose: "think", timeMs: monitoring ? enhancementSettings.analysisTimeMs : undefined });
     };
     const showMonitorMove = monitoring ? createMonitorMoveFilter() : null;
     worker.onmessage = (event: MessageEvent<{ type: string; requestId?: string; generation?: number; result?: AiMoveResult; message?: string; variant?: string; depth?: number; selDepth?: number; nodes?: number; speed?: number; score?: number; winRate?: number; drawRate?: number; candidates?: AiAnalysisCandidate[]; percent?: number; label?: string; done?: boolean }>) => {
       if (generation !== thinkGeneration.current || !controller.isCurrent(handle, event.data.requestId || handle.requestId, event.data.generation ?? handle.generation)) return;
       // 引擎切换/冷启动进度（kata）：画进度条，100% 时清掉
       if (event.data.type === "engine-loading") { handleEngineLoadingEvent(event.data); return; }
+      if (monitoring && event.data.variant && (event.data.type === "progress" || event.data.type === "result")) {
+        aiAnalysisEngineRef.current = analysisEngineLabel(event.data.variant);
+      }
       if (event.data.type === "result" || event.data.type === "ready" || event.data.type === "progress") { engineLoadStore.clear(); handleEngineReadyEvent(event.data.variant, thinkEngineChoice); }
       // O1：持续分析模式下强力未就绪的一次性提示（用户选了强力但实际在跑轻量）。
       // blocked 场景已在 useFallback 弹过、提示模式由 runHintMove 先行提示，不重复。
@@ -6402,10 +6411,14 @@ export default function App() {
       if (event.data.type !== "progress") analysisProgressPump.current?.flush();
       if (showMonitorMove && event.data.type === "progress") {
         const candidates = event.data.candidates;
-        if (!candidates?.length || !showMonitorMove(candidates[0].move, performance.now())) return;
+        const { scalars } = progressFrameSlices(event.data);
+        if (!candidates?.length || !showMonitorMove(candidates[0].move, performance.now())) {
+          analysisProgressPump.current?.push({ scalars });
+          return;
+        }
         const previous = aiAnalysisRef.current.candidates?.[0]?.move;
         const best = candidates[0].move;
-        analysisProgressPump.current?.push({ candidates });
+        analysisProgressPump.current?.push({ scalars, candidates });
         if (best.row !== previous?.row || best.col !== previous.col) analysisProgressPump.current?.flush();
         return;
       }
@@ -6432,7 +6445,6 @@ export default function App() {
           }
           // **连续 5 次失败才弹提示**（用户 09-26 明确要求）：前 4 次静默重试——
           // 加载期的瞬态余波引擎 2 秒就自己好了，弹「正在重试」反而让人以为坏了。
-          // 每次失败都真停进程重试（Java 对活进程早退复用，不杀就复用僵死进程）。
           kataRetryRef.current += 1;
           if (kataRetryRef.current < KATA_FAIL_TOAST_THRESHOLD) {
             cancelActiveAiComputation("settings-change");
@@ -6496,7 +6508,7 @@ export default function App() {
     };
     if (!monitorPosition.message) {
       // 切换规则可能重启 KataGo，等换网完成后再发当前局面的请求。
-      if (aiEngineChoice === "kata" && kataRuleReady.current) void kataRuleReady.current.then(analyze);
+      if (aiEngineChoice === "kata" && kataRuleReady.current) void kataRuleReady.current.then(() => kataStopping.current).then(analyze);
       else analyze();
     }
     return () => {
@@ -6504,7 +6516,7 @@ export default function App() {
       cancelActiveAiComputation("position-change");
       setAiAnalysis(INITIAL_AI_ANALYSIS);
     };
-  }, [monitoring, monitorPosition, aiEngineChoice, kataEngineReady]);
+  }, [monitoring, monitorPosition, aiEngineChoice, kataEngineReady, enhancementSettings.analysisTimeMs, enhancementSettings.analysisDepthMax, monitorRevision]);
   // 提示模式：不展开分析面板，点一下就是「为当前行棋方想一手」——有界 10s、
   // 引擎宣告杀棋立刻落子；落子走 play() 正常通路（禁手/音/动画/终局检测全复用）。
   const runHintMove = () => {
@@ -11246,6 +11258,20 @@ export default function App() {
         onClose={() => { setMonitorPosition(null); setCaptureDialogOpen(false); setCaptureInitialFile(null); }}
         onMonitorChange={setMonitorPosition}
         analysisBlocked={monitorBlocked}
+        engineChoice={aiEngineChoice}
+        onEngineChange={updateAiEngineChoice}
+        timeMs={enhancementSettings.analysisTimeMs}
+        maxDepth={enhancementSettings.analysisDepthMax}
+        onTimeChange={analysisTimeMs => changeEnhancementSettings({ ...enhancementSettings, analysisTimeMs })}
+        onDepthChange={analysisDepthMax => changeEnhancementSettings({ ...enhancementSettings, analysisDepthMax })}
+        onReanalyze={rerunMonitor}
+        onRetryKata={() => {
+          cancelActiveAiComputation("settings-change");
+          void stopNativeKataGo("monitor-retry").then(refreshNativeKataGoProbe).then(info => {
+            setKataEngineReady(info?.available === true);
+            rerunMonitor();
+          });
+        }}
         collections={puzzleCollections}
         initialFile={captureInitialFile}
         onToast={setToast}
@@ -11281,8 +11307,8 @@ export default function App() {
             setToast(`已录入并打开残局题「${puzzle.title}」`);
           }
         }}
-        onImportToRecord={(boardGrid, name, rule) => withDraftGuard(() => {
-          const { viewDocument: nextDoc } = createMonitorPosition(boardGrid, name || "抓图棋谱", rule);
+        onImportToRecord={(boardGrid, name, rule, opening) => withDraftGuard(() => {
+          const { viewDocument: nextDoc } = createMonitorPosition(boardGrid, name || "抓图棋谱", rule, opening);
           performOpenRecord(nextDoc);
           setSaved(false);
           setToast(`已从截图导入研究盘，共 ${boardGrid.flat().filter(Boolean).length} 子`);

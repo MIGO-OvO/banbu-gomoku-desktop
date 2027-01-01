@@ -9,6 +9,7 @@ pub struct OsdFrame {
     point: Option<[i32; 2]>,
     status: String,
     analysis: String,
+    engine: String,
 }
 
 #[tauri::command]
@@ -201,7 +202,7 @@ mod win {
                 } else {
                     left - pad - margin - width
                 };
-                y = (top + step).max(y).min(rect.bottom - px(64) - margin);
+                y = (top + step).max(y).min(rect.bottom - px(88) - margin);
             } else {
                 let place_above = frame
                     .point
@@ -209,7 +210,7 @@ mod win {
                 y = if place_above {
                     margin
                 } else {
-                    rect.bottom - px(64) - margin
+                    rect.bottom - px(88) - margin
                 };
             }
             let brush = SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
@@ -236,7 +237,7 @@ mod win {
         let panel = CreateSolidBrush(INK);
         let brush = SelectObject(dc, panel);
         let pen = SelectObject(dc, GetStockObject(NULL_PEN));
-        RoundRect(dc, x, y, x + width, y + px(64), px(14), px(14));
+        RoundRect(dc, x, y, x + width, y + px(88), px(14), px(14));
         SelectObject(dc, brush);
         SelectObject(dc, pen);
         DeleteObject(panel);
@@ -244,6 +245,7 @@ mod win {
         for (line, offset, size, weight, color) in [
             (&frame.status, 6, 13, 400, MINT),
             (&frame.analysis, 29, 16, 600, 0x00ffffff),
+            (&frame.engine, 55, 13, 400, 0x00e2ded6),
         ] {
             let font = CreateFontW(
                 -px(size),
@@ -308,6 +310,7 @@ mod win {
                 point: Some([344, 330]),
                 status: "已对齐 · 黑 2 / 白 2".into(),
                 analysis: "黑方 · AI 推荐 H8".into(),
+                engine: "KataGo GPU b18 · 400 访问".into(),
             };
             let pid = std::process::id();
             update(Some(frame(pid))).unwrap();
@@ -323,6 +326,11 @@ mod win {
             assert_eq!(GetPixel(dc, 51, 44), MINT);
             assert_eq!(GetPixel(dc, 662, 52), KEY);
             assert_eq!(GetPixel(dc, 662, 94), INK);
+            // 第三行由引擎信息绘制，不能被旧版两行面板裁掉。
+            assert!((150..166).any(|y| (668..754).any(|x| {
+                let pixel = GetPixel(dc, x, y);
+                pixel != KEY && pixel != INK
+            })));
             ReleaseDC(hwnd, dc);
             MoveWindow(target, -7000, -7500, 960, 660, 0);
             follow(hwnd, target);

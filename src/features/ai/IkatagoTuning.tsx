@@ -17,7 +17,11 @@ import {
   type IkatagoConfig,
 } from "./ikatago";
 
-export function IkatagoTuning({ onNotice }: { onNotice?: (message: string) => void }) {
+export function IkatagoTuning({ onNotice, onSave, onDisconnect }: {
+  onNotice?: (message: string) => void;
+  onSave?: () => void;
+  onDisconnect?: () => void;
+}) {
   const [config, setConfig] = useState<IkatagoConfig>(loadIkatagoConfig);
   const [dirty, setDirty] = useState(false);
   useEffect(() => { setConfig(loadIkatagoConfig()); }, []);
@@ -35,6 +39,7 @@ export function IkatagoTuning({ onNotice }: { onNotice?: (message: string) => vo
     if (invalid) { onNotice?.(problem || "服务器地址无效"); return; }
     saveIkatagoConfig(config);
     setDirty(false);
+    onSave?.();
     onNotice?.(insecure ? "已保存（明文 ws:// 会暴露凭据，建议改用 wss://）" : "云端引擎配置已保存，下一次分析生效");
   };
 
@@ -69,8 +74,14 @@ export function IkatagoTuning({ onNotice }: { onNotice?: (message: string) => vo
         </select>
       </label>
       <div className="ikatago-actions">
-        <button type="button" className="ikatago-save" disabled={!dirty} onClick={save}>{dirty ? "保存" : "已保存"}</button>
-        <button type="button" className="ikatago-reset" onClick={() => { setConfig({ ...IKATAGO_DEFAULT_CONFIG }); saveIkatagoConfig({ ...IKATAGO_DEFAULT_CONFIG }); setDirty(false); onNotice?.("已清空云端引擎配置"); }}>清空</button>
+        <button type="button" className="ikatago-save" disabled={!dirty} onClick={save}>{dirty ? onSave ? "保存并使用云端" : "保存" : "已保存"}</button>
+        <button type="button" className="ikatago-reset" onClick={() => {
+          saveIkatagoConfig({ ...IKATAGO_DEFAULT_CONFIG });
+          setConfig({ ...IKATAGO_DEFAULT_CONFIG });
+          setDirty(false);
+          onDisconnect?.();
+          onNotice?.("已清空云端引擎配置");
+        }}>{onDisconnect ? "清空并切回 Rapfi" : "清空"}</button>
       </div>
       <p className="ikatago-note">连接你自己的 KataGo 服务器（iKataGo 协议，WebSocket）。算力在远端，本机不跑引擎；配置只存本机，不上传任何第三方。</p>
     </div>

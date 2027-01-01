@@ -35,6 +35,21 @@ export interface ReleaseNotes {
 }
 
 export const RELEASE_NOTES: Record<string, ReleaseNotes> = {
+  "0.4.2": {
+    version: "0.4.2",
+    date: "01-01",
+    summary: "在监控窗口里切换引擎、调整算力和选择对局规则。",
+    items: [
+      {
+        title: "看清推荐来源",
+        text: "游戏浮层会标出本手的引擎和模型。打开监控设置，可以调整每手用时、KataGo 访问预算和 Rapfi 搜索深度，查看本手的实际搜索量。",
+      },
+      {
+        title: "换边后只看自己的推荐",
+        text: "可选无禁手、恰好五连、连珠、一手交换、三手交换和 Swap2。在监控窗口确认执子颜色后，轮到你时才提示落点。",
+      },
+    ],
+  },
   "0.4.1": {
     version: "0.4.1",
     date: "01-01",

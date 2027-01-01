@@ -52,7 +52,7 @@ const TAB_TITLES: Record<Tab, string> = {
   settings: "偏好设置",
 };
 
-const shortModelTag = (name: string | undefined): string => {
+export const shortModelTag = (name: string | undefined): string => {
   if (!name) return "";
   if (/28b|b28/i.test(name)) return "b28";
   if (/b18|20x/i.test(name)) return "b18";

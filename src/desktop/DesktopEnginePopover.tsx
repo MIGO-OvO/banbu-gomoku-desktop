@@ -3,7 +3,7 @@ import { AlertTriangle, Check, Cpu, Globe, LoaderCircle, RefreshCw, Settings2, S
 import { useEngineLoadState } from "../features/ai/engine-load-store";
 import {
   KATA_VISIT_CHOICES,
-  applyKataSettings,
+  saveKataMaxVisits,
   loadKataSettings,
   restartKataEngine,
   subscribeKataSettings,
@@ -18,17 +18,20 @@ import {
   subscribeKataProcessReady,
 } from "../features/ai/native-engine";
 import type { AiEngineChoice } from "../features/ai/useEngineSwitch";
+import { loadIkatagoConfig } from "../features/ai/ikatago";
+import { IkatagoTuning } from "../features/ai/IkatagoTuning";
 import { tauriSetKataBackend } from "../platform/tauri-engine-bridge";
 
 export interface DesktopEnginePopoverProps {
   open: boolean;
-  onClose: () => void;
+  onClose?: () => void;
   aiEngineChoice: AiEngineChoice;
-  kataActive: boolean;
-  nativeEngineReady: boolean;
+  kataActive?: boolean;
+  nativeEngineReady?: boolean;
   onChangeEngineChoice: (choice: AiEngineChoice) => void;
   onRetryKata: () => void;
-  onOpenModelHub: () => void;
+  onOpenModelHub?: () => void;
+  onMonitorApply?: () => void;
   onToast?: (message: string) => void;
 }
 
@@ -44,6 +47,7 @@ export function DesktopEnginePopover({
   onChangeEngineChoice,
   onRetryKata,
   onOpenModelHub,
+  onMonitorApply,
   onToast,
 }: DesktopEnginePopoverProps) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -53,6 +57,9 @@ export function DesktopEnginePopover({
   const [probe, setProbe] = useState(() => nativeKataGoInfo());
   const [profile, setProfile] = useState(() => nativeKataProfile().profile);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [cloudSetup, setCloudSetup] = useState(false);
+  const embedded = !!onMonitorApply;
 
   useEffect(() => subscribeKataProcessReady(setKataWarm), []);
   useEffect(() => subscribeKataSettings(() => setKataSettings(loadKataSettings())), []);
@@ -61,14 +68,15 @@ export function DesktopEnginePopover({
     if (!open) return;
     setProbe(nativeKataGoInfo());
     setProfile(nativeKataProfile().profile);
+    if (embedded) return;
     const onPointerDown = (event: MouseEvent) => {
       if (ref.current && !ref.current.contains(event.target as Node)) {
         const chip = (event.target as HTMLElement | null)?.closest(".desktop-engine-chip");
-        if (!chip) onClose();
+        if (!chip) onClose?.();
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") onClose?.();
     };
     window.addEventListener("mousedown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
@@ -76,7 +84,7 @@ export function DesktopEnginePopover({
       window.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, onClose, embedded, kataWarm, aiEngineChoice]);
 
   if (!open) return null;
 
@@ -85,15 +93,25 @@ export function DesktopEnginePopover({
   const availability = nativeKataProfile();
   const activeEngine = aiEngineChoice === "ikatago" ? "ikatago" : (kataActive || aiEngineChoice === "kata") ? "kata" : "strong";
   const customModels = probe?.models?.filter((m) => m.tier === "custom" && m.exists) ?? [];
+  const chooseEngine = (engine: AiEngineChoice) => {
+    setError("");
+    const needsConfig = embedded && engine === "ikatago" && !loadIkatagoConfig().serverUrl.trim();
+    setCloudSetup(needsConfig);
+    if (!needsConfig && (!embedded || engine !== activeEngine)) onChangeEngineChoice(engine);
+  };
 
   const switchBackend = async (next: "auto" | "opencl" | "cpu") => {
     if (busy) return;
     setBusy(true);
     try {
-      await tauriSetKataBackend(next);
+      setError("");
+      if (!await tauriSetKataBackend(next)) throw new Error();
       setProbe(await refreshNativeKataGoProbe());
       restartKataEngine();
+      onMonitorApply?.();
       onToast?.(`已切换计算后端为「${next === "auto" ? "自动优先 GPU" : next === "opencl" ? "GPU OpenCL" : "CPU Eigen"}」`);
+    } catch {
+      setError("无法切换计算后端，请检查引擎是否可用。");
     } finally {
       setBusy(false);
     }
@@ -103,21 +121,23 @@ export function DesktopEnginePopover({
     if (busy || next === profile) return;
     setBusy(true);
     try {
-      const ok = await setNativeKataProfile(next);
-      if (ok) {
-        setProbe(await refreshNativeKataGoProbe());
-        setProfile(nativeKataProfile().profile);
-        restartKataEngine();
-        onToast?.("已切换模型档位，引擎重启生效");
-      }
+      setError("");
+      if (!await setNativeKataProfile(next)) throw new Error();
+      setProbe(await refreshNativeKataGoProbe());
+      setProfile(nativeKataProfile().profile);
+      restartKataEngine();
+      onMonitorApply?.();
+      onToast?.("已切换模型档位，引擎重启生效");
+    } catch {
+      setError("无法切换模型，请检查权重文件。");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div ref={ref} className="desk-engine-pop" role="dialog" aria-label="引擎控制中心">
-      <div className="desk-engine-pop-head">
+    <div ref={ref} className={embedded ? "desk-cap-engines" : "desk-engine-pop"} role={embedded ? "group" : "dialog"} aria-label="引擎控制中心">
+      {(!embedded || isError) && <div className="desk-engine-pop-head">
         <div>
           <b>推理引擎</b>
           <small>
@@ -137,9 +157,10 @@ export function DesktopEnginePopover({
             <RefreshCw size={12} aria-hidden="true" />重试
           </button>
         )}
-      </div>
+      </div>}
 
-      {isLoading && load && (
+      {error && <div className="desk-engine-pop-alert">{error}</div>}
+      {!embedded && isLoading && load && (
         <div className="desk-engine-pop-progress">
           <div className="desk-engine-pop-bar">
             <span style={{ width: `${Math.max(6, Math.min(100, load.percent))}%` }} />
@@ -162,7 +183,8 @@ export function DesktopEnginePopover({
         <button
           type="button"
           className={activeEngine === "kata" ? "is-selected" : ""}
-          onClick={() => onChangeEngineChoice("kata")}
+          aria-pressed={activeEngine === "kata"} disabled={busy}
+          onClick={() => chooseEngine("kata")}
         >
           <Sparkles size={14} aria-hidden="true" />
           <span>KataGo</span>
@@ -171,7 +193,8 @@ export function DesktopEnginePopover({
         <button
           type="button"
           className={activeEngine === "strong" ? "is-selected" : ""}
-          onClick={() => onChangeEngineChoice("strong")}
+          aria-pressed={activeEngine === "strong"} disabled={busy}
+          onClick={() => chooseEngine("strong")}
         >
           <Cpu size={14} aria-hidden="true" />
           <span>Rapfi</span>
@@ -180,7 +203,8 @@ export function DesktopEnginePopover({
         <button
           type="button"
           className={activeEngine === "ikatago" ? "is-selected" : ""}
-          onClick={() => onChangeEngineChoice("ikatago")}
+          aria-pressed={activeEngine === "ikatago"} disabled={busy}
+          onClick={() => chooseEngine("ikatago")}
         >
           <Globe size={14} aria-hidden="true" />
           <span>云端</span>
@@ -188,55 +212,68 @@ export function DesktopEnginePopover({
         </button>
       </div>
 
-      {activeEngine === "kata" && (
+      {embedded && (cloudSetup || activeEngine === "ikatago") && (
+        <IkatagoTuning onNotice={onToast} onDisconnect={activeEngine === "ikatago" ? () => chooseEngine("strong") : undefined} onSave={() => {
+          if (activeEngine === "ikatago") onMonitorApply();
+          else chooseEngine("ikatago");
+        }} />
+      )}
+      {(activeEngine === "kata" || (embedded && activeEngine === "ikatago")) && (
         <div className="desk-engine-fields">
-          <label className="desk-engine-field">
-            <span>权重档位</span>
-            <select value={profile} disabled={busy} onChange={(e) => { void switchProfile(e.target.value); }}>
-              <option value="zz" disabled={!availability.zzAvailable}>
-                满血大网 b28c512{!availability.zzAvailable ? "（未安装）" : ""}
-              </option>
-              <option value="own">极速小网 b10c128</option>
-              {customModels.map((m) => (
-                <option key={m.id} value={m.id}>自定义 · {m.name}</option>
-              ))}
-            </select>
-          </label>
+          {activeEngine === "kata" && <>
+            <label className="desk-engine-field">
+              <span>权重档位</span>
+              <select value={profile} disabled={busy} onChange={(e) => { void switchProfile(e.target.value); }}>
+                <option value="zz" disabled={!availability.zzAvailable}>
+                  大网 · 连珠 b28 / 无禁 b18{!availability.zzAvailable ? "（未安装）" : ""}
+                </option>
+                <option value="own">极速小网 b10c128</option>
+                {customModels.map((m) => (
+                  <option key={m.id} value={m.id}>自定义 · {m.name}</option>
+                ))}
+              </select>
+            </label>
 
+            <label className="desk-engine-field">
+              <span>计算后端</span>
+              <select
+                value={probe?.backend ?? "auto"}
+                disabled={busy}
+                onChange={(e) => { void switchBackend(e.target.value as "auto" | "opencl" | "cpu"); }}
+              >
+                <option value="auto">自动（优先 GPU）</option>
+                <option value="opencl" disabled={probe?.openclAvailable === false}>
+                  OpenCL GPU{probe?.gpuName ? ` · ${probe.gpuName}` : ""}
+                </option>
+                <option value="cpu" disabled={probe?.cpuAvailable === false}>CPU (AVX2/Eigen)</option>
+              </select>
+            </label>
+          </>}
           <label className="desk-engine-field">
-            <span>计算后端</span>
-            <select
-              value={probe?.backend ?? "auto"}
-              disabled={busy}
-              onChange={(e) => { void switchBackend(e.target.value as "auto" | "opencl" | "cpu"); }}
-            >
-              <option value="auto">自动（优先 GPU）</option>
-              <option value="opencl" disabled={probe?.openclAvailable === false}>
-                OpenCL GPU{probe?.gpuName ? ` · ${probe.gpuName}` : ""}
-              </option>
-              <option value="cpu" disabled={probe?.cpuAvailable === false}>CPU (AVX2/Eigen)</option>
-            </select>
-          </label>
-
-          <label className="desk-engine-field">
-            <span>算力预算</span>
+            <span>访问预算</span>
             <select
               value={String(kataSettings.maxVisits ?? 0)}
               disabled={busy}
               onChange={(e) => {
-                void applyKataSettings({ ...kataSettings, maxVisits: Number(e.target.value) }, { deferRestart: true })
-                  .then((ok) => { if (ok) onToast?.("访问量上限已更新（下一手生效）"); });
+                try {
+                  saveKataMaxVisits(Number(e.target.value));
+                  setError("");
+                  onMonitorApply?.();
+                  onToast?.("访问预算已更新");
+                } catch {
+                  setError("未能保存访问预算，请检查本地存储空间。");
+                }
               }}
             >
               {KATA_VISIT_CHOICES.map((opt) => (
-                <option key={opt.visits} value={opt.visits}>{opt.label}</option>
+                <option key={opt.visits} value={opt.visits}>{opt.visits ? `${opt.visits.toLocaleString("zh-CN")} 次` : "仅限时间"}</option>
               ))}
             </select>
           </label>
         </div>
       )}
 
-      <div className="desk-engine-pop-foot">
+      {!embedded && <div className="desk-engine-pop-foot">
         {activeEngine === "kata" && probe?.cpuAvailable && probe.activeBackend !== "cpu" && (isLoading || isError) && (
           <button type="button" className="desk-link-btn" onClick={() => { void switchBackend("cpu"); }}>
             <Zap size={12} aria-hidden="true" />改用 CPU
@@ -246,14 +283,14 @@ export function DesktopEnginePopover({
           type="button"
           className="desk-link-btn desk-link-btn--primary"
           onClick={() => {
-            onClose();
-            onOpenModelHub();
+            onClose?.();
+            onOpenModelHub?.();
           }}
         >
           <Settings2 size={12} aria-hidden="true" />
           <span>模型与引擎中心…</span>
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

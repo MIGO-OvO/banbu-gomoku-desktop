@@ -7,6 +7,7 @@ export type AiAnalysisEngine = "light" | "full" | "multi" | "native" | "kata" | 
 export interface AiAnalysisState {
   status: "idle" | "thinking" | "complete" | "error";
   engine: AiAnalysisEngine;
+  builtinFallback?: boolean;
   contextKey?: string;
   mover?: Player;
   depth: number;

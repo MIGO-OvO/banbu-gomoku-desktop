@@ -1,10 +1,11 @@
 import { createDocument, winningLinesAt } from "../game";
 import { positionKey } from "../position-search";
-import type { Cell, Player, Position, RuleSet } from "../types";
+import type { Cell, OpeningRule, Player, Position, RuleSet } from "../types";
 
-export function createMonitorPosition(board: Cell[][], title: string, rule: RuleSet) {
+export function createMonitorPosition(board: Cell[][], title: string, rule: RuleSet, opening: OpeningRule = "free") {
   const viewDocument = createDocument(title, board.length);
   viewDocument.metadata.rule = rule;
+  viewDocument.metadata.openingRule = opening;
   const currentId = viewDocument.rootId;
   const black: Position[] = [], white: Position[] = [];
   board.forEach((row, r) => row.forEach((player, c) => {
@@ -32,9 +33,10 @@ export type MonitorPosition = ReturnType<typeof createMonitorPosition>;
 
 // 连续看到的落子按实战顺序交给引擎。中途接入、换局或跳帧时，只使用本帧的摆子。
 export function trackMonitorPosition(previous: MonitorPosition | null, current: MonitorPosition | null) {
-  if (!previous || !current || previous.message || current.message ||
-    previous.board.length !== current.board.length || current.moves.length !== previous.moves.length + 1 ||
+  if (!previous || !current || previous.board.length !== current.board.length ||
     previous.moves.some(({ row, col, player }) => current.board[row][col] !== player)) return current;
+  if (current.moves.length === previous.moves.length) return { ...current, moves: previous.moves };
+  if (current.moves.length !== previous.moves.length + 1) return current;
   const added = current.moves.find(({ row, col }) => !previous.board[row][col]);
   if (!added || added.player !== previous.nextPlayer) return current;
   return { ...current, moves: [...previous.moves, added] };

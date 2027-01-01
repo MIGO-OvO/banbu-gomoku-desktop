@@ -13,7 +13,7 @@
  */
 // @ts-expect-error The application intentionally excludes Node typings; Vitest runs this file in Node.
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 interface Posted { type: string; [key: string]: unknown }
 
@@ -244,6 +244,35 @@ describe("rapfi-worker kata 变体", () => {
     await new Promise(resolve => setTimeout(resolve, 650));
     expect(worker.commands().pop()).toBe("stop");
     expect(worker.last("result")).toMatchObject({ requestId: "second", result: { move: { row: 8, col: 6 } } });
+  });
+
+  it("监控在短预算内没有首帧时等待，换手能取消等待，迟到的候选只提交一次", async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = loadWorkerSandbox();
+      const request = {
+        type: "analyze", engine: "kata", native: true, size: 15, rule: "freestyle",
+        player: "black", moves: [], monitor: true, timeMs: 500, maxVisits: 0,
+      };
+      worker.send({ ...request, requestId: "old" });
+      await vi.advanceTimersByTimeAsync(1);
+      worker.send({ type: "kata-ready" });
+      await vi.advanceTimersByTimeAsync(700);
+      expect(worker.commands().pop()).toBe("kata-analyze 10");
+      worker.send({ ...request, requestId: "new", player: "white", moves: [{ row: 7, col: 7, player: "black" }] });
+      expect(worker.last("stopped")?.requestId).toBe("old");
+      worker.send({ type: "kata-stdout", line: "=" });
+      await vi.advanceTimersByTimeAsync(1200);
+      worker.send({ type: "kata-stdout", line: "info move G7 visits 2 order 0 pv G7" });
+      await vi.advanceTimersByTimeAsync(60);
+      expect(worker.last("result")).toMatchObject({ requestId: "new", result: { move: { row: 8, col: 6 } } });
+      expect(worker.last("error")).toBeUndefined();
+      worker.send({ ...request, requestId: "silent" });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(worker.last("error")?.requestId).toBe("silent");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("监控只回传当前首选，首选改变时移除上一帧的旧点", async () => {

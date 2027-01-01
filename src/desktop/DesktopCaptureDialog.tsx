@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Camera,
@@ -11,6 +11,7 @@ import {
   Radio,
   RefreshCw,
   ScanLine,
+  Settings2,
   ShieldCheck,
   Square,
   Upload,
@@ -20,12 +21,22 @@ import { recognizeBoardImage, type BoardRoi, type ImageRecognitionResult } from 
 import { coordinateName, emptyBoard } from "../game";
 import { Board } from "../features/board/Board";
 import { useAiAnalysisState } from "../features/ai/analysis-store";
-import { isKataProcessReady } from "../features/ai/native-engine";
+import { isKataProcessReady, nativeKataGoInfo, subscribeKataProcessReady } from "../features/ai/native-engine";
+import { useEngineLoadState } from "../features/ai/engine-load-store";
+import { loadKataMaxVisits, subscribeKataSettings } from "../features/ai/kata-settings";
+import type { AiEngineChoice } from "../features/ai/useEngineSwitch";
+import { DEPTH_MAX_OPTIONS } from "../features/settings/analysis-depth";
+import { DesktopEnginePopover } from "./DesktopEnginePopover";
+import { shortModelTag } from "./DesktopTitleBar";
+import {
+  legalMonitorMove, monitorBudget, monitorEngineName, monitorRules, monitorSettingsKey, monitorTurn,
+  monitorWork, readMonitorSettings, resolveMonitorRule, type MonitorSettings, type MonitorSide, type SwapDecision,
+} from "./monitor-settings";
 import PuzzleAiWorker from "../puzzle-ai.worker?worker";
 import { createMonitorPosition, type MonitorPosition } from "./monitor-position";
 import { monitorTactics, selectMonitorMove } from "./monitor-tactics";
 import type { Puzzle, PuzzleCollection, PuzzleStone } from "../puzzles";
-import type { Cell, Player, Position, RuleSet } from "../types";
+import type { Cell, OpeningRule, Player, Position, RuleSet } from "../types";
 import {
   captureIsElevated,
   captureScreenImage,
@@ -49,9 +60,17 @@ export interface DesktopCaptureDialogProps {
     puzzle: Puzzle;
     openImmediately: boolean;
   }) => void;
-  onImportToRecord: (board: Cell[][], name: string, rule: RuleSet) => void;
+  onImportToRecord: (board: Cell[][], name: string, rule: RuleSet, opening: OpeningRule) => void;
   onMonitorChange: (position: MonitorPosition | null) => void;
   analysisBlocked: boolean;
+  engineChoice: AiEngineChoice;
+  onEngineChange: (choice: AiEngineChoice) => void;
+  timeMs: number;
+  maxDepth: number;
+  onTimeChange: (timeMs: number) => void;
+  onDepthChange: (depth: number) => void;
+  onReanalyze: () => void;
+  onRetryKata: () => void;
   onToast?: (message: string) => void;
 }
 
@@ -70,6 +89,7 @@ export function DesktopCaptureDialog({
   onImportToRecord,
   onMonitorChange,
   analysisBlocked,
+  engineChoice, onEngineChange, timeMs, maxDepth, onTimeChange, onDepthChange, onReanalyze, onRetryKata,
   onToast,
 }: DesktopCaptureDialogProps) {
   const [windows, setWindows] = useState<CaptureWindowInfo[]>([]);
@@ -101,7 +121,20 @@ export function DesktopCaptureDialog({
   const [title, setTitle] = useState<string>("");
   const [firstPlayer, setFirstPlayer] = useState<Player>("black");
   const [rule, setRule] = useState<RuleSet>("renju");
-  const [monitorRule, setMonitorRule] = useState<RuleSet | "auto">("auto");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [recordOpening, setRecordOpening] = useState<OpeningRule>("free");
+  const [settings, setSettings] = useState(readMonitorSettings);
+  const [decision, setDecision] = useState<SwapDecision | null>(null);
+  const changeSettings = (patch: Partial<MonitorSettings>) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    if (patch.preset) setDecision(null);
+    try { localStorage.setItem(monitorSettingsKey, JSON.stringify(next)); }
+    catch { onToast?.("设置仅在本次监控中生效，未能保存到本机"); }
+  };
+  const kataWarm = useSyncExternalStore(subscribeKataProcessReady, isKataProcessReady);
+  const maxVisits = useSyncExternalStore(subscribeKataSettings, loadKataMaxVisits);
+  const load = useEngineLoadState();
   const analysis = useAiAnalysisState();
   const [difficulty, setDifficulty] = useState<1 | 2 | 3 | 4 | 5>(3);
   const [prompt, setPrompt] = useState<string>("");
@@ -130,6 +163,8 @@ export function DesktopCaptureDialog({
     setRecognition(result);
     setBoardSize(result?.boardSize ?? 15);
     const next = result?.board ?? emptyBoard(15);
+    setDecision(previous => previous && previous.board.every((row, r) =>
+      row.every((cell, c) => !cell || next[r]?.[c] === cell)) ? previous : null);
     setBoard(current => current.length === next.length && next.every((row, r) =>
       row.every((cell, c) => current[r][c] === cell)) ? current : next);
     const cells = result?.board.flat() ?? [];
@@ -153,6 +188,7 @@ export function DesktopCaptureDialog({
 
   const loadFile = useCallback((file: File, label?: string, source: CaptureWindowInfo | null = null) => {
     setMonitor(null);
+    setRecordOpening("free");
     showImage(file, label || file.name.replace(/\.[^.]+$/, "") || "截图残局", source);
     setRoi(null);
     setRoiMode(false);
@@ -184,16 +220,21 @@ export function DesktopCaptureDialog({
     });
   }, [open, monitor, roi, showImage, showPosition]);
 
-  const liveRule = monitorRule === "auto" ? recognition?.boardStyle === "yanyun" ? "freestyle" : "renju" : monitorRule;
+  const preset = resolveMonitorRule(settings.preset, recognition?.boardStyle === "yanyun");
+  const { rule: liveRule, openingRule } = preset;
   const tracking = open && monitor && !!recognition;
-  const research = useMemo(() => tracking ? createMonitorPosition(board, imageName, liveRule) : null,
-    [tracking, board, imageName, liveRule]);
+  const research = useMemo(() => {
+    if (!tracking) return null;
+    const position = createMonitorPosition(board, imageName, liveRule, openingRule);
+    const turn = monitorTurn(board, position.nextPlayer, openingRule, settings.side, decision);
+    return { ...position, turn, message: position.message || turn.message };
+  }, [tracking, board, imageName, liveRule, openingRule, settings.side, decision]);
   const active = research && !paused && !analysisBlocked && !research.message ? research : null;
   const tactics = useMemo(() => active ? monitorTactics(active.board, active.nextPlayer, liveRule) : [], [active, liveRule]);
   const live = active && analysis.contextKey === active.currentPositionKey ? analysis : null;
   // 有明确攻防时立即标点，搜索中途的候选不切换这个点。
   const best = tactics.length && live?.status !== "complete" ? null : live?.move ?? live?.candidates?.[0]?.move;
-  const waitingForKata = !tactics.length && live?.engine === "kata" && live.status === "thinking" && !best;
+  const waitingForKata = settings.quick && !tactics.length && live?.engine === "kata" && live.status === "thinking" && !best;
   const [quickMove, setQuickMove] = useState<{ key: string; move: Position } | null>(null);
   useEffect(() => {
     setQuickMove(null);
@@ -209,8 +250,11 @@ export function DesktopCaptureDialog({
   }, [research, waitingForKata, liveRule]);
   useEffect(() => {
     onMonitorChange(paused ? null : research);
-    if (research) setRule(liveRule);
-  }, [research, paused, onMonitorChange, liveRule]);
+    if (research) {
+      setRule(liveRule);
+      setRecordOpening(openingRule);
+    }
+  }, [research, paused, onMonitorChange, liveRule, openingRule]);
 
   useEffect(() => {
     if (open && initialFile) {
@@ -235,7 +279,10 @@ export function DesktopCaptureDialog({
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        if (monitor && settingsOpen) setSettingsOpen(false);
+        else onClose();
+      }
     };
     window.addEventListener("paste", onPaste);
     window.addEventListener("keydown", onKeyDown);
@@ -243,7 +290,7 @@ export function DesktopCaptureDialog({
       window.removeEventListener("paste", onPaste);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, loadFile, onClose]);
+  }, [open, loadFile, onClose, monitor, settingsOpen]);
 
   useEffect(() => () => {
     request.current++;
@@ -265,6 +312,7 @@ export function DesktopCaptureDialog({
   const selectedWindow = windows.find((w) => w.hwnd === selectedHwnd);
   const startMonitor = () => {
     if (!selectedWindow) return;
+    setSettingsOpen(false);
     if (imageWindow?.hwnd !== selectedHwnd || imageWindow.pid !== selectedWindow.pid) setRoi(null);
     setRoiMode(false);
     setPaused(false);
@@ -378,7 +426,7 @@ export function DesktopCaptureDialog({
       return;
     }
     if (target === "record" && recognition) {
-      onImportToRecord(board, title.trim() || imageName, rule);
+      onImportToRecord(board, title.trim() || imageName, rule, rule === liveRule ? recordOpening : "free");
       onClose();
       return;
     }
@@ -418,16 +466,38 @@ export function DesktopCaptureDialog({
   const imageBox = recognition?.gridCanvas ?? { width: 1000, height: 1000 };
   const canSave = !monitor && !recognizing && stoneCounts.total > 0;
   const suggested = best ?? (waitingForKata && quickMove?.key === research?.currentPositionKey ? quickMove?.move : null);
-  const choice = selectMonitorMove(tactics, suggested && board[suggested.row]?.[suggested.col] === null ? suggested : null);
+  const allowed = active && legalMonitorMove(board, active.nextPlayer, liveRule, suggested);
+  const choice = selectMonitorMove(tactics, allowed);
   const recommendation = choice?.move;
   const ends = choice?.ends?.map(point => coordinateName(point, boardSize)).join(" / ");
   const recommendationText = recommendation
     ? `${choice.reason || (best ? "AI 推荐" : "内置引擎初选")} ${coordinateName(recommendation, boardSize)}`
-    : live?.status === "error" ? "未找到可用落点" : "AI 分析中…";
+    : live?.status === "error" || live?.status === "complete" ? "未找到合法落点" : "AI 分析中…";
   const candidate = best && recommendation && live?.candidates?.find(c => c.move.row === recommendation.row && c.move.col === recommendation.col);
   const winRate = candidate?.winRate === undefined ? "" : `胜率 ${Math.round(candidate.winRate * 100)}%`;
   const headline = research && !paused ? research.message || (analysisBlocked ? "当前对局或复盘占用引擎" :
     `${research.nextPlayer === "black" ? "黑" : "白"}方 · ${recommendationText}`) : "";
+  const kataInfo = nativeKataGoInfo();
+  const backend = kataInfo?.activeBackend === "opencl" ? "GPU" : kataInfo?.activeBackend === "cpu" ? "CPU" : "";
+  const kataName = ["KataGo", backend, shortModelTag(kataInfo?.activeModelName)].filter(Boolean).join(" ");
+  const selected = engineChoice === "kata" ? "KataGo" : engineChoice === "ikatago" ? "iKataGo" : "Rapfi";
+  const actual = live && (live.builtinFallback || live.status === "complete" || live.nodes || live.candidates?.length)
+    ? monitorEngineName(live.engine, kataName, !!live.builtinFallback) : null;
+  const fallback = !!actual && !actual.startsWith(selected);
+  const loading = engineChoice === "kata" && !kataWarm && !actual && (load || live);
+  const loadingLabel = load?.phase === "tuning-opencl" ? "GPU 调优" : "加载中";
+  const engine = loading ? load?.phase === "error" ? "KataGo 不可用" : `KataGo ${loadingLabel}${load ? " " + Math.round(load.percent) + "%" : ""}`
+    : actual || (engineChoice === "kata" && kataWarm ? kataName : selected);
+  const source = recommendation && !best && !choice.reason ? "内置初选"
+    : choice?.reason && (best?.row !== recommendation?.row || best?.col !== recommendation?.col) ? "本地战术" : "";
+  const work = live && monitorWork(live);
+  const phase = live?.status === "complete" ? "已完成" : live?.status === "error" ? "分析失败" : live ? "计算中" : "待命";
+  const budget = monitorBudget(engineChoice, timeMs, maxVisits, maxDepth);
+  const turn = research?.turn;
+  const side = turn?.watching ?? settings.side;
+  const pickSide = (side: SwapDecision["side"]) => setDecision({ board, side });
+  const ruleLabel = settings.preset === "auto" ? `自动 · ${preset.name}` : preset.name;
+  const sideLabel = side === "both" ? "双方" : side === "black" ? "黑方" : "白方";
   const last = boardSize - 1;
   const osdTarget = open && osdEnabled && !paused ? monitor : null;
   const width = recognition?.imageWidth ?? 0, height = recognition?.imageHeight ?? 0;
@@ -439,6 +509,9 @@ export function DesktopCaptureDialog({
   const pointY = recommendation ? pixelY(recommendation.row) : null;
   const osdStatus = grid ? `已对齐 · 黑 ${stoneCounts.black} / 白 ${stoneCounts.white}${winRate ? " · " + winRate : ""}` : "窗口监控";
   const osdAnalysis = choice?.ends?.length === 2 ? `${headline} → ${ends}` : headline || "等待棋盘出现";
+  const osdEngine = turn?.choose ? `${preset.name} · 请在监控窗口选色`
+    : !active ? `${preset.name} · 暂停分析`
+    : [source, engine, !source && !loading && (work?.split(" · ")[0] || phase)].filter(Boolean).join(" · ");
   useEffect(() => {
     if (!osdTarget) return;
     const hide = () => { void setCaptureOsd(null); };
@@ -454,12 +527,12 @@ export function DesktopCaptureDialog({
       hwnd: osdTarget.hwnd, pid: osdTarget.pid, size: [width, height],
       grid: right > left ? [left, top, right, bottom] : null,
       point: pointX !== null && pointY !== null ? [pointX, pointY] : null,
-      status: osdStatus, analysis: osdAnalysis,
+      status: osdStatus, analysis: osdAnalysis, engine: osdEngine,
     }).catch((error) => {
       setOsdEnabled(false);
       setOsdError(`浮层未能开启。${String(error)}`);
     });
-  }, [osdTarget, width, height, left, top, right, bottom, pointX, pointY, osdStatus, osdAnalysis]);
+  }, [osdTarget, width, height, left, top, right, bottom, pointX, pointY, osdStatus, osdAnalysis, osdEngine]);
 
   if (!open) return null;
 
@@ -531,13 +604,17 @@ export function DesktopCaptureDialog({
             onClick={() => monitor ? setMonitor(null) : startMonitor()}>
             {monitor ? <><Square size={12} fill="currentColor" />停止监控</> : <><Radio size={14} />开始监控</>}
           </button>
-          {monitor ? (
+          {monitor ? <>
+            <button type="button" className="desk-chip-btn desk-cap-settings-btn" aria-pressed={settingsOpen}
+              onClick={() => setSettingsOpen(open => !open)}>
+              <Settings2 size={14} aria-hidden="true" />{settingsOpen ? "返回研究盘" : "监控设置"}
+            </button>
             <button type="button" className="desk-chip-btn desk-cap-osd" aria-pressed={osdEnabled}
               title="切回目标窗口即可查看识别范围和 AI 落点，鼠标可穿透浮层"
               onClick={() => { setOsdError(""); setOsdEnabled(on => !on); }}>
               <Monitor size={14} aria-hidden="true" />游戏浮层 OSD<span aria-hidden="true" />
             </button>
-          ) : <>
+          </> : <>
             <button type="button" className="desk-chip-btn" disabled={!selectedWindow || recognizing} onClick={() => { if (selectedWindow) void captureOnce(selectedWindow); }}>
               <Camera size={13} aria-hidden="true" />抓取窗口
             </button>
@@ -646,7 +723,7 @@ export function DesktopCaptureDialog({
             </div>}
           </div>
 
-          <aside className="desk-cap-side">
+          <aside className="desk-cap-side" key={monitor && settingsOpen ? "settings" : "board"}>
             {monitor && <div className="desk-cap-live" role="status">
               <b className={paused || !grid ? "is-waiting" : ""}>{paused ? "监控已暂停，等待窗口恢复" : roi ? "正在监控框选区域" : "正在监控窗口"}</b>
               {headline && <div className="desk-cap-analysis">
@@ -676,7 +753,72 @@ export function DesktopCaptureDialog({
             {errorMsg && <div className="desk-engine-pop-alert">{errorMsg}</div>}
             {monitor && osdError && <div className="desk-engine-pop-alert">{osdError}</div>}
 
-            {research && !paused && (
+            {monitor && <div className="desk-cap-runtime">
+              <div title={live?.engine === "kata" ? kataInfo?.activeModelName : undefined}>
+                <strong>{engine}</strong>
+                <span>{source || (!loading && (active ? phase : "待命"))}</span>
+              </div>
+              <div className="desk-cap-budget">{fallback ? `已选 ${selected} · ` : ""}{budget}</div>
+              {work && <div className="desk-cap-work">本手 {work}</div>}
+              {fallback && <div className="desk-cap-fallback">本手未使用 {selected}
+                {engineChoice === "kata" && <button className="desk-link-btn" onClick={onRetryKata}>重试</button>}
+              </div>}
+            </div>}
+            {turn?.choose && !paused && <div className="desk-cap-swap" role="group" aria-label="换边选择">
+              <span>按游戏里的选择确认本局执子方</span>
+              <div className="desk-engine-seg">
+                <button type="button" onClick={() => pickSide("black")}>执黑</button>
+                <button type="button" onClick={() => pickSide("white")}>执白</button>
+                {turn.canAdd && <button type="button" onClick={() => pickSide("two-more")}>再摆两子</button>}
+                <button type="button" onClick={() => pickSide("both")}>看双方</button>
+              </div>
+            </div>}
+            {monitor && settingsOpen && <div className="desk-cap-settings">
+              <h3>对局规则</h3>
+              <label className="desk-engine-field"><span>规则模式</span>
+                <select value={settings.preset} onChange={e => changeSettings({ preset: e.target.value })}>
+                  <option value="auto">自动 · 燕云无禁，其他连珠</option>
+                  {monitorRules.map(p => <option key={p.key} value={p.key}>{p.name}{p.rule === "renju" ? " · 连珠" : ""}</option>)}
+                </select>
+              </label>
+              <small>{preset.rule === "renju" ? "黑棋禁三三、四四和长连，白棋无禁手。" : preset.summary}</small>
+              <label className="desk-engine-field"><span>默认提示方</span>
+                <select value={settings.side} onChange={e => {
+                  changeSettings({ side: e.target.value as MonitorSide });
+                  if (decision && decision.side !== "two-more") pickSide(e.target.value as MonitorSide);
+                }}>
+                  <option value="both">双方轮流</option><option value="black">仅黑方</option><option value="white">仅白方</option>
+                </select>
+              </label>
+              {decision && decision.side !== "two-more" && <small>本局提示{sideLabel}，新局恢复默认。
+                {side !== settings.side && <button type="button" className="desk-link-btn" onClick={() => pickSide(settings.side)}>恢复默认</button>}
+              </small>}
+              <h3>引擎与算力</h3>
+              <fieldset disabled={analysisBlocked}>
+                <DesktopEnginePopover open aiEngineChoice={engineChoice} onChangeEngineChoice={onEngineChange}
+                  onRetryKata={onRetryKata} onMonitorApply={onReanalyze} />
+                {selected === "Rapfi" && <label className="desk-engine-field"><span>最大深度</span>
+                  <select value={maxDepth} onChange={e => onDepthChange(Number(e.target.value))}>
+                    {DEPTH_MAX_OPTIONS.map(([value, label]) =>
+                      <option key={value} value={value}>{value === "0" ? "自动 · 96 层" : `${label} 层`}</option>)}
+                  </select>
+                </label>}
+                <label className="desk-engine-field"><span>每手用时</span>
+                  <select value={timeMs} onChange={e => onTimeChange(Number(e.target.value))}>
+                    {Array.from(new Set([500, 1000, 2000, 3000, 5000, 10000, 15000, 30000, timeMs])).sort((a,b) => a-b).map(ms =>
+                      <option key={ms} value={ms}>{ms / 1000} 秒</option>)}
+                  </select>
+                </label>
+              </fieldset>
+              {engineChoice === "kata" && <>
+                <small>时间和访问量以先到者为准。并行搜索可能多出少量访问，首个候选迟到时最多多等 4 秒。</small>
+                <label className="desk-cap-quick"><input type="checkbox" checked={settings.quick}
+                  onChange={e => changeSettings({ quick: e.target.checked })}/>KataGo 加载时显示内置初选</label>
+              </>}
+              <small>引擎和算力与主界面同步，改动后自动重算。</small>
+              <button type="button" className="desk-chip-btn" onClick={() => setSettingsOpen(false)}>完成设置</button>
+            </div>}
+            {research && !settingsOpen && !paused && (
               <div className="desk-cap-board desk-board-space" aria-label="实时研究盘">
                 <Board document={research.viewDocument} currentId={research.currentId} showCoordinates showNumbers={false}
                   rotation={0} mirrored={false} largeBoard={false} disabled onPlay={readOnly} onMark={readOnly}
@@ -684,16 +826,15 @@ export function DesktopCaptureDialog({
               </div>
             )}
 
-            {monitor && <label className="desk-cap-rule">研究盘规则
-              <select value={monitorRule} onChange={event => setMonitorRule(event.target.value as RuleSet | "auto")}>
-                <option value="auto">自动（{liveRule === "freestyle" ? "自由五子" : "连珠"}）</option>
-                <option value="freestyle">自由五子</option>
-                <option value="standard">标准五子</option>
-                <option value="renju">连珠</option>
-              </select>
-            </label>}
+            {monitor && !settingsOpen && <div className="desk-cap-rule">
+              <button type="button" className="desk-link-btn" onClick={() => setSettingsOpen(true)}>{ruleLabel}</button>
+              {turn?.placing ? <span>开局摆子</span> : !turn?.choose && <button type="button" className="desk-link-btn"
+                onClick={() => side === "both" ? setSettingsOpen(true) : pickSide(side === "black" ? "white" : "black")}>
+                {side === "both" ? "提示双方" : `执${side === "black" ? "黑" : "白"} · 换边`}
+              </button>}
+            </div>}
 
-            {monitor && !paused && (ends || osdEnabled) && <small className="desk-cap-hint">
+            {monitor && !settingsOpen && !paused && !turn?.choose && (ends || osdEnabled) && <small className="desk-cap-hint">
               {ends ? `下一手可在 ${ends} 成五` : "切回游戏查看推荐，浮层不会挡住鼠标点击。"}
             </small>}
 

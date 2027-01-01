@@ -969,7 +969,7 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
 }
 
 .desk-cap-side:has(.desk-cap-live) .desk-cap-board {
-  width: min(100%, max(210px, calc(100vh - 344px)));
+  width: min(100%, max(190px, calc(100vh - 402px)));
   align-self: center;
   margin-block: auto;
 }
@@ -987,12 +987,89 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
   font-size: 12px;
 }
 
-.desk-cap-rule select {
-  background: var(--paper);
+.desk-cap-settings-btn[aria-pressed="true"] {
+  color: var(--green);
+  border-color: var(--green);
+}
+
+.desk-cap-runtime {
+  display: grid;
+  gap: 3px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-cap-runtime > div:first-child,
+.desk-cap-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.desk-cap-runtime strong {
   color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 4px;
+  font-size: 13px;
+}
+
+.desk-cap-runtime span, .desk-cap-work {
+  color: var(--green);
+}
+
+.desk-cap-settings, .desk-cap-engines, .desk-cap-settings fieldset, .desk-cap-swap {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.desk-cap-settings {
+  flex: 1;
+  overflow-y: auto;
+  align-content: start;
+  scrollbar-width: thin;
+}
+
+.desk-cap-settings > .desk-chip-btn {
+  justify-content: center;
+}
+
+.desk-cap-settings h3 {
+  margin: 4px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.desk-cap-settings small, .desk-cap-swap > span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.desk-cap-quick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  accent-color: var(--green);
+}
+
+.desk-cap-swap .desk-engine-seg {
+  grid-template-columns: repeat(auto-fit, minmax(52px, 1fr));
+}
+
+.desk-cap-swap button {
+  padding-inline: 2px;
+}
+
+.desk-cap-side:has(.desk-cap-swap) .desk-cap-board {
+  width: min(100%, max(160px, calc(100vh - 466px)));
 }
 
 .desk-cap-body {
@@ -1103,7 +1180,11 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
   }
 
   .desk-cap-side:has(.desk-cap-live) .desk-cap-board {
-    width: min(100%, max(200px, calc(100vh - 326px)));
+    width: min(100%, max(172px, calc(100vh - 382px)));
+  }
+
+  .desk-cap-settings {
+    gap: 6px;
   }
 }
 

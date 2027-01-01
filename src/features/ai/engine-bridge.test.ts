@@ -105,6 +105,18 @@ afterEach(() => {
 });
 
 describe("原生引擎桥的生命周期", () => {
+  it("规则改变后显示启动进程实际返回的模型和后端", async () => {
+    const api = await import("./native-engine");
+    const worker = makeWorker();
+    const detach = api.attachKataEngineBridge(worker as unknown as Worker);
+    const receipt = { running: true, spawned: false, modelName: "b18c384", backend: "opencl" };
+    currentKata.start.mockResolvedValueOnce(receipt);
+    worker.deliver({ type: "kata-start" });
+    await flush();
+    expect(api.nativeKataGoInfo()).toMatchObject({ activeModelName: "b18c384", activeBackend: "opencl" });
+    detach();
+  });
+
   it.each(["native", "kata"] as const)("removes %s listeners whose handles resolve before detach", async (kind) => {
     const plugin = kind === "native" ? currentEngine : currentKata;
     const addListener = plugin.addListener;
@@ -372,6 +384,8 @@ describe("原生引擎桥的生命周期", () => {
     expect(kata.calls).toContain("stop");
     const stopped = worker.posted.filter((m) => m.type === "kata-stopped");
     expect(stopped.length).toBe(1);
+    worker.deliver({ type: "kata-command", line: "stop" });
+    expect(kata.write).not.toHaveBeenCalled();
     await flush();
     expect(worker.posted.some(m => m.type === "kata-start-failed")).toBe(false);
     // 进程随后真的退出：带 intentional 标记，App 不该看到崩溃报错
@@ -383,6 +397,8 @@ describe("原生引擎桥的生命周期", () => {
     kata.emit("stdout", { line: "GTP ready, beginning main protocol loop" });
     await flush();
     expect(worker.posted.filter(m => m.type === "kata-ready")).toHaveLength(1);
+    worker.deliver({ type: "kata-command", line: "boardsize 15" });
+    expect(kata.write).toHaveBeenCalledWith({ line: "boardsize 15" });
     detach();
   });
 
