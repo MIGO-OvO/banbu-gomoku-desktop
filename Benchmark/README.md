@@ -1,5 +1,7 @@
 # Banbu Gomoku Desktop 性能实验
 
+第二阶段的 [Rapfi 与 KataGomo 横向实测](cross/REPORT.md) 包含三个规则评级池、八个时限、400 Visits 实耗对照和双引擎并行测试。[复算方法与数据索引](cross/README.md)。
+
 [中文报告](REPORT.md) · [候选档位](profiles.json) · [测试环境与哈希](results/environment.json) · [汇总表](results/summary.json) · [图表](results/figures/)
 
 项目的引擎、规则、题库和桌面应用都可直接用于实验。运行入口集中在本目录，正式版本不会读取研究档位。下列命令均在仓库根目录用 PowerShell 7 执行。默认写到被 Git 忽略的 `Benchmark/local/`，引擎的调优文件、额外权重和日志在 `.cache/bench/`。随仓库保存的 `results/` 是本次采集的快照。

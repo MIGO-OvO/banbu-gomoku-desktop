@@ -1,0 +1,178 @@
+{
+  "ts": 1798830876.984577,
+  "git": "3d2d5892b88b412b09e720fd57d3030340920f02",
+  "system": "Windows-10-10.0.26200-SP0",
+  "hardware": {
+    "power": "电源方案 GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (高性能)",
+    "ram": 34246385664,
+    "gpu": [
+      {
+        "Name": "GameViewer Virtual Display Adapter",
+        "DriverVersion": "15.6.5.199"
+      },
+      {
+        "Name": "AMD Radeon RX 9070 XT",
+        "DriverVersion": "32.0.32031.5009"
+      }
+    ],
+    "cpu": {
+      "Name": "AMD Ryzen 7 5700X3D 8-Core Processor           ",
+      "NumberOfCores": 8,
+      "NumberOfLogicalProcessors": 16
+    }
+  },
+  "python": "3.11.9",
+  "node": "v24.14.0",
+  "seed": 20270102,
+  "features": {
+    "AVX2": true,
+    "AVX512F": false,
+    "AVX512VNNI": false,
+    "BMI2": true,
+    "FMA3": true
+  },
+  "tag": "250615",
+  "offsets": {
+    "mix9svqfreestyle_bsmix.bin.lz4": 18183,
+    "mix9svqrenju_bs15_black.bin.lz4": 10048581,
+    "mix9svqrenju_bs15_white.bin.lz4": 20032753,
+    "mix9svqstandard_bs15.bin.lz4": 29877697
+  },
+  "ruleIDs": {
+    "renju": 2,
+    "freestyle": 0,
+    "standard": 1
+  },
+  "engine": "https://github.com/dotb1ue/rapfi/releases/tag/250615",
+  "pack": "https://www.gomocalc.com/build/rapfi.data",
+  "config": {
+    "r10": {
+      "defaultBoardSize": 15,
+      "homeDataDir": "D:/GitHub projects/banbu-gomoku/.cache/bench/home",
+      "numSearchThreads": 16,
+      "nnMaxBatchSize": 16,
+      "nnCacheSizePowerOfTwo": 18,
+      "nnRandomize": "false",
+      "searchRandSeed": 20270102,
+      "nnRandSeed": 20270102,
+      "chosenMoveTemperatureEarly": 0,
+      "ponderingEnabled": "false",
+      "logSearchInfo": "true",
+      "logToStderr": "true",
+      "basicRule": "RENJU",
+      "openclUseFP16": "auto"
+    },
+    "f10": {
+      "defaultBoardSize": 15,
+      "homeDataDir": "D:/GitHub projects/banbu-gomoku/.cache/bench/home",
+      "numSearchThreads": 16,
+      "nnMaxBatchSize": 16,
+      "nnCacheSizePowerOfTwo": 18,
+      "nnRandomize": "false",
+      "searchRandSeed": 20270102,
+      "nnRandSeed": 20270102,
+      "chosenMoveTemperatureEarly": 0,
+      "ponderingEnabled": "false",
+      "logSearchInfo": "true",
+      "logToStderr": "true",
+      "basicRule": "FREESTYLE",
+      "openclUseFP16": "auto"
+    },
+    "s10": {
+      "defaultBoardSize": 15,
+      "homeDataDir": "D:/GitHub projects/banbu-gomoku/.cache/bench/home",
+      "numSearchThreads": 16,
+      "nnMaxBatchSize": 16,
+      "nnCacheSizePowerOfTwo": 18,
+      "nnRandomize": "false",
+      "searchRandSeed": 20270102,
+      "nnRandSeed": 20270102,
+      "chosenMoveTemperatureEarly": 0,
+      "ponderingEnabled": "false",
+      "logSearchInfo": "true",
+      "logToStderr": "true",
+      "basicRule": "STANDARD",
+      "openclUseFP16": "auto"
+    },
+    "r28": {
+      "defaultBoardSize": 15,
+      "homeDataDir": "D:/GitHub projects/banbu-gomoku/.cache/bench/home",
+      "numSearchThreads": 16,
+      "nnMaxBatchSize": 16,
+      "nnCacheSizePowerOfTwo": 18,
+      "nnRandomize": "false",
+      "searchRandSeed": 20270102,
+      "nnRandSeed": 20270102,
+      "chosenMoveTemperatureEarly": 0,
+      "ponderingEnabled": "false",
+      "logSearchInfo": "true",
+      "logToStderr": "true",
+      "basicRule": "RENJU",
+      "openclUseFP16": "auto"
+    },
+    "f18": {
+      "defaultBoardSize": 15,
+      "homeDataDir": "D:/GitHub projects/banbu-gomoku/.cache/bench/home",
+      "numSearchThreads": 16,
+      "nnMaxBatchSize": 16,
+      "nnCacheSizePowerOfTwo": 18,
+      "nnRandomize": "false",
+      "searchRandSeed": 20270102,
+      "nnRandSeed": 20270102,
+      "chosenMoveTemperatureEarly": 0,
+      "ponderingEnabled": "false",
+      "logSearchInfo": "true",
+      "logToStderr": "true",
+      "basicRule": "FREESTYLE",
+      "openclUseFP16": "auto"
+    },
+    "s18": {
+      "defaultBoardSize": 15,
+      "homeDataDir": "D:/GitHub projects/banbu-gomoku/.cache/bench/home",
+      "numSearchThreads": 16,
+      "nnMaxBatchSize": 16,
+      "nnCacheSizePowerOfTwo": 18,
+      "nnRandomize": "false",
+      "searchRandSeed": 20270102,
+      "nnRandSeed": 20270102,
+      "chosenMoveTemperatureEarly": 0,
+      "ponderingEnabled": "false",
+      "logSearchInfo": "true",
+      "logToStderr": "true",
+      "basicRule": "STANDARD",
+      "openclUseFP16": "auto"
+    }
+  },
+  "sha256": {
+    ".cache/bench/rapfi/Rapfi-engine.7z": "1a3e24024062a153ac079060ee9589a37c6bdd1ecc54fed3908793c519594e05",
+    ".cache/bench/rapfi/full.data": "2fa58b1c9e005a7b39bbddb798097a8f1ff9ceaba4c9339d87ba7d324b9d846d",
+    ".cache/bench/rapfi/pbrain-rapfi-windows-avx2.exe": "1e02497433fb765626f954c895b0b92e057ac12a76c76318abe74d4050914e8e",
+    ".cache/bench/rapfi/config.toml": "32b9180c91247541d399ceef62906d5ffeb48e34eb5f261612987633820d5d3c",
+    ".cache/bench/rapfi/model210901.bin": "2fa08cb15cf240d9533548c3e011b03d46809f6858362e97ee873d0632aa2015",
+    ".cache/bench/rapfi/mix9svqfreestyle_bsmix.bin.lz4": "6bc0d1b0ff8e1d857f7f412923cd458f38f1a435087c91ae71fec3676c23ef62",
+    ".cache/bench/rapfi/mix9svqrenju_bs15_black.bin.lz4": "7ab8c974c30da07717ce6a504616a62ac8c981500503f0ced0fadefd3f46c5ec",
+    ".cache/bench/rapfi/mix9svqrenju_bs15_white.bin.lz4": "a31f318518d3b5630489054d9eb013fd5353c553999640c2bcfd8d95e6fe4e4e",
+    ".cache/bench/rapfi/mix9svqstandard_bs15.bin.lz4": "84334f5db96f45b3e36ebdde06d2259d878ae1eb347b7cf74574ac908b8d9e7d",
+    "src-tauri/config/kata_desktop.cfg": "e0a3c67c1bea43c2d6cdc2d59b582160a6120c1b594b3e932432a2a015974560",
+    "src-tauri/resources/engines/katago/opencl/katago-opencl.exe": "9f32b5f712cec632b2a08b635a98f7ecc032bc0021f9ea86c4232f20e2c057b2",
+    "src-tauri/resources/engines/katago/models/b10_renju15x.bin.gz": "25780225638b89b16bd9889cf6089da057aca73957d6374fe4abef3ea2cb53a3",
+    "src-tauri/resources/engines/katago/models/b10_freestyle15x.bin.gz": "4fab5d142f9951b6d27bc0763779d2045c06e69e63cced8ed27cb25b4018e700",
+    "src-tauri/resources/engines/katago/models/b10_standard15x.bin.gz": "824a7d212edd260360282932a4385f3da4df5ae558fc60ac6e7114d315d15f4c",
+    "src-tauri/resources/engines/katago/models/zhizi_renju28b_s1600.bin.gz": "5aa1381aa37ba1b724469c5c8df3b59177079f5c57b355856e144b8146581f6f",
+    "src-tauri/resources/engines/katago/models/tworule_20x_b18.bin.gz": "a20ebf328edcd1dcdfdc6c2ff7749730ff340b2df97f7b6d7658a2e216bef8c7",
+    "public/rapfi/fallback/rapfi-single.wasm": "8265d1fe1d7476778d8ea1275e4d5c6d2f0cbcd111bb75008fcebaf7fcd896c0",
+    "public/rapfi/full/rapfi-single.wasm": "268ff27113509733ea4d0ec7e35beea89d5ac38a636db72ad6d361c95c5423d6",
+    "public/rapfi/multi/rapfi-single.wasm": "74d17ec7193679500b3f6ef204ada193cf907a0129e405bd454f5c7f12afa79a",
+    "public/rapfi/fallback/rapfi-single.js": "eb85537a7384d250be855e6a7a9905f50a9b44d9a49e9845d5c454597de58b72",
+    "public/rapfi/full/rapfi-single.js": "da2c6d10445fc8eb3884a14cf2ab98d5a803b327f545dfa89de12bd8675dd68f",
+    "public/rapfi/multi/rapfi-single.js": "7ebc6e9af708525ad2308ee2abbb1b510f22af6d1b3f474905a6d25aafc0537d",
+    "public/rapfi/rapfi-worker.js": "2b0a8d08b11cedeb00eedc48c721085c6c801e9d51012e5132e4a84db5321467",
+    "public/rapfi/fallback/rapfi.data": "33cbd5c896f6928bee2c97e13081f6dd30c07ff690f25cadb85af0a960fcbc90",
+    "Benchmark/positions.json": "6325b57330a968488e02dde461843f84ec3b7c1ed10c37a68cac781843a87c98",
+    "Benchmark/challenge.json": "8f1248fd4fe1e1e212ec2018a95ab0cb856cfe1725139d667e6e92c26ac07a2c",
+    "Benchmark/results/trials.csv": "0aee42af0c3bf41b77d74fad63ca34bf4e214252a68e1548457cdd67054d853e",
+    ".cache/bench/home/opencltuning/tune11_gpugfx1201_x20_y20_c128_mv102.txt": "112e0bd7f134796b0428f03aaee9485ad550ea24be4f9b1bde2d41fac70ddddc",
+    ".cache/bench/home/opencltuning/tune11_gpugfx1201_x20_y20_c384_mv102.txt": "a30c35fc877ee2a4e43c90c977e5469e489e061702a78962271bf011b5341944",
+    ".cache/bench/home/opencltuning/tune11_gpugfx1201_x20_y20_c512_mv102.txt": "cb194d13cabe8e82ef70bede7df203d43311a480306cb5e9b6e37e63c8c74158"
+  }
+}

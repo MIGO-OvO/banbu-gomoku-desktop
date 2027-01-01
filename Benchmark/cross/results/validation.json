@@ -1,0 +1,396 @@
+{
+  "games": 252,
+  "pairs": 126,
+  "plies": 10284,
+  "incomplete": [],
+  "positions": 344,
+  "incidents": [
+    {
+      "id": "avx/r28/500/0/r28",
+      "ply": 87,
+      "engine": "r28",
+      "move": "D5",
+      "side": "B",
+      "verdict": "illegal",
+      "violation": "四四禁手"
+    },
+    {
+      "id": "avx/r10/250/0/r10",
+      "ply": 217,
+      "engine": "r10",
+      "move": "pass",
+      "side": "B",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/r10/100/0/r10",
+      "ply": 223,
+      "engine": "r10",
+      "move": "pass",
+      "side": "B",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/r28/100/0/r28",
+      "ply": 5,
+      "engine": "r28",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "avx/r28/100/0/avx",
+      "ply": 4,
+      "engine": "r28",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "avx/f10/100/0/avx",
+      "ply": 18,
+      "engine": "f10",
+      "move": "pass",
+      "side": "W",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/s18/100/0/s18",
+      "ply": 65,
+      "engine": "s18",
+      "move": "pass",
+      "side": "B",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/s18/100/0/avx",
+      "ply": 8,
+      "engine": "s18",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/r10/500/3/full",
+      "ply": 11,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/r10/500/3/r10",
+      "ply": 20,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/r10/500/5/full",
+      "ply": 9,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/r10/500/5/r10",
+      "ply": 6,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/r28/500/3/full",
+      "ply": 5,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/r28/500/3/r28",
+      "ply": 16,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/r28/500/5/full",
+      "ply": 9,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/r28/500/5/r28",
+      "ply": 6,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/f10/500/3/full",
+      "ply": 13,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/f10/500/3/f10",
+      "ply": 4,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/f10/500/5/full",
+      "ply": 7,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/f10/500/5/f10",
+      "ply": 6,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/f18/500/3/full",
+      "ply": 15,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/f18/500/3/f18",
+      "ply": 4,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/f18/500/5/full",
+      "ply": 7,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/f18/500/5/f18",
+      "ply": 6,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/s10/500/3/s10",
+      "ply": 6,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/s10/500/5/full",
+      "ply": 7,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/s10/500/5/s10",
+      "ply": 4,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/s18/500/3/full",
+      "ply": 15,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/s18/500/3/s18",
+      "ply": 6,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/s18/500/5/full",
+      "ply": 7,
+      "engine": "full",
+      "move": null,
+      "side": "B",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "full/s18/500/5/s18",
+      "ply": 4,
+      "engine": "full",
+      "move": null,
+      "side": "W",
+      "verdict": "timeout",
+      "violation": "no-frame"
+    },
+    {
+      "id": "avx/s18/400V-2100/9/s18",
+      "ply": 195,
+      "engine": "s18",
+      "move": "pass",
+      "side": "B",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/f18/500/3/avx",
+      "ply": 18,
+      "engine": "f18",
+      "move": "pass",
+      "side": "W",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/s10/500/5/s10",
+      "ply": 213,
+      "engine": "s10",
+      "move": "pass",
+      "side": "B",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/s18/2000/5/avx",
+      "ply": 34,
+      "engine": "s18",
+      "move": "pass",
+      "side": "W",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/s18/3000/1/avx",
+      "ply": 16,
+      "engine": "s18",
+      "move": "pass",
+      "side": "W",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/f18/5000/3/avx",
+      "ply": 20,
+      "engine": "f18",
+      "move": "pass",
+      "side": "W",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "full-return/r10/500/5/r10",
+      "ply": 41,
+      "engine": "r10",
+      "move": "D10",
+      "side": "B",
+      "verdict": "illegal",
+      "violation": "三三禁手"
+    },
+    {
+      "id": "full-return/f18/500/5/full-return",
+      "ply": 186,
+      "engine": "f18",
+      "move": "pass",
+      "side": "W",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/r10/500/6/r10",
+      "ply": 219,
+      "engine": "r10",
+      "move": "pass",
+      "side": "B",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/f18/500/6/avx",
+      "ply": 28,
+      "engine": "f18",
+      "move": "pass",
+      "side": "W",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/s10/500/1/s10",
+      "ply": 221,
+      "engine": "s10",
+      "move": "pass",
+      "side": "B",
+      "verdict": "illegal",
+      "violation": "pass"
+    },
+    {
+      "id": "avx/s18/500/17/s18",
+      "ply": 177,
+      "engine": "s18",
+      "move": "pass",
+      "side": "B",
+      "verdict": "illegal",
+      "violation": "pass"
+    }
+  ]
+}

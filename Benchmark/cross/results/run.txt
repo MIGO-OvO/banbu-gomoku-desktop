@@ -1,0 +1,905 @@
+--- arena.log ---
+avx/r10/500/0/r10 r10 win 40 16.431
+avx/r10/500/0/avx avx win 20 7.624
+avx/r28/500/0/r28 avx illegal 84 41.092
+avx/r28/500/0/avx avx win 24 9.877
+avx/f10/500/0/f10 f10 win 68 29.596
+avx/f10/500/0/avx avx win 18 6.444
+avx/f18/500/0/f18 f18 win 82 34.662
+avx/f18/500/0/avx avx win 22 7.631
+avx/s10/500/0/s10 s10 win 78 35.19
+avx/s10/500/0/avx avx win 24 9.441
+avx/s18/500/0/s18 s18 win 56 22.773
+avx/s18/500/0/avx avx win 12 5.174
+avx/r10/250/0/r10 avx illegal 214 52.443
+avx/r10/250/0/avx avx win 24 4.872
+avx/r28/250/0/r28 r28 win 36 7.987
+avx/r28/250/0/avx avx win 20 4.711
+avx/f10/250/0/f10 f10 win 66 14.584
+avx/f10/250/0/avx avx win 18 3.37
+avx/f18/250/0/f18 f18 win 38 8.03
+avx/f18/250/0/avx avx win 16 3.215
+avx/s10/250/0/s10 s10 win 74 17.193
+avx/s10/250/0/avx avx win 20 4.066
+avx/s18/250/0/s18 s18 win 34 7.514
+avx/s18/250/0/avx avx win 16 3.405
+avx/r10/100/0/r10 avx illegal 220 21.37
+avx/r10/100/0/avx avx win 36 3.316
+avx/r28/100/0/r28 avx timeout 2 0.295
+avx/r28/100/0/avx avx timeout 1 0.201
+avx/f10/100/0/f10 f10 win 54 4.936
+avx/f10/100/0/avx avx illegal 15 1.439
+avx/f18/100/0/f18 f18 win 32 2.982
+avx/f18/100/0/avx avx win 28 2.752
+avx/s10/100/0/s10 s10 win 30 2.567
+avx/s10/100/0/avx avx win 20 1.794
+avx/s18/100/0/s18 avx illegal 62 6.808
+avx/s18/100/0/avx avx timeout 5 0.594
+
+--- research.log ---
+BEGIN short Sat Jan  2 03:19:43 2027
+END short Sat Jan  2 03:19:43 2027
+BEGIN web Sat Jan  2 03:19:43 2027
+full 25 64764 1174.772 666.9
+full 1 74631 769.213 283.6
+full 2 84146 772.132 128.8
+full 3 82008 772.658 109.5
+full 4 71485 775.051 144.1
+full 5 75189 773.929 110.5
+full 6 66119 774.196 138.7
+multi 25 None 829.619 829.619
+multi 1 629201 521.003 249.28
+multi 2 824188 520.875 302.845
+multi 3 906833 512.8 512.8
+multi 4 609892 510.991 277.355
+multi 5 796677 512.528 244.145
+multi 6 593349 506.498 247.425
+fallback 25 517035 768.568 690.9
+fallback 1 535624 475.072 229
+fallback 2 533717 474.977 123.9
+fallback 3 560668 475.017 128.7
+fallback 4 544204 475.046 120.2
+fallback 5 553108 475.411 341.7
+fallback 6 538259 476.053 104.9
+END web Sat Jan  2 03:20:02 2027
+BEGIN calibrate Sat Jan  2 03:20:02 2027
+avx/r28/400V-1600/3/avx avx win 22 22.702
+avx/r28/400V-1600/3/r28 r28 win 38 37.925
+avx/f18/400V-1100/3/avx avx win 22 16.854
+avx/f18/400V-1100/3/f18 f18 win 32 20.939
+avx/s18/400V-1100/3/avx avx win 20 16.025
+avx/s18/400V-1100/3/s18 s18 win 34 25.904
+END calibrate Sat Jan  2 03:22:48 2027
+BEGIN parallel Sat Jan  2 03:22:48 2027
+r28/avx/16/0/0 r_opening1 2736.302 3076710 1743.842
+r28/avx/16/0/1 r_opening1 2455.282 3097950 2454.842
+r28/avx/16/1/1 r_middle1 2490.313 2605241 2490.081
+r28/avx/16/1/0 r_middle1 2704.243 2799777 1704.757
+r28/avx/16/2/0 r_opening2 2625.045 2903747 1629.828
+r28/avx/16/2/1 r_opening2 2487.483 2681872 2487.174
+r28/avx/16/3/1 r_middle2 2438.741 2419205 2438.436
+r28/avx/16/3/0 r_middle2 2625.79 2421150 1639.864
+r28/avx/16/4/0 r_late1 2477.629 2636969 1505.488
+r28/avx/16/4/1 r_late1 2287.382 3345894 2287.047
+r28/avx/16/5/1 r_late2 2380.486 2261829 2380.192
+r28/avx/16/5/0 r_late2 2552.355 2691153 1558.204
+r28/avx/16/6/0 r_middle1 2653.84 2711596 1655.786
+r28/avx/16/6/1 r_middle1 2451.676 2662460 2451.308
+r28/avx/16/7/1 r_opening1 2528.978 3080839 2528.743
+r28/avx/16/7/0 r_opening1 2701.116 3000311 1695.718
+r28/avx/8/0/0 r_opening1 2675.89 1632244 1690.002
+r28/avx/8/0/1 r_opening1 1375.063 1945616 1374.784
+r28/avx/8/1/1 r_middle1 1358.802 1702094 1358.566
+r28/avx/8/1/0 r_middle1 2695.394 1836932 1708.787
+r28/avx/8/2/0 r_opening2 2694.685 1914018 1706.486
+r28/avx/8/2/1 r_opening2 1316.101 1877654 1315.783
+r28/avx/8/3/1 r_middle2 1316.765 1731180 1316.527
+r28/avx/8/3/0 r_middle2 2662.533 1719672 1668.079
+r28/avx/8/4/0 r_late1 2415.619 2405783 1506.472
+r28/avx/8/4/1 r_late1 1202.505 1915348 1202.169
+r28/avx/8/5/1 r_late2 1274.181 1630900 1273.917
+r28/avx/8/5/0 r_late2 2594.67 1686674 1600.271
+r28/avx/8/6/0 r_middle1 2707.548 1775890 1713.292
+r28/avx/8/6/1 r_middle1 1387.167 1676726 1386.887
+r28/avx/8/7/1 r_opening1 1358.779 2049500 1358.557
+r28/avx/8/7/0 r_opening1 2602.691 2160074 1709.375
+r28/full/1/0/0 r_opening1 3001.19 98753 1721.315
+r28/full/1/0/1 r_opening1 1376.494 90935 1376.133
+r28/full/1/1/1 r_middle1 1348.484 85939 1348.036
+r28/full/1/1/0 r_middle1 2906.529 73608 1633.872
+r28/full/1/2/0 r_opening2 2963.084 101063 1689.012
+r28/full/1/2/1 r_opening2 1340.121 107007 1339.871
+r28/full/1/3/1 r_middle2 1280.939 77866 1268.618
+r28/full/1/3/0 r_middle2 2932.112 88854 1652.514
+r28/full/1/4/0 r_late1 2716.238 98173 1428.936
+r28/full/1/4/1 r_late1 1278.166 98907 1116.615
+r28/full/1/5/1 r_late2 1443.792 95656 1443.364
+r28/full/1/5/0 r_late2 2823.074 92088 1537.305
+r28/full/1/6/0 r_middle1 2993.214 97289 1712.426
+r28/full/1/6/1 r_middle1 1357.369 100105 1357.049
+r28/full/1/7/1 r_opening1 1355.042 123456 1354.827
+r28/full/1/7/0 r_opening1 2962.432 107641 1695.445
+r10/avx/16/0/0 r_opening1 1299.794 3113873 334.509
+r10/avx/16/0/1 r_opening1 1247.438 3181418 1247.198
+r10/avx/16/1/1 r_middle1 1211.165 2771463 1210.955
+r10/avx/16/1/0 r_middle1 1279.383 2844864 300.388
+r10/avx/16/2/0 r_opening2 1228.191 2913512 323.061
+r10/avx/16/2/1 r_opening2 1259.321 2940314 1259.084
+r10/avx/16/3/1 r_middle2 1207.916 2438600 1207.676
+r10/avx/16/3/0 r_middle2 1303.784 2400978 311.698
+r10/avx/16/4/0 r_late1 1300.431 3287422 305.61
+r10/avx/16/4/1 r_late1 1242.815 3046114 1242.546
+r10/avx/16/5/1 r_late2 1203.872 2579389 1203.625
+r10/avx/16/5/0 r_late2 1323.124 2704106 331.168
+r10/avx/16/6/0 r_middle1 1303.375 2622588 311.732
+r10/avx/16/6/1 r_middle1 1207.952 2693918 1207.631
+r10/avx/16/7/1 r_opening1 1257.643 3038362 1257.424
+r10/avx/16/7/0 r_opening1 1225.855 3082662 330.523
+f18/avx/16/0/0 f_opening1 1957.217 3118995 1050.057
+f18/avx/16/0/1 f_opening1 1924.012 3369330 1923.738
+f18/avx/16/1/1 f_middle1 1018.75 3089886 1018.422
+f18/avx/16/1/0 f_middle1 1276.071 3223122 284.093
+f18/avx/16/2/0 f_opening2 2084.994 3082110 1170.732
+f18/avx/16/2/1 f_opening2 1965.79 3544171 1965.531
+f18/avx/16/3/1 f_middle2 1971.55 2883067 1971.33
+f18/avx/16/3/0 f_middle2 2130.772 2751579 1137.93
+f18/avx/16/4/0 f_late1 2087.39 2871184 1090.295
+f18/avx/16/4/1 f_late1 1911.348 3683680 1910.91
+f18/avx/16/5/1 f_late2 1975.883 2194812 1975.562
+f18/avx/16/5/0 f_late2 2138.063 2107893 1135.679
+f18/avx/16/6/0 f_middle1 1278.71 3346835 288.09
+f18/avx/16/6/1 f_middle1 1080.461 3335403 1080.218
+f18/avx/16/7/1 f_opening1 1959.342 3160384 1959.148
+f18/avx/16/7/0 f_opening1 2051.15 3332466 1058.136
+s18/avx/16/0/0 s_opening1 2073.24 3074198 1076.27
+s18/avx/16/0/1 s_opening1 1896.785 3044584 1896.487
+s18/avx/16/1/1 s_middle1 1055.493 2903654 1055.251
+s18/avx/16/1/0 s_middle1 1184.685 2659058 284.645
+s18/avx/16/2/0 s_opening2 2156.952 3342214 1168.623
+s18/avx/16/2/1 s_opening2 2040.357 3436534 2040.123
+s18/avx/16/3/1 s_middle2 2031.05 2572825 2030.811
+s18/avx/16/3/0 s_middle2 2110.416 2536428 1111.567
+s18/avx/16/4/0 s_late1 2085.503 3232103 1083.456
+s18/avx/16/4/1 s_late1 1906.607 3444134 1906.295
+s18/avx/16/5/1 s_late2 2029.19 2012508 2028.921
+s18/avx/16/5/0 s_late2 2079.949 2928440 1121.712
+s18/avx/16/6/0 s_middle1 1279.805 2688582 282.567
+s18/avx/16/6/1 s_middle1 1047.622 2767494 1047.347
+s18/avx/16/7/1 s_opening1 1880.915 2951486 1880.73
+s18/avx/16/7/0 s_opening1 1953.776 2896688 1053.581
+END parallel Sat Jan  2 03:26:34 2027
+BEGIN positions Sat Jan  2 03:26:34 2027
+avx/r_middle1/1500 L4 1510.375 ok
+avx/r_opening2/400 H7 409.807 ok
+avx/r_vcf5/400 L6 369.764 ok
+avx/challenge72/400 H9 396.943 ok
+avx/r_vcf14/400 E9 391.207 ok
+avx/r_vcf18/400 F7 382.62 ok
+avx/r_win2/400 H8 31.892 win
+avx/r_opening1/400 H9 396.484 ok
+avx/r_vcf17/400 C14 400.158 ok
+avx/r_vct1/400 H8 391.028 ok
+avx/r_vcf1/400 H4 366.02 ok
+avx/challenge72/1500 H9 1510.744 ok
+avx/r_middle1/400 H5 403.125 ok
+avx/r_vcf6/400 M6 395.681 ok
+avx/r_vcf20/1500 N10 291.105 ok
+avx/r_vcf11/400 H14 382.17 ok
+avx/r_vcf3/400 F11 362.219 ok
+avx/r_vcf16/400 M10 393.914 ok
+avx/r_vcf9/1500 G8 1506.485 ok
+avx/challenge67/1500 K7 1499.458 ok
+avx/r_defense1/400 H8 418.61 ok
+avx/r_vcf2/400 L10 395.503 ok
+avx/r_vcf9/400 G8 395.419 ok
+avx/challenge61/400 G9 364.299 ok
+avx/r_vcf15/400 C9 401.1 ok
+avx/r_vcf13/400 H7 370.473 ok
+avx/challenge92/1500 F9 1516.789 ok
+avx/challenge67/400 K7 411.213 ok
+avx/challenge79/400 H10 394.7 ok
+avx/challenge68/1500 G6 1513.202 ok
+avx/r_late1/400 D5 415.142 ok
+avx/challenge61/1500 G9 1505.653 ok
+avx/challenge47/1500 G6 1514.232 ok
+avx/r_late2/400 D12 424.95 ok
+avx/challenge92/400 F9 393.427 ok
+avx/r_vcf7/400 J11 364.852 ok
+avx/r_vcf20/400 N10 272.392 ok
+avx/r_vcf19/400 E9 362.083 ok
+avx/challenge79/1500 H10 1508.259 ok
+avx/r_vcf10/400 J9 385.038 ok
+avx/r_vcf8/400 G8 394.463 ok
+avx/challenge47/400 G6 390.603 ok
+avx/r_middle2/1500 C8 1506.151 ok
+avx/challenge68/400 G6 366.261 ok
+avx/r_vcf12/400 K12 356.219 ok
+avx/r_vct1/1500 H8 805.857 ok
+avx/r_win1/400 H8 40.797 win
+avx/r_defense2/400 H8 403.962 ok
+avx/r_middle2/400 E5 402.719 ok
+avx/r_vcf4/400 G9 391.079 ok
+avx/f_opening1/400 H9 379.435 ok
+avx/f_vcf14/400 E9 377.444 ok
+avx/f_vcf2/400 L10 163.925 ok
+avx/f_late2/400 H11 404.348 ok
+avx/f_vcf18/400 F7 375.254 ok
+avx/f_vcf10/400 J9 383.045 ok
+avx/f_vcf6/400 M6 372.021 ok
+avx/f_vcf13/400 L7 24.231 ok
+avx/f_middle2/1500 C11 1517.145 ok
+avx/f_vcf16/400 M8 401.193 ok
+avx/f_vcf20/400 H7 390.417 ok
+avx/f_win2/400 H8 25.041 win
+avx/f_vcf3/400 F11 216.457 ok
+avx/f_vcf8/400 G8 405.4 ok
+avx/f_vcf9/1500 G8 1419.58 ok
+avx/f_late1/400 D5 412.231 ok
+avx/f_vcf1/400 H4 143.597 ok
+avx/f_vcf19/400 J12 395.442 ok
+avx/f_middle1/400 G6 397.977 ok
+avx/f_middle1/1500 G6 1509.263 ok
+avx/f_defense1/400 H8 416.558 ok
+avx/f_vcf17/400 N9 376.106 ok
+avx/f_vcf20/1500 H7 550.034 ok
+avx/f_vcf11/400 C7 377.991 ok
+avx/f_opening2/400 K12 398.592 ok
+avx/f_vct1/400 H8 330.9 ok
+avx/f_vct1/1500 H8 290.716 ok
+avx/f_vcf5/400 L4 409.903 ok
+avx/f_vcf15/400 G5 399.597 ok
+avx/f_vcf9/400 G8 395.627 ok
+avx/f_vcf7/400 J11 396.329 ok
+avx/f_vcf12/400 E10 374.281 ok
+avx/f_win1/400 H8 17.909 win
+avx/f_defense2/400 H8 398.425 ok
+avx/f_middle2/400 C8 391.619 ok
+avx/f_vcf4/400 H8 384.014 ok
+avx/s_opening1/400 H9 403.85 ok
+avx/s_vcf14/400 E9 396.106 ok
+avx/s_vcf2/400 L10 323.785 ok
+avx/s_late2/400 A7 399.454 ok
+avx/s_vcf18/400 F7 394.893 ok
+avx/s_vcf10/400 J9 366.22 ok
+avx/s_vcf6/400 M6 391.622 ok
+avx/s_vcf13/400 L7 27.067 ok
+avx/s_middle2/1500 E10 1511.35 ok
+avx/s_vcf16/400 M8 382.835 ok
+avx/s_vcf20/400 H7 385.515 ok
+avx/s_win2/400 H8 23.814 win
+avx/s_vcf3/400 F11 377.214 ok
+avx/s_vcf8/400 H9 401.842 ok
+avx/s_vcf9/1500 G8 1515.343 ok
+avx/s_late1/400 D5 408.884 ok
+avx/s_vcf1/400 H4 232.016 ok
+avx/s_vcf19/400 L9 404.718 ok
+avx/s_middle1/400 G6 371.921 ok
+avx/s_middle1/1500 G6 1520.596 ok
+avx/s_defense1/400 H8 418.916 ok
+avx/s_vcf17/400 N9 394.655 ok
+avx/s_vcf20/1500 H7 1464.367 ok
+avx/s_vcf11/400 C7 408.511 ok
+avx/s_opening2/400 K12 397.551 ok
+avx/s_vct1/400 H8 289.118 ok
+avx/s_vct1/1500 H8 284.279 ok
+avx/s_vcf5/400 L4 400.76 ok
+avx/s_vcf15/400 G5 396.732 ok
+avx/s_vcf9/400 G8 390.46 ok
+avx/s_vcf7/400 G11 395.03 ok
+avx/s_vcf12/400 E10 389.378 ok
+avx/s_win1/400 H8 27.022 win
+avx/s_defense2/400 H8 402.431 ok
+avx/s_middle2/400 E10 361.346 ok
+avx/s_vcf4/400 H8 365.412 ok
+full/r_middle1/1500 L4 1895.155 ok
+full/r_opening2/400 L10 679.142 ok
+full/r_vcf5/400 L6 24.422 ok
+full/challenge72/400 H9 52.695 ok
+full/r_vcf14/400 E9 19.585 ok
+full/r_vcf18/400 F7 6.839 ok
+full/r_win2/400 H8 3.115 win
+full/r_opening1/400 H9 676.945 ok
+full/r_vcf17/400 C14 8.552 ok
+full/r_vct1/400 H8 7.712 ok
+full/r_vcf1/400 H4 8.373 ok
+full/challenge72/1500 H9 4.518 ok
+full/r_middle1/400 L4 682.127 ok
+full/r_vcf6/400 N5 9.644 ok
+full/r_vcf20/1500 N10 7.69 ok
+full/r_vcf11/400 M15 23.845 ok
+full/r_vcf3/400 F11 7.303 ok
+full/r_vcf16/400 L9 4.127 ok
+full/r_vcf9/1500 G8 9.725 ok
+full/challenge67/1500 K7 409.497 ok
+full/r_defense1/400 H8 667.54 ok
+full/r_vcf2/400 L10 9.419 ok
+full/r_vcf9/400 G8 5.254 ok
+full/challenge61/400 G9 38.74 ok
+full/r_vcf15/400 C9 5.152 ok
+full/r_vcf13/400 H8 7.51 ok
+full/challenge92/1500 F9 222.355 ok
+full/challenge67/400 K7 4.737 ok
+full/challenge79/400 H10 35.903 ok
+full/challenge68/1500 G6 16.279 ok
+full/r_late1/400 J9 672.479 ok
+full/challenge61/1500 G9 4.865 ok
+full/challenge47/1500 G6 1896.148 ok
+full/r_late2/400 D12 682.627 ok
+full/challenge92/400 F9 4.407 ok
+full/r_vcf7/400 J11 7.209 ok
+full/r_vcf20/400 N10 4.728 ok
+full/r_vcf19/400 A4 44.583 ok
+full/challenge79/1500 H10 4.342 ok
+full/r_vcf10/400 J9 8.193 ok
+full/r_vcf8/400 K9 8.076 ok
+full/challenge47/400 G6 114.458 ok
+full/r_middle2/1500 E5 1901.573 ok
+full/challenge68/400 G6 5.622 ok
+full/r_vcf12/400 K12 46.273 ok
+full/r_vct1/1500 H8 3.744 ok
+full/r_win1/400 H8 2.943 win
+full/r_defense2/400 H8 680.167 ok
+full/r_middle2/400 E5 682.801 ok
+full/r_vcf4/400 G9 8.074 ok
+full/f_opening1/400 H9 681.385 ok
+full/f_vcf14/400 E9 11.809 ok
+full/f_vcf2/400 L10 11.876 ok
+full/f_late2/400 G10 685.903 ok
+full/f_vcf18/400 F7 7.566 ok
+full/f_vcf10/400 J9 8.399 ok
+full/f_vcf6/400 N5 7.173 ok
+full/f_vcf13/400 L7 6.468 ok
+full/f_middle2/1500 D9 1898.277 ok
+full/f_vcf16/400 M8 6.077 ok
+full/f_vcf20/400 H7 6.657 ok
+full/f_win2/400 H8 3.243 win
+full/f_vcf3/400 F11 6.595 ok
+full/f_vcf8/400 K9 7.885 ok
+full/f_vcf9/1500 G8 8.623 ok
+full/f_late1/400 D5 683.62 ok
+full/f_vcf1/400 H4 8.683 ok
+full/f_vcf19/400 O11 10.796 ok
+full/f_middle1/400 G6 8.351 ok
+full/f_middle1/1500 G6 4.611 ok
+full/f_defense1/400 H8 678.134 ok
+full/f_vcf17/400 J10 6.903 ok
+full/f_vcf20/1500 H7 5.93 ok
+full/f_vcf11/400 C7 7.688 ok
+full/f_opening2/400 J11 672.731 ok
+full/f_vct1/400 H8 12.565 ok
+full/f_vct1/1500 H8 3.484 ok
+full/f_vcf5/400 L4 11.583 ok
+full/f_vcf15/400 G5 5.646 ok
+full/f_vcf9/400 G8 4.556 ok
+full/f_vcf7/400 J11 6.728 ok
+full/f_vcf12/400 E10 6.686 ok
+full/f_win1/400 H8 2.701 win
+full/f_defense2/400 H8 680.087 ok
+full/f_middle2/400 D9 681.92 ok
+full/f_vcf4/400 H8 6.673 ok
+full/s_opening1/400 H9 683.927 ok
+full/s_vcf14/400 E9 24.051 ok
+full/s_vcf2/400 L10 12.621 ok
+full/s_late2/400 A7 675.873 ok
+full/s_vcf18/400 H7 7.161 ok
+full/s_vcf10/400 J9 8.802 ok
+full/s_vcf6/400 N5 7.506 ok
+full/s_vcf13/400 L7 6.143 ok
+full/s_middle2/1500 D9 1898.511 ok
+full/s_vcf16/400 M8 6.099 ok
+full/s_vcf20/400 H7 21.24 ok
+full/s_win2/400 H8 3.303 win
+full/s_vcf3/400 F11 6.94 ok
+full/s_vcf8/400 G8 7.588 ok
+full/s_vcf9/1500 G8 9.136 ok
+full/s_late1/400 D5 681.577 ok
+full/s_vcf1/400 H4 8.302 ok
+full/s_vcf19/400 O11 7.246 ok
+full/s_middle1/400 G6 7.227 ok
+full/s_middle1/1500 G6 4.405 ok
+full/s_defense1/400 H8 680.896 ok
+full/s_vcf17/400 J10 7.052 ok
+full/s_vcf20/1500 H7 6.222 ok
+full/s_vcf11/400 C7 8.085 ok
+full/s_opening2/400 L10 673.392 ok
+full/s_vct1/400 H8 7.67 ok
+full/s_vct1/1500 H8 3.307 ok
+full/s_vcf5/400 L7 7.913 ok
+full/s_vcf15/400 G5 5.422 ok
+full/s_vcf9/400 G8 5.354 ok
+full/s_vcf7/400 G11 6.579 ok
+full/s_vcf12/400 E10 6.607 ok
+full/s_win1/400 H8 2.847 win
+full/s_defense2/400 H8 677.478 ok
+full/s_middle2/400 D9 678.608 ok
+full/s_vcf4/400 H8 7.163 ok
+fallback/r_vcf19/400 A4 11.959 ok
+fallback/r_opening1/400 H9 377.674 ok
+fallback/challenge67/400 K7 95.533 ok
+fallback/r_vcf20/400 N10 6.155 ok
+fallback/r_vcf3/400 E11 5.342 ok
+fallback/r_vcf14/400 E9 6.721 ok
+fallback/r_vcf6/400 N5 5.996 ok
+fallback/r_win2/400 H8 3.1 win
+fallback/r_vcf7/400 J11 5.888 ok
+fallback/challenge61/400 G9 58.473 ok
+fallback/challenge72/400 H9 138.347 ok
+fallback/challenge79/400 H10 15.011 ok
+fallback/r_vcf2/400 L10 6.202 ok
+fallback/r_vcf15/400 G5 4.439 ok
+fallback/r_vcf10/400 J9 15.417 ok
+fallback/r_vcf18/400 H7 4.583 ok
+fallback/r_late2/400 H11 383.55 ok
+fallback/r_vcf9/400 K4 5.762 ok
+fallback/challenge68/400 G6 375.551 ok
+fallback/r_late1/400 D5 378.27 ok
+fallback/r_vcf1/400 H4 5.956 ok
+fallback/r_vcf13/400 G6 33.165 ok
+fallback/r_middle1/400 K9 375.277 ok
+fallback/r_vcf16/400 M10 4.318 ok
+fallback/r_defense1/400 H8 3.299 ok
+fallback/r_vcf5/400 L6 4.888 ok
+fallback/challenge92/400 F9 236.849 ok
+fallback/r_vcf17/400 C14 4.81 ok
+fallback/r_vcf11/400 H12 192.347 ok
+fallback/r_opening2/400 L10 375.251 ok
+fallback/r_vct1/400 H8 5.225 ok
+fallback/r_vcf8/400 M2 5.546 ok
+fallback/challenge47/400 G6 305.901 ok
+fallback/r_vcf12/400 K15 117.178 ok
+fallback/r_win1/400 H8 3.133 win
+fallback/r_defense2/400 H8 3.268 ok
+fallback/r_middle2/400 G15 349.344 ok
+fallback/r_vcf4/400 D6 4.829 ok
+fallback/f_opening1/400 H9 340.977 ok
+fallback/f_vcf2/400 L10 6.713 ok
+fallback/f_vcf17/400 J10 7.761 ok
+fallback/f_win1/400 H8 3.474 win
+fallback/f_vcf3/400 E11 5.808 ok
+fallback/f_vcf14/400 E9 5.81 ok
+fallback/f_vcf15/400 G5 5.78 ok
+fallback/f_vcf6/400 N5 5.226 ok
+fallback/f_vcf12/400 E10 5.09 ok
+fallback/f_vcf16/400 M8 3.978 ok
+fallback/f_middle1/400 K9 5.612 ok
+fallback/f_late2/400 H11 379.282 ok
+fallback/f_vcf13/400 L7 5.752 ok
+fallback/f_vcf8/400 G8 5.404 ok
+fallback/f_vcf20/400 H7 5.066 ok
+fallback/f_defense1/400 H8 4.071 ok
+fallback/f_vcf11/400 C7 5.696 ok
+fallback/f_vcf4/400 H8 4.025 ok
+fallback/f_vcf19/400 O11 4.538 ok
+fallback/f_vct1/400 H8 3.757 ok
+fallback/f_defense2/400 H8 6.277 ok
+fallback/f_vcf5/400 L6 7.708 ok
+fallback/f_vcf9/400 G8 7.116 ok
+fallback/f_vcf7/400 J11 4.733 ok
+fallback/f_vcf1/400 H4 5.363 ok
+fallback/f_vcf10/400 J9 11.858 ok
+fallback/f_middle2/400 D9 362.062 ok
+fallback/f_late1/400 D5 380.891 ok
+fallback/f_opening2/400 L10 375.185 ok
+fallback/f_vcf18/400 H7 5.038 ok
+fallback/f_win2/400 H8 2.899 win
+fallback/s_opening1/400 K6 376.095 ok
+fallback/s_vcf2/400 L10 7.093 ok
+fallback/s_vcf17/400 J10 8.924 ok
+fallback/s_win1/400 H8 5.266 win
+fallback/s_vcf3/400 E11 5.649 ok
+fallback/s_vcf14/400 E9 6.187 ok
+fallback/s_vcf15/400 G5 4.862 ok
+fallback/s_vcf6/400 N5 5.161 ok
+fallback/s_vcf12/400 E10 5.146 ok
+fallback/s_vcf16/400 M8 4.795 ok
+fallback/s_middle1/400 K9 5.005 ok
+fallback/s_late2/400 M2 379.474 ok
+fallback/s_vcf13/400 L7 5.495 ok
+fallback/s_vcf8/400 L2 5.49 ok
+fallback/s_vcf20/400 H7 6.539 ok
+fallback/s_defense1/400 H8 3.984 ok
+fallback/s_vcf11/400 C7 6.705 ok
+fallback/s_vcf4/400 D6 4.234 ok
+fallback/s_vcf19/400 O11 4.51 ok
+fallback/s_vct1/400 H8 4.233 ok
+fallback/s_defense2/400 H8 4.388 ok
+fallback/s_vcf5/400 L6 5.775 ok
+fallback/s_vcf9/400 K4 5.306 ok
+fallback/s_vcf7/400 J11 4.68 ok
+fallback/s_vcf1/400 H4 5.303 ok
+fallback/s_vcf10/400 J9 15.164 ok
+fallback/s_middle2/400 D9 377.29 ok
+fallback/s_late1/400 D5 380.568 ok
+fallback/s_opening2/400 L10 375.139 ok
+fallback/s_vcf18/400 H7 5.337 ok
+fallback/s_win2/400 H8 2.985 win
+END positions Sat Jan  2 03:28:28 2027
+BEGIN clocks Sat Jan  2 03:28:28 2027
+r10/r_opening1 H9 10014.381
+r10/r_middle1 L4 10017.663
+r10/r_vcf9 F6 10004.239
+r28/r_opening1 H9 10043.179
+r28/r_middle1 L4 10046.38
+r28/r_vcf9 F6 10009.495
+avx/r_opening1 H9 10020.471
+avx/r_middle1 L4 10001.799
+avx/r_vcf9 G8 2653.977
+full/r_opening1 H9 11224.238
+full/r_middle1 H5 11216.067
+full/r_vcf9 G8 12.037
+f10/f_opening1 K6 10019.871
+f10/f_middle1 K9 10006.104
+f10/f_vcf9 F6 10006.067
+f18/f_opening1 H9 10030.838
+f18/f_middle1 K9 10019.647
+f18/f_vcf9 F6 10028.085
+avx/f_opening1 H9 10018.679
+avx/f_middle1 G6 10006.986
+avx/f_vcf9 G8 1165.93
+full/f_opening1 H9 11221.572
+full/f_middle1 G6 9.162
+full/f_vcf9 G8 8.975
+s10/s_opening1 K6 10006.539
+s10/s_middle1 K9 10022.637
+s10/s_vcf9 F6 10012.178
+s18/s_opening1 H9 10031.923
+s18/s_middle1 K9 10025.681
+s18/s_vcf9 F6 10017.671
+avx/s_opening1 H9 10009.844
+avx/s_middle1 G6 10004.209
+avx/s_vcf9 G8 2470.021
+full/s_opening1 H9 11231.644
+full/s_middle1 G6 9.487
+full/s_vcf9 G8 9.865
+END clocks Sat Jan  2 03:34:09 2027
+
+--- proofs.log ---
+challenge47 G6 not-found 0
+challenge67 K11 not-found 0
+challenge67 K7 not-found 0
+challenge72 H9 not-found 0
+challenge92 G9 not-found 0
+f_vcf16 M8 proved 203
+f_vcf5 L4 proved 194
+f_vcf6 M6 not-found 0
+f_vcf8 G8 proved 190
+r_vcf11 H12 not-found 0
+r_vcf13 G6 not-found 0
+r_vcf13 H8 not-found 0
+r_vcf16 M10 proved 203
+r_vcf19 E9 not-found 0
+r_vcf6 M6 not-found 0
+r_vcf8 G8 proved 190
+r_vct1 F9 not-found 0
+r_vct1 G10 not-found 0
+r_vct1 H11 not-found 0
+r_vct1 L6 not-found 0
+s_vcf16 M8 proved 203
+s_vcf5 L4 proved 194
+s_vcf6 M6 not-found 0
+s_vcf8 G8 proved 190
+s_vct1 H6 not-found 0
+
+--- formal.log ---
+BEGIN parallel Sat Jan  2 03:34:15 2027
+r10/avx/8/0/0 r_opening1 1345.258 2218676 344.404
+r10/avx/8/0/1 r_opening1 923.441 2137925 323.83
+r10/avx/8/1/1 r_middle1 988.001 1826848 313.393
+r10/avx/8/1/0 r_middle1 1308.464 1828375 324.127
+r10/avx/8/2/0 r_opening2 1331.842 2069095 333.741
+r10/avx/8/2/1 r_opening2 988.837 1944201 318.948
+r10/avx/8/3/1 r_middle2 991.044 1660279 330.24
+r10/avx/8/3/0 r_middle2 1283.372 1729350 317.78
+r10/avx/8/4/0 r_late1 1324.813 2263245 325.643
+r10/avx/8/4/1 r_late1 994.674 1804112 370.85
+r10/avx/8/5/1 r_late2 985.915 1654720 353.14
+r10/avx/8/5/0 r_late2 1334.641 1642568 338.427
+r10/avx/8/6/0 r_middle1 1312.184 1840534 312.647
+r10/avx/8/6/1 r_middle1 988.087 1805704 312.638
+r10/avx/8/7/1 r_opening1 997.45 2210956 342.589
+r10/avx/8/7/0 r_opening1 1330.594 2033684 335.099
+f18/avx/8/0/0 f_opening1 1976.117 2187404 1071.385
+f18/avx/8/0/1 f_opening1 989.989 2174916 754.089
+f18/avx/8/1/1 f_middle1 993.318 2168034 216.402
+f18/avx/8/1/0 f_middle1 1285.078 2100295 288.265
+f18/avx/8/2/0 f_opening2 2089.366 2232444 1194.15
+f18/avx/8/2/1 f_opening2 915.621 2142982 863.459
+f18/avx/8/3/1 f_middle2 987.635 1931595 819.869
+f18/avx/8/3/0 f_middle2 2128.373 1977624 1127.244
+f18/avx/8/4/0 f_late1 2007.465 3300816 1083.089
+f18/avx/8/4/1 f_late1 992.721 2233601 777.241
+f18/avx/8/5/1 f_late2 1010.74 1376448 1010.493
+f18/avx/8/5/0 f_late2 2128.829 1462989 1125.458
+f18/avx/8/6/0 f_middle1 1284.71 2091585 286.539
+f18/avx/8/6/1 f_middle1 987.299 2146321 270.481
+f18/avx/8/7/1 f_opening1 1079.24 2225021 1079.039
+f18/avx/8/7/0 f_opening1 2060.368 2142238 1070.514
+s18/avx/8/0/0 s_opening1 2079.03 2027484 1091.503
+s18/avx/8/0/1 s_opening1 994.443 2069431 752.175
+s18/avx/8/1/1 s_middle1 938.474 1848657 289.168
+s18/avx/8/1/0 s_middle1 1254.301 2006134 284.666
+s18/avx/8/2/0 s_opening2 2061.391 2343954 1171.15
+s18/avx/8/2/1 s_opening2 994.679 2293196 854.287
+s18/avx/8/3/1 s_middle2 1000.196 1765171 973.052
+s18/avx/8/3/0 s_middle2 2128.129 1767448 1136.541
+s18/avx/8/4/0 s_late1 2097.644 2370158 1104.431
+s18/avx/8/4/1 s_late1 990.198 2475500 767.797
+s18/avx/8/5/1 s_late2 997.554 1438022 955.228
+s18/avx/8/5/0 s_late2 2131.094 1455067 1134.654
+s18/avx/8/6/0 s_middle1 1276.876 1979550 283.451
+s18/avx/8/6/1 s_middle1 985.89 1899463 258.448
+s18/avx/8/7/1 s_opening1 1059.106 2085512 1058.84
+s18/avx/8/7/0 s_opening1 2033.436 2049919 1045.48
+END parallel Sat Jan  2 03:36:04 2027
+BEGIN product Sat Jan  2 03:36:04 2027
+full/r10/500/3/full r10 timeout 8 5.193
+full/r10/500/3/r10 r10 timeout 17 11.117
+full/r10/500/5/full r10 timeout 6 3.883
+full/r10/500/5/r10 r10 timeout 3 2.069
+full/r28/500/3/full r28 timeout 2 1.34
+full/r28/500/3/r28 r28 timeout 13 8.921
+full/r28/500/5/full r28 timeout 6 4.081
+full/r28/500/5/r28 r28 timeout 3 2.133
+full/f10/500/3/full f10 timeout 10 6.499
+full/f10/500/3/f10 f10 timeout 1 0.769
+full/f10/500/5/full f10 timeout 4 2.586
+full/f10/500/5/f10 f10 timeout 3 2.08
+full/f18/500/3/full f18 timeout 12 7.969
+full/f18/500/3/f18 f18 timeout 1 0.782
+full/f18/500/5/full f18 timeout 4 2.659
+full/f18/500/5/f18 f18 timeout 3 2.099
+full/s10/500/3/full full win 26 9.211
+full/s10/500/3/s10 s10 timeout 3 2.068
+full/s10/500/5/full s10 timeout 4 2.579
+full/s10/500/5/s10 s10 timeout 1 0.784
+full/s18/500/3/full s18 timeout 12 7.971
+full/s18/500/3/s18 s18 timeout 3 2.099
+full/s18/500/5/full s18 timeout 4 2.632
+full/s18/500/5/s18 s18 timeout 1 0.772
+END product Sat Jan  2 03:38:55 2027
+BEGIN matched Sat Jan  2 03:38:55 2027
+avx/r28/400V-3500/5/avx r28 win 41 46.081
+avx/r28/400V-3500/5/r28 avx win 29 29.34
+avx/f18/400V-3500/5/avx avx win 28 25.085
+avx/f18/400V-3500/5/f18 f18 win 64 111.026
+avx/s18/400V-3450/5/avx avx win 38 65.767
+avx/s18/400V-3450/5/s18 s18 win 94 159.864
+avx/r28/400V-3500/1/avx avx win 24 28.129
+avx/r28/400V-3500/1/r28 r28 win 70 91.508
+avx/f18/400V-2550/1/avx avx win 22 19.337
+avx/f18/400V-2550/1/f18 f18 win 56 58.095
+avx/s18/400V-1950/1/avx avx win 22 18.359
+avx/s18/400V-1950/1/s18 s18 win 28 22.972
+avx/r28/400V-3500/9/avx r28 win 79 151.301
+avx/r28/400V-3500/9/r28 avx win 79 171.932
+avx/f18/400V-2800/9/avx avx win 26 16.391
+avx/f18/400V-2800/9/f18 avx win 63 97.72
+avx/s18/400V-2100/9/avx avx win 26 17.994
+avx/s18/400V-2100/9/s18 avx illegal 192 295.602
+END matched Sat Jan  2 04:04:00 2027
+BEGIN human Sat Jan  2 04:04:00 2027
+avx/r10/500/3/avx avx win 20 8.58
+avx/r10/500/3/r10 r10 win 40 14.462
+avx/r10/500/5/avx r10 win 31 12.336
+avx/r10/500/5/r10 avx win 31 12.898
+avx/r28/500/3/avx avx win 16 5.758
+avx/r28/500/3/r28 r28 win 36 14.048
+avx/r28/500/5/avx r28 win 33 13.296
+avx/r28/500/5/r28 avx win 31 12.952
+avx/f10/500/3/avx avx win 22 7.085
+avx/f10/500/3/f10 f10 win 88 39.078
+avx/f10/500/5/avx avx win 26 9.198
+avx/f10/500/5/f10 f10 win 114 51.661
+avx/f18/500/3/avx avx illegal 15 6.486
+avx/f18/500/3/f18 f18 win 38 12.636
+avx/f18/500/5/avx avx win 30 10.402
+avx/f18/500/5/f18 avx win 35 13.126
+avx/s10/500/3/avx avx win 26 9.718
+avx/s10/500/3/s10 s10 win 82 34.475
+avx/s10/500/5/avx avx win 18 7.685
+avx/s10/500/5/s10 avx illegal 210 103.605
+avx/s18/500/3/avx avx win 18 6.215
+avx/s18/500/3/s18 s18 win 44 18.335
+avx/s18/500/5/avx avx win 54 24.431
+avx/s18/500/5/s18 s18 win 62 27.271
+avx/r10/1000/3/avx avx win 40 34.196
+avx/r10/1000/3/r10 r10 win 44 33.059
+avx/r28/1000/3/avx avx win 24 16.694
+avx/r28/1000/3/r28 r28 win 46 35.685
+avx/f10/1000/3/avx avx win 10 6.285
+avx/f10/1000/3/f10 f10 win 38 23.841
+avx/f18/1000/3/avx avx win 18 12.77
+avx/f18/1000/3/f18 f18 win 40 28.467
+avx/s10/1000/3/avx avx win 26 17.741
+avx/s10/1000/3/s10 s10 win 30 19.94
+avx/s18/1000/3/avx avx win 16 10.813
+avx/s18/1000/3/s18 s18 win 34 21.661
+avx/r10/2000/5/avx r10 win 41 55.172
+avx/r10/2000/5/r10 avx win 29 40.069
+avx/r28/2000/5/avx r28 win 81 104.276
+avx/r28/2000/5/r28 avx win 31 41.687
+avx/f10/2000/5/avx avx win 34 45.186
+avx/f10/2000/5/f10 avx win 93 166.052
+avx/f18/2000/5/avx avx win 26 36.695
+avx/f18/2000/5/f18 f18 win 66 111.48
+avx/s10/2000/5/avx avx win 24 35.243
+avx/s10/2000/5/s10 s10 win 70 120.129
+avx/s18/2000/5/avx avx illegal 31 48.09
+avx/s18/2000/5/s18 s18 win 68 114.326
+avx/r10/3000/1/avx avx win 24 46.836
+avx/r10/3000/1/r10 r10 win 42 76.181
+avx/r28/3000/1/avx avx win 24 44.766
+avx/r28/3000/1/r28 r28 win 64 146.092
+avx/f10/3000/1/avx avx win 8 15.057
+avx/f10/3000/1/f10 f10 win 46 100.061
+avx/f18/3000/1/avx avx win 16 30.265
+avx/f18/3000/1/f18 f18 win 36 75.444
+avx/s10/3000/1/avx avx win 26 43.811
+avx/s10/3000/1/s10 s10 win 84 206.251
+avx/s18/3000/1/avx avx illegal 13 27.802
+avx/s18/3000/1/s18 s18 win 32 62.314
+avx/r10/5000/3/avx avx win 24 66.376
+avx/r10/5000/3/r10 r10 win 36 103.889
+avx/r28/5000/3/avx avx win 20 57.628
+avx/r28/5000/3/r28 r28 win 42 130.458
+avx/f10/5000/3/avx avx win 14 40.098
+avx/f10/5000/3/f10 f10 win 46 132.662
+avx/f18/5000/3/avx avx illegal 17 51.874
+avx/f18/5000/3/f18 f18 win 32 92.925
+avx/s10/5000/3/avx avx win 10 31.21
+avx/s10/5000/3/s10 s10 win 32 97.074
+avx/s18/5000/3/avx avx win 20 61.509
+avx/s18/5000/3/s18 s18 win 40 119.398
+avx/r10/10000/0/r10 r10 win 42 238.163
+avx/r10/10000/0/avx avx win 22 132.216
+avx/r28/10000/0/r28 r28 win 40 240.569
+avx/r28/10000/0/avx avx win 24 133.865
+avx/f10/10000/0/f10 f10 win 30 186.126
+avx/f10/10000/0/avx avx win 24 130.296
+avx/f18/10000/0/f18 f18 win 34 198.023
+avx/f18/10000/0/avx avx win 18 100.769
+avx/s10/10000/0/s10 s10 win 36 216.997
+avx/s10/10000/0/avx avx win 18 101.14
+avx/s18/10000/0/s18 s18 win 34 212.305
+avx/s18/10000/0/avx avx win 16 93.63
+END human Sat Jan  2 05:39:58 2027
+
+--- desktop.log ---
+RuntimeError: Close other Banbu Desktop instances first
+
+--- wv.log ---
+False False 25 fallback 747
+False False 1 fallback 471
+False False 2 fallback 471
+False False 3 fallback 474
+False False 4 fallback 471
+False False 5 fallback 472
+False False 6 fallback 471
+True False 25 full 1136
+True False 1 full 772
+True False 2 full 773
+True False 3 full 772
+True False 4 full 772
+True False 5 full 770
+True False 6 full 774
+True True 25 full 1141
+True True 1 full 776
+True True 2 full 772
+True True 3 full 771
+True True 4 full 760
+True True 5 full 761
+True True 6 full 775
+
+--- returned.log ---
+BEGIN returned Sat Jan  2 05:40:21 2027
+full-return/r10/500/3/full-return full-return win 40 13.999
+full-return/r10/500/3/r10 r10 win 34 21.698
+full-return/r10/500/5/full-return r10 win 59 36.663
+full-return/r10/500/5/r10 full-return illegal 38 16.538
+full-return/r28/500/3/full-return full-return win 32 13.228
+full-return/r28/500/3/r28 r28 win 60 38.752
+full-return/r28/500/5/full-return r28 win 35 22.593
+full-return/r28/500/5/r28 full-return win 33 18.076
+full-return/f10/500/3/full-return full-return win 38 10.377
+full-return/f10/500/3/f10 f10 win 40 25.504
+full-return/f10/500/5/full-return full-return win 46 20.899
+full-return/f10/500/5/f10 f10 win 78 49.808
+full-return/f18/500/3/full-return full-return win 32 12.123
+full-return/f18/500/3/f18 f18 win 34 21.756
+full-return/f18/500/5/full-return full-return illegal 183 118.632
+full-return/f18/500/5/f18 f18 win 46 29.597
+playwright._impl._errors.Error: Page.goto: net::ERR_UNSAFE_PORT at http://127.0.0.1:1719/
+
+--- same-root.log ---
+r_opening2 K12 1423 J11 1443.17
+r_opening1 H9 1462 H9 1472.254
+r_middle1 L4 1463 H5 1477.119
+r_middle2 E10 1362 C8 1373.399
+r_late2 D12 1313 N1 1280.381
+r_late1 C6 1212 J9 1222.611
+f_middle1 K9 196 G6 212.354
+f_middle2 E10 992 C11 943.775
+f_opening1 K9 955 H9 964.023
+f_opening2 L10 1118 J11 1141.3
+f_late2 N1 1064 H11 1080.311
+f_late1 D5 1005 D5 1016.424
+s_opening2 L10 1052 J11 1070.386
+s_late1 D5 985 D5 993.987
+s_middle1 K9 195 G6 196.408
+s_opening1 K9 986 H9 1000.262
+s_middle2 E10 1090 B11 1104.025
+s_late2 H13 1075 G10 1088.361
+
+--- finish.log ---
+BEGIN returned Sat Jan  2 06:02:10 2027
+full-return/s10/500/3/full-return full-return win 38 12.134
+full-return/s10/500/3/s10 s10 win 62 39.61
+full-return/s10/500/5/full-return s10 win 41 26.068
+full-return/s10/500/5/s10 s10 win 48 30.594
+full-return/s18/500/3/full-return full-return win 30 10.338
+full-return/s18/500/3/s18 s18 win 34 21.814
+full-return/s18/500/5/full-return full-return win 40 19.072
+full-return/s18/500/5/s18 s18 win 44 28.321
+END returned Sat Jan  2 06:05:42 2027
+BEGIN precision Sat Jan  2 06:05:42 2027
+avx/r10/500/1/avx avx win 28 10.796
+avx/r10/500/1/r10 r10 win 60 26.528
+avx/r10/500/6/r10 avx illegal 216 104.702
+avx/r10/500/6/avx avx win 28 11.932
+avx/r10/500/15/avx avx win 16 6.984
+avx/r10/500/15/r10 r10 win 42 16.811
+avx/r10/500/17/avx avx win 28 11.345
+avx/r10/500/17/r10 r10 win 50 21.4
+avx/r10/500/22/r10 r10 win 56 22.546
+avx/r10/500/22/avx avx win 18 7.057
+avx/r28/500/1/avx avx win 24 8.866
+avx/r28/500/1/r28 r28 win 40 15.545
+avx/r28/500/6/r28 r28 win 58 24.628
+avx/r28/500/6/avx avx win 38 16.087
+avx/r28/500/15/avx avx win 22 8.777
+avx/r28/500/15/r28 r28 win 60 26.217
+avx/r28/500/17/avx avx win 20 7.933
+avx/r28/500/17/r28 r28 win 52 22.72
+avx/r28/500/22/r28 r28 win 44 18.912
+avx/r28/500/22/avx avx win 36 15.837
+avx/f10/500/1/avx avx win 16 5.9
+avx/f10/500/1/f10 f10 win 44 17.139
+avx/f10/500/6/f10 f10 win 74 32.198
+avx/f10/500/6/avx avx win 26 8.369
+avx/f10/500/15/avx avx win 16 6.305
+avx/f10/500/15/f10 f10 win 62 23.561
+avx/f10/500/17/avx avx win 20 7.11
+avx/f10/500/17/f10 f10 win 84 37.817
+avx/f10/500/22/f10 f10 win 104 46.066
+avx/f10/500/22/avx avx win 16 5.522
+avx/f18/500/1/avx avx win 12 4.265
+avx/f18/500/1/f18 f18 win 64 29.85
+avx/f18/500/6/f18 f18 win 26 9.437
+avx/f18/500/6/avx avx illegal 25 10.137
+avx/f18/500/15/avx avx win 18 6.398
+avx/f18/500/15/f18 f18 win 78 32.704
+avx/f18/500/17/avx avx win 28 11.036
+avx/f18/500/17/f18 f18 win 94 43.279
+avx/f18/500/22/f18 f18 win 114 53.565
+avx/f18/500/22/avx avx win 20 7.037
+avx/s10/500/1/avx avx win 10 4.023
+avx/s10/500/1/s10 avx illegal 218 105.87
+avx/s10/500/6/s10 s10 win 44 18.884
+avx/s10/500/6/avx avx win 18 6.997
+avx/s10/500/15/avx avx win 14 5.158
+avx/s10/500/15/s10 s10 win 92 41.257
+avx/s10/500/17/avx avx win 10 3.744
+avx/s10/500/17/s10 s10 win 90 41.762
+avx/s10/500/22/s10 s10 win 106 48.647
+avx/s10/500/22/avx avx win 24 8.453
+avx/s18/500/1/avx avx win 22 8.534
+avx/s18/500/1/s18 s18 win 110 51.572
+avx/s18/500/6/s18 s18 win 36 13.905
+avx/s18/500/6/avx avx win 20 8.321
+avx/s18/500/15/avx avx win 20 8.14
+avx/s18/500/15/s18 s18 win 76 33.87
+avx/s18/500/17/avx avx win 30 12.077
+avx/s18/500/17/s18 avx illegal 174 88.517
+avx/s18/500/22/s18 s18 win 30 11.975
+avx/s18/500/22/avx avx win 24 8.609
+END precision Sat Jan  2 06:31:42 2027

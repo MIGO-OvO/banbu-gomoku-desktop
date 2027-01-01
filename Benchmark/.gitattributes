@@ -2,3 +2,6 @@ results/*.csv text eol=lf
 results/*.json text eol=lf
 results/*.jsonl text eol=lf
 results/tuning/*.txt -text whitespace=cr-at-eol
+cross/results/*.csv text eol=lf
+cross/results/*.json text eol=lf
+cross/results/*.jsonl text eol=lf

@@ -1,0 +1,3952 @@
+{
+  "isolated": false,
+  "cores": 16,
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+  "shared": "undefined",
+  "samples": [
+    {
+      "installed": false,
+      "multi": false,
+      "index": 25,
+      "elapsed": 747,
+      "events": [
+        [
+          280.6000000014901,
+          0,
+          null
+        ],
+        [
+          671.7000000029802,
+          17059,
+          341180
+        ]
+      ],
+      "variant": "fallback",
+      "result": {
+        "move": {
+          "row": 4,
+          "col": 8
+        },
+        "score": -118,
+        "depth": 14,
+        "selDepth": 34,
+        "nodes": 205780,
+        "speed": 519646,
+        "elapsedMs": 498.70000000298023,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 4,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 9,
+            "player": "white"
+          }
+        ],
+        "winRate": 0.356635,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 4,
+              "col": 8
+            },
+            "pvIndex": -1,
+            "score": -118,
+            "winRate": 0.356635,
+            "nodes": 205780,
+            "depth": 14,
+            "principalVariation": [
+              {
+                "row": 4,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 9,
+                "player": "white"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": false,
+      "multi": false,
+      "index": 1,
+      "elapsed": 471.3999999985099,
+      "events": [
+        [
+          0.8999999985098839,
+          0,
+          null
+        ],
+        [
+          227.60000000149012,
+          14428,
+          515285
+        ]
+      ],
+      "variant": "fallback",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 10
+        },
+        "score": -112,
+        "depth": 13,
+        "selDepth": 24,
+        "nodes": 122658,
+        "speed": 540343,
+        "elapsedMs": 471.20000000298023,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 11,
+            "player": "white"
+          },
+          {
+            "row": 10,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 3,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 3,
+            "col": 10,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.363547,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 10
+            },
+            "pvIndex": -1,
+            "score": -112,
+            "winRate": 0.363547,
+            "nodes": 122658,
+            "depth": 13,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 11,
+                "player": "white"
+              },
+              {
+                "row": 10,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 3,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 3,
+                "col": 10,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": false,
+      "multi": false,
+      "index": 2,
+      "elapsed": 470.8999999985099,
+      "events": [
+        [
+          0.6999999955296516,
+          0,
+          null
+        ],
+        [
+          124.89999999850988,
+          40144,
+          542486
+        ]
+      ],
+      "variant": "fallback",
+      "result": {
+        "move": {
+          "row": 8,
+          "col": 6
+        },
+        "score": -90,
+        "depth": 14,
+        "selDepth": 21,
+        "nodes": 83260,
+        "speed": 533717,
+        "elapsedMs": 470.69999999552965,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 8,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 9,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 10,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 9,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.389361,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 8,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -90,
+            "winRate": 0.389361,
+            "nodes": 83260,
+            "depth": 14,
+            "principalVariation": [
+              {
+                "row": 8,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 9,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 10,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 9,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": false,
+      "multi": false,
+      "index": 3,
+      "elapsed": 474.09999999403954,
+      "events": [
+        [
+          5.899999998509884,
+          0,
+          null
+        ],
+        [
+          132.69999999552965,
+          4442,
+          444200
+        ]
+      ],
+      "variant": "fallback",
+      "result": {
+        "move": {
+          "row": 8,
+          "col": 9
+        },
+        "score": -79,
+        "depth": 13,
+        "selDepth": 19,
+        "nodes": 81297,
+        "speed": 556828,
+        "elapsedMs": 470.1000000014901,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 8,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 10,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 9,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 9,
+            "player": "white"
+          }
+        ],
+        "winRate": 0.402514,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 8,
+              "col": 9
+            },
+            "pvIndex": -1,
+            "score": -79,
+            "winRate": 0.402514,
+            "nodes": 81297,
+            "depth": 13,
+            "principalVariation": [
+              {
+                "row": 8,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 10,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 9,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 9,
+                "player": "white"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": false,
+      "multi": false,
+      "index": 4,
+      "elapsed": 470.80000000447035,
+      "events": [
+        [
+          0.6000000014901161,
+          0,
+          null
+        ],
+        [
+          122.39999999850988,
+          21563,
+          513404
+        ],
+        [
+          237.10000000149012,
+          65079,
+          533434
+        ]
+      ],
+      "variant": "fallback",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 9
+        },
+        "score": -121,
+        "depth": 14,
+        "selDepth": 26,
+        "nodes": 127888,
+        "speed": 539611,
+        "elapsedMs": 470.70000000298023,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 10,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 10,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 10,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 8,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.353201,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 9
+            },
+            "pvIndex": -1,
+            "score": -121,
+            "winRate": 0.353201,
+            "nodes": 127888,
+            "depth": 14,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 10,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 10,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 10,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 8,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": false,
+      "multi": false,
+      "index": 5,
+      "elapsed": 471.79999999701977,
+      "events": [
+        [
+          0.5,
+          0,
+          null
+        ],
+        [
+          342.19999999552965,
+          39868,
+          553722
+        ]
+      ],
+      "variant": "fallback",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 6
+        },
+        "score": -50,
+        "depth": 15,
+        "selDepth": 27,
+        "nodes": 188610,
+        "speed": 553108,
+        "elapsedMs": 471.6000000014901,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 8,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.437824,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -50,
+            "winRate": 0.437824,
+            "nodes": 188610,
+            "depth": 15,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 8,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": false,
+      "multi": false,
+      "index": 6,
+      "elapsed": 470.79999999701977,
+      "events": [
+        [
+          0.6000000014901161,
+          0,
+          null
+        ],
+        [
+          105.60000000149012,
+          40735,
+          529025
+        ]
+      ],
+      "variant": "fallback",
+      "result": {
+        "move": {
+          "row": 6,
+          "col": 6
+        },
+        "score": -93,
+        "depth": 16,
+        "selDepth": 18,
+        "nodes": 55979,
+        "speed": 533133,
+        "elapsedMs": 470.69999999552965,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 11,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 8,
+            "player": "white"
+          }
+        ],
+        "winRate": 0.3858,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 6,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -93,
+            "winRate": 0.3858,
+            "nodes": 55979,
+            "depth": 16,
+            "principalVariation": [
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 11,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 8,
+                "player": "white"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": false,
+      "index": 25,
+      "elapsed": 1136.2000000029802,
+      "events": [
+        [
+          513.3000000044703,
+          0,
+          null
+        ],
+        [
+          635.5,
+          5745,
+          66802
+        ],
+        [
+          876.8999999985099,
+          15226,
+          65068
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 8
+        },
+        "score": -305,
+        "depth": 16,
+        "selDepth": 14,
+        "nodes": 25258,
+        "speed": 67175,
+        "elapsedMs": 910.1000000014901,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 4,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 4,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 8,
+            "player": "white"
+          }
+        ],
+        "winRate": 0.178726,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 8
+            },
+            "pvIndex": -1,
+            "score": -305,
+            "winRate": 0.178726,
+            "nodes": 25258,
+            "depth": 16,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 4,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 4,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 8,
+                "player": "white"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": false,
+      "index": 1,
+      "elapsed": 772.3999999985099,
+      "events": [
+        [
+          3.899999998509884,
+          0,
+          null
+        ],
+        [
+          284.6000000014901,
+          1610,
+          107333
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 6
+        },
+        "score": -216,
+        "depth": 13,
+        "selDepth": 15,
+        "nodes": 23509,
+        "speed": 74631,
+        "elapsedMs": 772.1000000014901,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 10,
+            "col": 7,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.253506,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -216,
+            "winRate": 0.253506,
+            "nodes": 23509,
+            "depth": 13,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 10,
+                "col": 7,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": false,
+      "index": 2,
+      "elapsed": 773.1999999955297,
+      "events": [
+        [
+          2.399999998509884,
+          0,
+          null
+        ],
+        [
+          129,
+          1605,
+          89166
+        ],
+        [
+          246.79999999701977,
+          17175,
+          86306
+        ],
+        [
+          395.5,
+          26312,
+          82225
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 6,
+          "col": 6
+        },
+        "score": -249,
+        "depth": 17,
+        "selDepth": 16,
+        "nodes": 32817,
+        "speed": 83291,
+        "elapsedMs": 773,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 9,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 10,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 10,
+            "player": "white"
+          }
+        ],
+        "winRate": 0.223567,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 6,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -249,
+            "winRate": 0.223567,
+            "nodes": 32817,
+            "depth": 17,
+            "principalVariation": [
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 9,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 10,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 10,
+                "player": "white"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": false,
+      "index": 3,
+      "elapsed": 772.3999999985099,
+      "events": [
+        [
+          3.2999999970197678,
+          0,
+          null
+        ],
+        [
+          108.79999999701977,
+          1291,
+          117363
+        ],
+        [
+          216.19999999552965,
+          7956,
+          72990
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 8
+        },
+        "score": -14,
+        "depth": 14,
+        "selDepth": 14,
+        "nodes": 18698,
+        "speed": 82370,
+        "elapsedMs": 772.0999999940395,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 9,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 4,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 11,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 5,
+            "player": "white"
+          }
+        ],
+        "winRate": 0.482507,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 8
+            },
+            "pvIndex": -1,
+            "score": -14,
+            "winRate": 0.482507,
+            "nodes": 18698,
+            "depth": 14,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 9,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 4,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 11,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 5,
+                "player": "white"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": false,
+      "index": 4,
+      "elapsed": 772,
+      "events": [
+        [
+          2.7000000029802322,
+          0,
+          null
+        ],
+        [
+          148.10000000149012,
+          1477,
+          98466
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 6
+        },
+        "score": -214,
+        "depth": 14,
+        "selDepth": 13,
+        "nodes": 11938,
+        "speed": 69005,
+        "elapsedMs": 771.8999999985099,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 10,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 10,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 11,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 10,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.255403,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -214,
+            "winRate": 0.255403,
+            "nodes": 11938,
+            "depth": 14,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 10,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 10,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 11,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 10,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": false,
+      "index": 5,
+      "elapsed": 769.8000000044703,
+      "events": [
+        [
+          3.3000000044703484,
+          0,
+          null
+        ],
+        [
+          114,
+          6071,
+          77833
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 6,
+          "col": 6
+        },
+        "score": 92,
+        "depth": 17,
+        "selDepth": 13,
+        "nodes": 14662,
+        "speed": 74426,
+        "elapsedMs": 769.6000000014901,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 9,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 4,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.613014,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 6,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": 92,
+            "winRate": 0.613014,
+            "nodes": 14662,
+            "depth": 17,
+            "principalVariation": [
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 9,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 4,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": false,
+      "index": 6,
+      "elapsed": 774,
+      "events": [
+        [
+          2.100000001490116,
+          0,
+          null
+        ],
+        [
+          142.19999999552965,
+          2683,
+          72513
+        ],
+        [
+          262.6000000014901,
+          9740,
+          64078
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 6,
+          "col": 6
+        },
+        "score": -256,
+        "depth": 15,
+        "selDepth": 15,
+        "nodes": 18778,
+        "speed": 64529,
+        "elapsedMs": 773.7999999970198,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 3,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 3,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 2,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 8,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.21755,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 6,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -256,
+            "winRate": 0.21755,
+            "nodes": 18778,
+            "depth": 15,
+            "principalVariation": [
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 3,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 3,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 2,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 8,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": true,
+      "index": 25,
+      "elapsed": 1140.8999999985099,
+      "events": [
+        [
+          519.6999999955297,
+          0,
+          null
+        ],
+        [
+          641.1999999955297,
+          5745,
+          67588
+        ],
+        [
+          741.6000000014901,
+          15226,
+          64791
+        ],
+        [
+          883.1000000014901,
+          15226,
+          64791
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 8
+        },
+        "score": -305,
+        "depth": 16,
+        "selDepth": 14,
+        "nodes": 25258,
+        "speed": 66997,
+        "elapsedMs": 908.5,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 4,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 4,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 8,
+            "player": "white"
+          }
+        ],
+        "winRate": 0.178726,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 8
+            },
+            "pvIndex": -1,
+            "score": -305,
+            "winRate": 0.178726,
+            "nodes": 25258,
+            "depth": 16,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 4,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 4,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 8,
+                "player": "white"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": true,
+      "index": 1,
+      "elapsed": 775.6000000014901,
+      "events": [
+        [
+          3.600000001490116,
+          0,
+          null
+        ],
+        [
+          283.40000000596046,
+          1610,
+          107333
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 6
+        },
+        "score": -216,
+        "depth": 13,
+        "selDepth": 15,
+        "nodes": 23509,
+        "speed": 74869,
+        "elapsedMs": 775.5,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 5,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 10,
+            "col": 7,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.253506,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -216,
+            "winRate": 0.253506,
+            "nodes": 23509,
+            "depth": 13,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 5,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 10,
+                "col": 7,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": true,
+      "index": 2,
+      "elapsed": 772,
+      "events": [
+        [
+          2.7999999970197678,
+          0,
+          null
+        ],
+        [
+          131,
+          1605,
+          80250
+        ],
+        [
+          246.69999999552965,
+          17175,
+          85875
+        ],
+        [
+          396.29999999701977,
+          26312,
+          81968
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 6,
+          "col": 6
+        },
+        "score": -249,
+        "depth": 17,
+        "selDepth": 16,
+        "nodes": 32817,
+        "speed": 82871,
+        "elapsedMs": 771.7000000029802,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 9,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 10,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 10,
+            "player": "white"
+          }
+        ],
+        "winRate": 0.223567,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 6,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -249,
+            "winRate": 0.223567,
+            "nodes": 32817,
+            "depth": 17,
+            "principalVariation": [
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 9,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 10,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 10,
+                "player": "white"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": true,
+      "index": 3,
+      "elapsed": 770.6000000014901,
+      "events": [
+        [
+          3,
+          0,
+          null
+        ],
+        [
+          108.29999999701977,
+          1291,
+          129100
+        ],
+        [
+          217.60000000149012,
+          7956,
+          74355
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 8
+        },
+        "score": -14,
+        "depth": 14,
+        "selDepth": 14,
+        "nodes": 18698,
+        "speed": 82008,
+        "elapsedMs": 770.3999999985099,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 9,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 4,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 11,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 5,
+            "player": "white"
+          }
+        ],
+        "winRate": 0.482507,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 8
+            },
+            "pvIndex": -1,
+            "score": -14,
+            "winRate": 0.482507,
+            "nodes": 18698,
+            "depth": 14,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 9,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 4,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 11,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 5,
+                "player": "white"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": true,
+      "index": 4,
+      "elapsed": 760.5,
+      "events": [
+        [
+          2.7999999970197678,
+          0,
+          null
+        ],
+        [
+          147.19999999552965,
+          1477,
+          105500
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 7,
+          "col": 6
+        },
+        "score": -214,
+        "depth": 14,
+        "selDepth": 13,
+        "nodes": 11938,
+        "speed": 70223,
+        "elapsedMs": 760.2999999970198,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 7,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 10,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 10,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 11,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 10,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.255403,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 7,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -214,
+            "winRate": 0.255403,
+            "nodes": 11938,
+            "depth": 14,
+            "principalVariation": [
+              {
+                "row": 7,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 10,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 10,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 11,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 10,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": true,
+      "index": 5,
+      "elapsed": 760.7000000029802,
+      "events": [
+        [
+          2.7000000029802322,
+          0,
+          null
+        ],
+        [
+          111.70000000298023,
+          6071,
+          80946
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 6,
+          "col": 6
+        },
+        "score": 92,
+        "depth": 17,
+        "selDepth": 13,
+        "nodes": 14662,
+        "speed": 74050,
+        "elapsedMs": 760.6000000014901,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 9,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 7,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 9,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 7,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 8,
+            "col": 4,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.613014,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 6,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": 92,
+            "winRate": 0.613014,
+            "nodes": 14662,
+            "depth": 17,
+            "principalVariation": [
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 9,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 7,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 9,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 7,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 8,
+                "col": 4,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "installed": true,
+      "multi": true,
+      "index": 6,
+      "elapsed": 774.8000000044703,
+      "events": [
+        [
+          2.2000000029802322,
+          0,
+          null
+        ],
+        [
+          139.10000000149012,
+          2683,
+          74527
+        ],
+        [
+          259.30000000447035,
+          9740,
+          65810
+        ]
+      ],
+      "variant": "full",
+      "result": {
+        "move": {
+          "row": 6,
+          "col": 6
+        },
+        "score": -256,
+        "depth": 15,
+        "selDepth": 15,
+        "nodes": 18778,
+        "speed": 65201,
+        "elapsedMs": 774.6000000014901,
+        "illegalRejected": 0,
+        "reason": "rapfi",
+        "source": "rapfi",
+        "principalVariation": [
+          {
+            "row": 6,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 6,
+            "col": 8,
+            "player": "black"
+          },
+          {
+            "row": 7,
+            "col": 9,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 8,
+            "col": 6,
+            "player": "white"
+          },
+          {
+            "row": 5,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 5,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 9,
+            "player": "black"
+          },
+          {
+            "row": 4,
+            "col": 10,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 6,
+            "player": "black"
+          },
+          {
+            "row": 3,
+            "col": 5,
+            "player": "white"
+          },
+          {
+            "row": 3,
+            "col": 7,
+            "player": "black"
+          },
+          {
+            "row": 2,
+            "col": 8,
+            "player": "white"
+          },
+          {
+            "row": 4,
+            "col": 8,
+            "player": "black"
+          }
+        ],
+        "winRate": 0.21755,
+        "scoreAvailable": true,
+        "candidates": [
+          {
+            "move": {
+              "row": 6,
+              "col": 6
+            },
+            "pvIndex": -1,
+            "score": -256,
+            "winRate": 0.21755,
+            "nodes": 18778,
+            "depth": 15,
+            "principalVariation": [
+              {
+                "row": 6,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 6,
+                "col": 8,
+                "player": "black"
+              },
+              {
+                "row": 7,
+                "col": 9,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 8,
+                "col": 6,
+                "player": "white"
+              },
+              {
+                "row": 5,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 5,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 9,
+                "player": "black"
+              },
+              {
+                "row": 4,
+                "col": 10,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 6,
+                "player": "black"
+              },
+              {
+                "row": 3,
+                "col": 5,
+                "player": "white"
+              },
+              {
+                "row": 3,
+                "col": 7,
+                "player": "black"
+              },
+              {
+                "row": 2,
+                "col": 8,
+                "player": "white"
+              },
+              {
+                "row": 4,
+                "col": 8,
+                "player": "black"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "host": "isolated profile, WinForms WebView2, project Worker"
+}
