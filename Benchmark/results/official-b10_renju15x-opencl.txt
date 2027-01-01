@@ -1,0 +1,120 @@
+.\src-tauri\resources\engines\katago\opencl\katago-opencl.exe benchmark -sgf .\Benchmark\opening.sgf -config .\src-tauri\config\kata_desktop.cfg -model .\src-tauri\resources\engines\katago\models\b10_renju15x.bin.gz -override-config defaultBoardSize=15,homeDataDir=./.cache/bench/home,nnCacheSizePowerOfTwo=18,ponderingEnabled=false,nnRandomize=false -v 256 -t 2,4,8,12,16,24 -n 4
+2027-01-02 01:41:42+0800: Running with following config:
+VCNRule = NOVC
+allowResignation = false
+analysisPVLen = 15
+basicRule = RENJU
+chosenMoveTemperature = 0.0
+chosenMoveTemperatureEarly = 0.5
+cpuctExploration = 1.0
+cpuctExplorationBase = 500
+cpuctExplorationLog = 0.4
+defaultBoardSize = 15
+firstPassWin = false
+homeDataDir = ./.cache/bench/home
+lagBuffer = 0.05
+logAllGTPCommunication = false
+logDir = gtp_logs
+logSearchInfo = false
+logToStderr = false
+maxTime = 3600
+maxTimePondering = 120
+nnCacheSizePowerOfTwo = 18
+nnMaxBatchSize = 64
+nnMutexPoolSizePowerOfTwo = 16
+nnPolicyTemperature = 1.1
+nnRandomize = false
+noResultUtilityForWhite = 0.0
+noResultUtilityReduce = 0.3
+numNNServerThreadsPerModel = 1
+numSearchThreads = 16
+playoutDoublingAdvantage = 0.0
+ponderingEnabled = false
+reportAnalysisWinratesAs = SIDETOMOVE
+resignConsecTurns = 3
+resignThreshold = -0.90
+searchFactorWhenWinning = 1.0
+searchFactorWhenWinningThreshold = 1.0
+subtreeValueBiasFactor = 0.0
+
+2027-01-02 01:41:42+0800: Loading model and initializing benchmark...
+WARNING: Your nnMaxBatchSize is hardcoded to 64, ignoring it and assuming it is >= threads, for this benchmark.
+2027-01-02 01:41:42+0800: nnRandSeed0 = 829153147391146878
+2027-01-02 01:41:42+0800: After dedups: nnModelFile0 = .\src-tauri\resources\engines\katago\models\b10_renju15x.bin.gz useFP16 auto useNHWC auto
+2027-01-02 01:41:42+0800: Initializing neural net buffer to be size 15 * 15 exactly
+2027-01-02 01:41:42+0800: Found OpenCL Platform 0: AMD Accelerated Parallel Processing (Advanced Micro Devices, Inc.) (OpenCL 2.1 AMD-APP (3686.0))
+2027-01-02 01:41:42+0800: Found 1 device(s) on platform 0 with type CPU or GPU or Accelerator
+2027-01-02 01:41:42+0800: Found OpenCL Device 0: gfx1201 (Advanced Micro Devices, Inc.) (score 11000200)
+2027-01-02 01:41:42+0800: Creating context for OpenCL Platform: AMD Accelerated Parallel Processing (Advanced Micro Devices, Inc.) (OpenCL 2.1 AMD-APP (3686.0))
+2027-01-02 01:41:42+0800: Using OpenCL Device 0: gfx1201 (Advanced Micro Devices, Inc.) OpenCL 2.0 AMD-APP (3686.0) (Extensions: cl_khr_fp64 cl_khr_global_int32_base_atomics cl_khr_global_int32_extended_atomics cl_khr_local_int32_base_atomics cl_khr_local_int32_extended_atomics cl_khr_int64_base_atomics cl_khr_int64_extended_atomics cl_khr_3d_image_writes cl_khr_byte_addressable_store cl_khr_fp16 cl_khr_gl_sharing cl_amd_device_attribute_query cl_amd_media_ops cl_amd_media_ops2 cl_khr_d3d10_sharing cl_khr_d3d11_sharing cl_khr_dx9_media_sharing cl_khr_image2d_from_buffer cl_khr_subgroups cl_khr_gl_event cl_khr_depth_images cl_khr_mipmap_image cl_khr_mipmap_image_writes cl_amd_copy_buffer_p2p cl_amd_planar_yuv)
+2027-01-02 01:41:42+0800: Loaded tuning parameters from: ./.cache/bench/home/opencltuning/tune11_gpugfx1201_x20_y20_c128_mv102.txt
+2027-01-02 01:41:46+0800: OpenCL backend thread 0: Model version 102
+2027-01-02 01:41:46+0800: OpenCL backend thread 0: Model name: gom_distill-b10c128nbt_renjudistill-s15133669376-d64774941
+2027-01-02 01:41:46+0800: OpenCL backend thread 0: FP16Storage true FP16Compute true FP16TensorCores false FP16TensorCoresFor1x1 false
+
+2027-01-02 01:41:47+0800: Loaded config .\src-tauri\config\kata_desktop.cfg and/or command-line and query overrides
+2027-01-02 01:41:47+0800: Loaded model .\src-tauri\resources\engines\katago\models\b10_renju15x.bin.gz
+
+Testing using 256 visits.
+
+You are currently using the OpenCL version of KataGo.
+If you have a strong GPU capable of FP16 tensor cores (e.g. RTX2080), using the Cuda version of KataGo instead may give a mild performance boost.
+
+Your GTP config is currently set to use numSearchThreads = 16
+Testing different numbers of threads (board size 15x15):
+
+numSearchThreads =  2: 0 / 4 positions, visits/s = -nan(ind) (0.0 secs)
+numSearchThreads =  2: 1 / 4 positions, visits/s = 279.04 (0.9 secs)
+numSearchThreads =  2: 2 / 4 positions, visits/s = 313.41 (1.6 secs)
+numSearchThreads =  2: 3 / 4 positions, visits/s = 333.48 (2.3 secs)
+numSearchThreads =  2: 4 / 4 positions, visits/s = 348.24 nnEvals/s = 332.32 nnBatches/s = 331.30 avgBatchSize = 1.00 (3.0 secs) (EloDiff baseline)
+
+numSearchThreads =  4: 0 / 4 positions, visits/s = -nan(ind) (0.0 secs)
+numSearchThreads =  4: 1 / 4 positions, visits/s = 721.45 (0.4 secs)
+numSearchThreads =  4: 2 / 4 positions, visits/s = 721.45 (0.7 secs)
+numSearchThreads =  4: 3 / 4 positions, visits/s = 720.78 (1.1 secs)
+numSearchThreads =  4: 4 / 4 positions, visits/s = 713.01 nnEvals/s = 692.36 nnBatches/s = 348.25 avgBatchSize = 1.99 (1.5 secs) (EloDiff +256)
+
+numSearchThreads =  8: 0 / 4 positions, visits/s = -nan(ind) (0.0 secs)
+numSearchThreads =  8: 1 / 4 positions, visits/s = 984.96 (0.3 secs)
+numSearchThreads =  8: 2 / 4 positions, visits/s = 1050.00 (0.5 secs)
+numSearchThreads =  8: 3 / 4 positions, visits/s = 1070.75 (0.7 secs)
+numSearchThreads =  8: 4 / 4 positions, visits/s = 1083.59 nnEvals/s = 1100.10 nnBatches/s = 278.64 avgBatchSize = 3.95 (1.0 secs) (EloDiff +401)
+
+numSearchThreads = 12: 0 / 4 positions, visits/s = -nan(ind) (0.0 secs)
+numSearchThreads = 12: 1 / 4 positions, visits/s = 1561.40 (0.2 secs)
+numSearchThreads = 12: 2 / 4 positions, visits/s = 1487.47 (0.4 secs)
+numSearchThreads = 12: 3 / 4 positions, visits/s = 1502.82 (0.5 secs)
+numSearchThreads = 12: 4 / 4 positions, visits/s = 1507.82 nnEvals/s = 1557.61 nnBatches/s = 263.16 avgBatchSize = 5.92 (0.7 secs) (EloDiff +517)
+
+numSearchThreads = 16: 0 / 4 positions, visits/s = -nan(ind) (0.0 secs)
+numSearchThreads = 16: 1 / 4 positions, visits/s = 1713.38 (0.2 secs)
+numSearchThreads = 16: 2 / 4 positions, visits/s = 1801.35 (0.3 secs)
+numSearchThreads = 16: 3 / 4 positions, visits/s = 1895.73 (0.4 secs)
+numSearchThreads = 16: 4 / 4 positions, visits/s = 1896.98 nnEvals/s = 1998.22 nnBatches/s = 255.77 avgBatchSize = 7.81 (0.6 secs) (EloDiff +598)
+
+numSearchThreads = 24: 0 / 4 positions, visits/s = -nan(ind) (0.0 secs)
+numSearchThreads = 24: 1 / 4 positions, visits/s = 2522.94 (0.1 secs)
+numSearchThreads = 24: 2 / 4 positions, visits/s = 2341.88 (0.2 secs)
+numSearchThreads = 24: 3 / 4 positions, visits/s = 2289.69 (0.4 secs)
+numSearchThreads = 24: 4 / 4 positions, visits/s = 2266.53 nnEvals/s = 2464.88 nnBatches/s = 214.88 avgBatchSize = 11.47 (0.5 secs) (EloDiff +655)
+
+
+Based on some test data, each speed doubling gains perhaps ~250 Elo by searching deeper.
+Based on some test data, each thread costs perhaps 7 Elo if using 800 visits, and 2 Elo if using 5000 visits (by making MCTS worse).
+So APPROXIMATELY based on this benchmark, if you intend to do a 5 second search:
+numSearchThreads =  2: (baseline)
+numSearchThreads =  4:  +256 Elo
+numSearchThreads =  8:  +401 Elo
+numSearchThreads = 12:  +517 Elo
+numSearchThreads = 16:  +598 Elo
+numSearchThreads = 24:  +655 Elo (recommended)
+
+If you care about performance, you may want to edit numSearchThreads in .\src-tauri\config\kata_desktop.cfg and/or command-line and query overrides based on the above results!
+WARNING: Your nnMaxBatchSize is hardcoded to 64, recommend deleting it and using the default (which this benchmark assumes)
+If you intend to do much longer searches, configure the seconds per game move you expect with the '-time' flag and benchmark again.
+If you intend to do short or fixed-visit searches, use lower numSearchThreads for better strength, high threads will weaken strength.
+If interested see also other notes about performance and mem usage in the top of .\src-tauri\config\kata_desktop.cfg and/or command-line and query overrides
+
+2027-01-02 01:41:54+0800: GPU -1 finishing, processed 6471 rows 2192 batches
+exit 0 wall_s 12.547

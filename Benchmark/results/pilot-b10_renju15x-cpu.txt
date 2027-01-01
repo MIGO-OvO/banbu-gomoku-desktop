@@ -1,0 +1,83 @@
+.\src-tauri\resources\engines\katago\cpu\katago-cpu.exe benchmark -config .\src-tauri\config\kata_desktop.cfg -model .\src-tauri\resources\engines\katago\models\b10_renju15x.bin.gz -override-config defaultBoardSize=15,homeDataDir=./.cache/bench/home,nnCacheSizePowerOfTwo=18,ponderingEnabled=false,nnRandomize=false -v 128 -t 4,12 -n 2 -boardsize 15
+2027-01-02 01:41:17+0800: Running with following config:
+VCNRule = NOVC
+allowResignation = false
+analysisPVLen = 15
+basicRule = RENJU
+chosenMoveTemperature = 0.0
+chosenMoveTemperatureEarly = 0.5
+cpuctExploration = 1.0
+cpuctExplorationBase = 500
+cpuctExplorationLog = 0.4
+defaultBoardSize = 15
+firstPassWin = false
+homeDataDir = ./.cache/bench/home
+lagBuffer = 0.05
+logAllGTPCommunication = false
+logDir = gtp_logs
+logSearchInfo = false
+logToStderr = false
+maxTime = 3600
+maxTimePondering = 120
+nnCacheSizePowerOfTwo = 18
+nnMaxBatchSize = 64
+nnMutexPoolSizePowerOfTwo = 16
+nnPolicyTemperature = 1.1
+nnRandomize = false
+noResultUtilityForWhite = 0.0
+noResultUtilityReduce = 0.3
+numNNServerThreadsPerModel = 1
+numSearchThreads = 16
+playoutDoublingAdvantage = 0.0
+ponderingEnabled = false
+reportAnalysisWinratesAs = SIDETOMOVE
+resignConsecTurns = 3
+resignThreshold = -0.90
+searchFactorWhenWinning = 1.0
+searchFactorWhenWinningThreshold = 1.0
+subtreeValueBiasFactor = 0.0
+
+2027-01-02 01:41:17+0800: Loading model and initializing benchmark...
+2027-01-02 01:41:17+0800: Testing with default positions for board size: 15
+WARNING: Your nnMaxBatchSize is hardcoded to 64, ignoring it and assuming it is >= threads, for this benchmark.
+2027-01-02 01:41:17+0800: nnRandSeed0 = 2875445764725827361
+2027-01-02 01:41:17+0800: After dedups: nnModelFile0 = .\src-tauri\resources\engines\katago\models\b10_renju15x.bin.gz useFP16 auto useNHWC auto
+2027-01-02 01:41:17+0800: Initializing neural net buffer to be size 15 * 15 exactly
+2027-01-02 01:41:17+0800: Eigen (CPU) backend thread 0: Model version 102
+2027-01-02 01:41:17+0800: Eigen (CPU) backend thread 0: Model name: gom_distill-b10c128nbt_renjudistill-s15133669376-d64774941
+2027-01-02 01:41:17+0800: Eigen (CPU) backend thread 1: Model version 102
+2027-01-02 01:41:17+0800: Eigen (CPU) backend thread 1: Model name: gom_distill-b10c128nbt_renjudistill-s15133669376-d64774941
+
+2027-01-02 01:41:18+0800: Loaded config .\src-tauri\config\kata_desktop.cfg and/or command-line and query overrides
+2027-01-02 01:41:18+0800: Loaded model .\src-tauri\resources\engines\katago\models\b10_renju15x.bin.gz
+
+Testing using 128 visits.
+
+You are currently using the Eigen (CPU) version of KataGo. Due to having no GPU, it may be slow.
+
+Your GTP config is currently set to use numSearchThreads = 16
+Testing different numbers of threads (board size 15x15):
+
+numSearchThreads =  4: 0 / 2 positions, visits/s = -nan(ind) (0.0 secs)
+HASH: 57D30940AB075900B96A5405DA4B3AC9
+   A B C D E F G H J K L M N O P
+15 . . . O . . . . . . . . . . .
+14 . . . . O X . . . . . . . . .
+13 . . O O X . X . . . . X O . .
+12 . . O X X . . O . . . X O . .
+11 . . O . . . . . X . . X . . .
+10 . . X X . . O O X . . X O O .
+ 9 . . . . . . . X O . O X O X O
+ 8 . . . . . . O X O . O O O X .
+ 7 . X X . X X X X O . X O . X .
+ 6 . O O X . O X O . O X . X . .
+ 5 . . . . . X O . . . X X X . X
+ 4 . . O O X . O O O O X O O X .
+ 3 . . O X X X O X X X O O O X O
+ 2 . O X . X O X . X . . O X O O
+ 1 . . O . . . . . . . . O X X O
+
+
+SGF Illegal move 105 for X: N1
+Uncaught exception: Illegal move in SGF
+exit 1 wall_s 0.578

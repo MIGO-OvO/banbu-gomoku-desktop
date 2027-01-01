@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "status": "research-only",
+  "baselineCommit": "b12b7e3ccb46ef0b6d4c2dfee06b6a2ff3e464d3",
+  "boardSize": 15,
+  "hardware": {
+    "cpu": "Ryzen 7 5700X3D",
+    "gpu": "Radeon RX 9070 XT",
+    "ramGiB": 32
+  },
+  "engine": {
+    "backend": "opencl",
+    "numSearchThreads": 16,
+    "nnMaxBatchSize": 16,
+    "nnCacheSizePowerOfTwo": 18,
+    "numNNServerThreadsPerModel": 1,
+    "ponderingEnabled": false,
+    "nnRandomize": false,
+    "chosenMoveTemperatureEarly": 0,
+    "openclUseFP16": "auto"
+  },
+  "modelsByProfile": {
+    "own": {
+      "renju": "b10_renju15x.bin.gz",
+      "freestyle": "b10_freestyle15x.bin.gz",
+      "standard": "b10_standard15x.bin.gz"
+    },
+    "zz": {
+      "renju": "zhizi_renju28b_s1600.bin.gz",
+      "freestyle": "tworule_20x_b18.bin.gz",
+      "standard": "tworule_20x_b18.bin.gz"
+    }
+  },
+  "tiers": [
+    {
+      "name": "极速",
+      "profile": "own",
+      "budget": {
+        "maxTime": 0.1
+      },
+      "source": [
+        "strength"
+      ],
+      "coverage": "all"
+    },
+    {
+      "name": "流畅",
+      "profile": "own",
+      "budget": {
+        "maxVisits": 400
+      },
+      "source": [
+        "strength",
+        "policy"
+      ],
+      "coverage": "all"
+    },
+    {
+      "name": "均衡",
+      "profile": "own",
+      "budget": {
+        "maxTime": 0.4
+      },
+      "source": [
+        "strength",
+        "policy"
+      ],
+      "coverage": "all"
+    },
+    {
+      "name": "高强",
+      "profile": "zz",
+      "budget": {
+        "maxTime": 3
+      },
+      "source": [
+        "deep"
+      ],
+      "coverage": "renju-5"
+    },
+    {
+      "name": "深度",
+      "profile": "zz",
+      "budget": {
+        "maxTime": 10
+      },
+      "source": [
+        "deep"
+      ],
+      "coverage": "renju-1"
+    },
+    {
+      "name": "极限",
+      "profile": "zz",
+      "budget": {
+        "maxTime": 30
+      },
+      "source": [
+        "deep"
+      ],
+      "coverage": "renju-1"
+    }
+  ],
+  "timeUnit": "seconds",
+  "budgetSemantics": "single-active-limit",
+  "coverageNotes": {
+    "all": "三种规则各 31 个局面。policy 仅覆盖连珠。",
+    "renju-5": "连珠 5 个局面。自由、标准为待验证建议。",
+    "renju-1": "连珠 1 个中局。自由、标准为待验证建议。"
+  },
+  "cpuCandidate": {
+    "backend": "cpu",
+    "profile": "own",
+    "numSearchThreads": 8,
+    "numEigenThreadsPerModel": 8,
+    "nnCacheSizePowerOfTwo": 18,
+    "ponderingEnabled": false,
+    "budget": {
+      "maxTime": 0.5
+    },
+    "coverage": "renju-speed-only"
+  },
+  "adaptiveExperiment": {
+    "enabled": false,
+    "streamIntervalCs": 5,
+    "minMs": 150,
+    "maxMs": 400,
+    "consecutiveFrames": 2,
+    "topK": 5,
+    "minTopKVisits": 20,
+    "minLeaderShare": 0.65,
+    "maxAbsoluteWinrateDelta": 0.03
+  }
+}

@@ -1,0 +1,3 @@
+.\src-tauri\resources\engines\katago\cpu\katago-cpu.exe benchmark -sgf .\Benchmark\opening.sgf -config .\src-tauri\config\kata_desktop.cfg -model .\src-tauri\resources\engines\katago\models\b10_renju15x.bin.gz -override-config defaultBoardSize=15,homeDataDir=./.cache/bench/home,nnCacheSizePowerOfTwo=18,ponderingEnabled=false,nnRandomize=false -v 256 -t 2,4,8,12,16,24 -n 4 -boardsize 15
+Uncaught exception: Cannot specify both -sgf and -boardsize at the same time
+exit 1 wall_s 0.031

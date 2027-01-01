@@ -1,0 +1,4 @@
+﻿file,readyMs,initial,switched,infoMs,candidateMs,resumeMs,switchMs,pauseMs,errors,roundTrips,writeP50,rttP50,rttP95,changeMs,observedStopAckMs,rafN,rafP50,rafP95,rafP99,infoN,infoP50,infoP95,infoP99,domN,domP50,domP95,domP99
+desktop-2.json,1089.77,zz,own,8465.2,8471.4,126.0,5680.1,31.8,0,30,1.2,0.7,1.155,169.8,27.0,1885,6.3,6.3,12.5,110,108.5,117.36,119.384,19,601.65,608.265,615.813
+desktop-3.json,1075.17,zz,own,7963.9,7969.9,125.2,5734.5,31.8,0,30,1.2,0.8,1.155,170.3,42.5,1885,6.3,6.4,12.5,110,108.9,111.16,114.024,19,601.85,607.36,611.712
+desktop.json,1069.03,zz,own,8241.7,8247.9,125.2,5854.7,31.5,0,0,,,,184.9,50.9,1890,6.3,6.3,12.5,110,108.7,110.86,118.984,18,601.5,731.94,1115.748

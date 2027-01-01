@@ -1,0 +1,192 @@
+.\src-tauri\resources\engines\katago\opencl\katago-opencl.exe benchmark -config .\src-tauri\config\kata_desktop.cfg -model .\src-tauri\resources\engines\katago\models\b10_renju15x.bin.gz -override-config defaultBoardSize=15,homeDataDir=./.cache/bench/home,nnCacheSizePowerOfTwo=18,ponderingEnabled=false,nnRandomize=false -v 128 -t 4,12 -n 2 -boardsize 15
+2027-01-02 01:39:20+0800: Running with following config:
+VCNRule = NOVC
+allowResignation = false
+analysisPVLen = 15
+basicRule = RENJU
+chosenMoveTemperature = 0.0
+chosenMoveTemperatureEarly = 0.5
+cpuctExploration = 1.0
+cpuctExplorationBase = 500
+cpuctExplorationLog = 0.4
+defaultBoardSize = 15
+firstPassWin = false
+homeDataDir = ./.cache/bench/home
+lagBuffer = 0.05
+logAllGTPCommunication = false
+logDir = gtp_logs
+logSearchInfo = false
+logToStderr = false
+maxTime = 3600
+maxTimePondering = 120
+nnCacheSizePowerOfTwo = 18
+nnMaxBatchSize = 64
+nnMutexPoolSizePowerOfTwo = 16
+nnPolicyTemperature = 1.1
+nnRandomize = false
+noResultUtilityForWhite = 0.0
+noResultUtilityReduce = 0.3
+numNNServerThreadsPerModel = 1
+numSearchThreads = 16
+playoutDoublingAdvantage = 0.0
+ponderingEnabled = false
+reportAnalysisWinratesAs = SIDETOMOVE
+resignConsecTurns = 3
+resignThreshold = -0.90
+searchFactorWhenWinning = 1.0
+searchFactorWhenWinningThreshold = 1.0
+subtreeValueBiasFactor = 0.0
+
+2027-01-02 01:39:20+0800: Loading model and initializing benchmark...
+2027-01-02 01:39:20+0800: Testing with default positions for board size: 15
+WARNING: Your nnMaxBatchSize is hardcoded to 64, ignoring it and assuming it is >= threads, for this benchmark.
+2027-01-02 01:39:20+0800: nnRandSeed0 = 17840587782192489776
+2027-01-02 01:39:20+0800: After dedups: nnModelFile0 = .\src-tauri\resources\engines\katago\models\b10_renju15x.bin.gz useFP16 auto useNHWC auto
+2027-01-02 01:39:20+0800: Initializing neural net buffer to be size 15 * 15 exactly
+2027-01-02 01:39:20+0800: Found OpenCL Platform 0: AMD Accelerated Parallel Processing (Advanced Micro Devices, Inc.) (OpenCL 2.1 AMD-APP (3686.0))
+2027-01-02 01:39:20+0800: Found 1 device(s) on platform 0 with type CPU or GPU or Accelerator
+2027-01-02 01:39:20+0800: Found OpenCL Device 0: gfx1201 (Advanced Micro Devices, Inc.) (score 11000200)
+2027-01-02 01:39:20+0800: Creating context for OpenCL Platform: AMD Accelerated Parallel Processing (Advanced Micro Devices, Inc.) (OpenCL 2.1 AMD-APP (3686.0))
+2027-01-02 01:39:21+0800: Using OpenCL Device 0: gfx1201 (Advanced Micro Devices, Inc.) OpenCL 2.0 AMD-APP (3686.0) (Extensions: cl_khr_fp64 cl_khr_global_int32_base_atomics cl_khr_global_int32_extended_atomics cl_khr_local_int32_base_atomics cl_khr_local_int32_extended_atomics cl_khr_int64_base_atomics cl_khr_int64_extended_atomics cl_khr_3d_image_writes cl_khr_byte_addressable_store cl_khr_fp16 cl_khr_gl_sharing cl_amd_device_attribute_query cl_amd_media_ops cl_amd_media_ops2 cl_khr_d3d10_sharing cl_khr_d3d11_sharing cl_khr_dx9_media_sharing cl_khr_image2d_from_buffer cl_khr_subgroups cl_khr_gl_event cl_khr_depth_images cl_khr_mipmap_image cl_khr_mipmap_image_writes cl_amd_copy_buffer_p2p cl_amd_planar_yuv)
+2027-01-02 01:39:21+0800: No existing tuning parameters found or parseable or valid at: ./.cache/bench/home/opencltuning/tune11_gpugfx1201_x20_y20_c128_mv102.txt
+2027-01-02 01:39:21+0800: Performing autotuning
+2027-01-02 01:39:21+0800: *** On some systems, this may take several minutes, please be patient ***
+2027-01-02 01:39:21+0800: Found OpenCL Platform 0: AMD Accelerated Parallel Processing (Advanced Micro Devices, Inc.) (OpenCL 2.1 AMD-APP (3686.0))
+2027-01-02 01:39:21+0800: Found 1 device(s) on platform 0 with type CPU or GPU or Accelerator
+2027-01-02 01:39:21+0800: Found OpenCL Device 0: gfx1201 (Advanced Micro Devices, Inc.) (score 11000200)
+2027-01-02 01:39:21+0800: Creating context for OpenCL Platform: AMD Accelerated Parallel Processing (Advanced Micro Devices, Inc.) (OpenCL 2.1 AMD-APP (3686.0))
+2027-01-02 01:39:21+0800: Using OpenCL Device 0: gfx1201 (Advanced Micro Devices, Inc.) OpenCL 2.0 AMD-APP (3686.0) (Extensions: cl_khr_fp64 cl_khr_global_int32_base_atomics cl_khr_global_int32_extended_atomics cl_khr_local_int32_base_atomics cl_khr_local_int32_extended_atomics cl_khr_int64_base_atomics cl_khr_int64_extended_atomics cl_khr_3d_image_writes cl_khr_byte_addressable_store cl_khr_fp16 cl_khr_gl_sharing cl_amd_device_attribute_query cl_amd_media_ops cl_amd_media_ops2 cl_khr_d3d10_sharing cl_khr_d3d11_sharing cl_khr_dx9_media_sharing cl_khr_image2d_from_buffer cl_khr_subgroups cl_khr_gl_event cl_khr_depth_images cl_khr_mipmap_image cl_khr_mipmap_image_writes cl_amd_copy_buffer_p2p cl_amd_planar_yuv)
+Beginning GPU tuning for gfx1201 modelVersion 102 channels 128
+2027-01-02 01:39:21+0800: Dummy tuning thread starting
+2027-01-02 01:39:21+0800: Creating context for OpenCL Platform: AMD Accelerated Parallel Processing (Advanced Micro Devices, Inc.) (OpenCL 2.1 AMD-APP (3686.0))
+2027-01-02 01:39:21+0800: Using OpenCL Device 0: gfx1201 (Advanced Micro Devices, Inc.) OpenCL 2.0 AMD-APP (3686.0) (Extensions: cl_khr_fp64 cl_khr_global_int32_base_atomics cl_khr_global_int32_extended_atomics cl_khr_local_int32_base_atomics cl_khr_local_int32_extended_atomics cl_khr_int64_base_atomics cl_khr_int64_extended_atomics cl_khr_3d_image_writes cl_khr_byte_addressable_store cl_khr_fp16 cl_khr_gl_sharing cl_amd_device_attribute_query cl_amd_media_ops cl_amd_media_ops2 cl_khr_d3d10_sharing cl_khr_d3d11_sharing cl_khr_dx9_media_sharing cl_khr_image2d_from_buffer cl_khr_subgroups cl_khr_gl_event cl_khr_depth_images cl_khr_mipmap_image cl_khr_mipmap_image_writes cl_amd_copy_buffer_p2p cl_amd_planar_yuv)
+Setting winograd3x3TileSize = 4
+------------------------------------------------------
+Tuning xGemmDirect for 1x1 convolutions and matrix mult
+Testing 55 different configs
+Tuning 0/55 (reference) Calls/sec 3532.65 ErrorProp 5.2533e-08 WGD=8 MDIMCD=1 NDIMCD=1 MDIMAD=1 NDIMBD=1 KWID=1 VWMD=1 VWND=1 PADA=1 PADB=1
+Tuning 1/55 Calls/sec 36475.5 ErrorProp 5.2533e-08 WGD=8 MDIMCD=8 NDIMCD=8 MDIMAD=8 NDIMBD=8 KWID=1 VWMD=1 VWND=1 PADA=1 PADB=1
+Tuning 2/55 Calls/sec 51709.5 ErrorProp 5.2533e-08 WGD=16 MDIMCD=8 NDIMCD=8 MDIMAD=8 NDIMBD=8 KWID=1 VWMD=1 VWND=1 PADA=1 PADB=1
+Tuning 5/55 Calls/sec 58430 ErrorProp 5.2533e-08 WGD=32 MDIMCD=8 NDIMCD=16 MDIMAD=8 NDIMBD=16 KWID=2 VWMD=2 VWND=2 PADA=1 PADB=1
+Tuning 8/55 Calls/sec 60118.8 ErrorProp 5.2533e-08 WGD=32 MDIMCD=16 NDIMCD=8 MDIMAD=8 NDIMBD=8 KWID=2 VWMD=2 VWND=2 PADA=1 PADB=1
+Tuning 13/55 Calls/sec 60538.4 ErrorProp 5.2533e-08 WGD=32 MDIMCD=16 NDIMCD=8 MDIMAD=8 NDIMBD=8 KWID=8 VWMD=2 VWND=2 PADA=1 PADB=1
+Tuning 16/55 Calls/sec 60740.3 ErrorProp 5.2533e-08 WGD=32 MDIMCD=8 NDIMCD=16 MDIMAD=8 NDIMBD=8 KWID=2 VWMD=4 VWND=2 PADA=1 PADB=1
+Tuning 19/55 Calls/sec 61057.4 ErrorProp 5.2533e-08 WGD=32 MDIMCD=16 NDIMCD=8 MDIMAD=8 NDIMBD=8 KWID=2 VWMD=2 VWND=4 PADA=1 PADB=1
+Tuning 21/55 Calls/sec 61478.4 ErrorProp 5.2533e-08 WGD=32 MDIMCD=16 NDIMCD=16 MDIMAD=8 NDIMBD=8 KWID=2 VWMD=2 VWND=2 PADA=1 PADB=1
+Tuning 27/55 Calls/sec 64730.7 ErrorProp 5.2533e-08 WGD=32 MDIMCD=16 NDIMCD=16 MDIMAD=8 NDIMBD=8 KWID=8 VWMD=2 VWND=2 PADA=1 PADB=1
+Tuning 40/55 ...
+------------------------------------------------------
+Tuning xGemm for convolutions
+Testing 69 different configs
+Tuning 0/69 (reference) Calls/sec 1917.3 ErrorProp 5.06854e-08 MWG=8 NWG=8 KWG=8 MDIMC=1 NDIMC=1 MDIMA=1 NDIMB=1 KWI=1 VWM=1 VWN=1 STRM=0 STRN=0 SA=0 SB=0
+Tuning 1/69 Calls/sec 6861.92 ErrorProp 5.06854e-08 MWG=8 NWG=8 KWG=8 MDIMC=8 NDIMC=8 MDIMA=8 NDIMB=8 KWI=1 VWM=1 VWN=1 STRM=0 STRN=0 SA=0 SB=0
+Tuning 2/69 Calls/sec 21718.8 ErrorProp 5.06854e-08 MWG=16 NWG=16 KWG=16 MDIMC=8 NDIMC=8 MDIMA=8 NDIMB=8 KWI=1 VWM=1 VWN=1 STRM=0 STRN=0 SA=0 SB=0
+Tuning 3/69 Calls/sec 41182.2 ErrorProp 5.06854e-08 MWG=64 NWG=64 KWG=16 MDIMC=8 NDIMC=8 MDIMA=8 NDIMB=8 KWI=2 VWM=2 VWN=2 STRM=0 STRN=0 SA=1 SB=1
+Tuning 8/69 Calls/sec 42183.6 ErrorProp 5.06854e-08 MWG=64 NWG=64 KWG=32 MDIMC=16 NDIMC=16 MDIMA=16 NDIMB=16 KWI=2 VWM=4 VWN=4 STRM=0 STRN=0 SA=1 SB=1
+Tuning 20/69 Calls/sec 49359.3 ErrorProp 5.06854e-08 MWG=64 NWG=64 KWG=16 MDIMC=16 NDIMC=16 MDIMA=16 NDIMB=16 KWI=2 VWM=4 VWN=4 STRM=0 STRN=0 SA=0 SB=0
+Tuning 23/69 Calls/sec 51882 ErrorProp 5.06854e-08 MWG=32 NWG=32 KWG=32 MDIMC=8 NDIMC=8 MDIMA=8 NDIMB=8 KWI=2 VWM=4 VWN=4 STRM=0 STRN=0 SA=0 SB=0
+Tuning 38/69 Calls/sec 53441.2 ErrorProp 5.06854e-08 MWG=32 NWG=32 KWG=16 MDIMC=8 NDIMC=8 MDIMA=8 NDIMB=8 KWI=2 VWM=4 VWN=4 STRM=0 STRN=0 SA=0 SB=0
+Tuning 60/69 ...
+------------------------------------------------------
+Tuning hGemmWmma for convolutions
+Testing 144 different configs
+FP16 tensor core tuning failed, assuming no FP16 tensor core support
+------------------------------------------------------
+Tuning hGemmWmmaNCHW for 1x1 convolutions
+Testing 108 different configs
+FP16 tensor core tuning failed for 1x1 convs
+------------------------------------------------------
+Tuning xGemm16 for convolutions
+Testing 69 different configs
+Tuning 0/69 (reference) Calls/sec 1617.28 ErrorProp 0.0012896 MWG=8 NWG=8 KWG=8 MDIMC=1 NDIMC=1 MDIMA=1 NDIMB=1 KWI=1 VWM=1 VWN=1 STRM=0 STRN=0 SA=0 SB=0
+Tuning 1/69 Calls/sec 58004.6 ErrorProp 0.0012896 MWG=32 NWG=32 KWG=16 MDIMC=8 NDIMC=8 MDIMA=8 NDIMB=8 KWI=2 VWM=4 VWN=4 STRM=0 STRN=0 SA=0 SB=0
+Tuning 6/69 Calls/sec 68029 ErrorProp 0.0012896 MWG=64 NWG=64 KWG=32 MDIMC=8 NDIMC=8 MDIMA=8 NDIMB=8 KWI=2 VWM=2 VWN=2 STRM=0 STRN=0 SA=1 SB=1
+Tuning 11/69 Calls/sec 70155.2 ErrorProp 0.0012896 MWG=64 NWG=64 KWG=16 MDIMC=8 NDIMC=16 MDIMA=8 NDIMB=16 KWI=2 VWM=4 VWN=4 STRM=0 STRN=0 SA=1 SB=1
+Tuning 24/69 Calls/sec 79345.3 ErrorProp 0.0012896 MWG=64 NWG=64 KWG=32 MDIMC=8 NDIMC=16 MDIMA=8 NDIMB=16 KWI=2 VWM=2 VWN=2 STRM=0 STRN=0 SA=1 SB=1
+Tuning 26/69 Calls/sec 84571.5 ErrorProp 0.0012896 MWG=64 NWG=64 KWG=32 MDIMC=16 NDIMC=8 MDIMA=16 NDIMB=8 KWI=2 VWM=4 VWN=4 STRM=0 STRN=0 SA=1 SB=1
+Tuning 40/69 ...
+Tuning 60/69 ...
+Enabling FP16 compute due to better performance
+------------------------------------------------------
+Using FP16 storage!
+Using FP16 compute!
+------------------------------------------------------
+Tuning winograd transform for convolutions
+Testing 45 different configs
+Tuning 0/45 (reference) Calls/sec 12895.1 ErrorProp 0  transLocalSize0=1 transLocalSize1=1
+Tuning 1/45 Calls/sec 99162.6 ErrorProp 0  transLocalSize0=16 transLocalSize1=1
+Tuning 2/45 Calls/sec 111996 ErrorProp 0  transLocalSize0=8 transLocalSize1=4
+Tuning 6/45 Calls/sec 121294 ErrorProp 0  transLocalSize0=32 transLocalSize1=8
+Tuning 10/45 Calls/sec 122582 ErrorProp 0  transLocalSize0=64 transLocalSize1=2
+Tuning 20/45 Calls/sec 122884 ErrorProp 0  transLocalSize0=64 transLocalSize1=1
+Tuning 40/45 ...
+------------------------------------------------------
+Tuning winograd untransform for convolutions
+Testing 109 different configs
+Tuning 0/109 (reference) Calls/sec 17468.3 ErrorProp 0  untransLocalSize0=1 untransLocalSize1=1 untransLocalSize2=1
+Tuning 2/109 Calls/sec 127950 ErrorProp 0  untransLocalSize0=8 untransLocalSize1=1 untransLocalSize2=2
+Tuning 4/109 Calls/sec 152387 ErrorProp 0  untransLocalSize0=16 untransLocalSize1=4 untransLocalSize2=4
+Tuning 8/109 Calls/sec 178926 ErrorProp 0  untransLocalSize0=8 untransLocalSize1=4 untransLocalSize2=4
+Tuning 9/109 Calls/sec 189713 ErrorProp 0  untransLocalSize0=8 untransLocalSize1=2 untransLocalSize2=8
+Tuning 20/109 ...
+Tuning 40/109 ...
+Tuning 60/109 ...
+Tuning 80/109 ...
+Tuning 100/109 ...
+Tuning 108/109 Calls/sec 200803 ErrorProp 0  untransLocalSize0=8 untransLocalSize1=2 untransLocalSize2=4
+------------------------------------------------------
+Tuning global pooling strides
+Testing 104 different configs
+Tuning 0/104 (reference) Calls/sec 26216.1 ErrorProp 0 XYSTRIDE=1 CHANNELSTRIDE=1 BATCHSTRIDE=1
+Tuning 1/104 Calls/sec 103830 ErrorProp 2.15616e-08 XYSTRIDE=8 CHANNELSTRIDE=1 BATCHSTRIDE=4
+Tuning 2/104 Calls/sec 108696 ErrorProp 2.15616e-08 XYSTRIDE=8 CHANNELSTRIDE=2 BATCHSTRIDE=2
+Tuning 6/104 Calls/sec 165746 ErrorProp 2.15616e-08 XYSTRIDE=16 CHANNELSTRIDE=1 BATCHSTRIDE=2
+Tuning 19/104 Calls/sec 208817 ErrorProp 2.15616e-08 XYSTRIDE=32 CHANNELSTRIDE=8 BATCHSTRIDE=1
+Tuning 40/104 ...
+Tuning 60/104 ...
+Tuning 65/104 Calls/sec 210872 ErrorProp 2.15616e-08 XYSTRIDE=32 CHANNELSTRIDE=2 BATCHSTRIDE=2
+Tuning 69/104 Calls/sec 214388 ErrorProp 2.15616e-08 XYSTRIDE=32 CHANNELSTRIDE=2 BATCHSTRIDE=4
+Tuning 80/104 ...
+Tuning 100/104 ...
+2027-01-02 01:40:53+0800: Tuning dummy thread numeric total: 1.18642e+09
+Done tuning
+------------------------------------------------------
+2027-01-02 01:40:53+0800: Done tuning, saved results to ./.cache/bench/home/opencltuning/tune11_gpugfx1201_x20_y20_c128_mv102.txt
+2027-01-02 01:40:59+0800: OpenCL backend thread 0: Model version 102
+2027-01-02 01:40:59+0800: OpenCL backend thread 0: Model name: gom_distill-b10c128nbt_renjudistill-s15133669376-d64774941
+2027-01-02 01:40:59+0800: OpenCL backend thread 0: FP16Storage true FP16Compute true FP16TensorCores false FP16TensorCoresFor1x1 false
+
+2027-01-02 01:40:59+0800: Loaded config .\src-tauri\config\kata_desktop.cfg and/or command-line and query overrides
+2027-01-02 01:40:59+0800: Loaded model .\src-tauri\resources\engines\katago\models\b10_renju15x.bin.gz
+
+Testing using 128 visits.
+
+You are currently using the OpenCL version of KataGo.
+If you have a strong GPU capable of FP16 tensor cores (e.g. RTX2080), using the Cuda version of KataGo instead may give a mild performance boost.
+
+Your GTP config is currently set to use numSearchThreads = 16
+Testing different numbers of threads (board size 15x15):
+
+numSearchThreads =  4: 0 / 2 positions, visits/s = -nan(ind) (0.0 secs)
+HASH: C3464A1615A32B7A851F73D37E01F6B6
+   A B C D E F G H J K L M N O P
+15 . . . O . . . . . . . . . . .
+14 . . . . O X . . . . . . . . .
+13 . . O O X . X . . . . X O . .
+12 . . O X X . . O . . . X O . .
+11 . . O . . . . . X . . X . . .
+10 . . X X . . O O X . . X O O .
+ 9 . . . . . . . X O . O X O X O
+ 8 . . . . . . O X O . O O O X .
+ 7 . X X . X X X X O . X O . X .
+ 6 . O O X . O X O . O X . X . .
+ 5 . . . . . X O . . . X X X . X
+ 4 . . O O X . O O O O X O O X .
+ 3 . . O X X X O X X X O O O X O
+ 2 . O X . X O X . X . . O X O O
+ 1 . . O . . . . . . . . O X X O
+
+
+SGF Illegal move 105 for X: N1
+Uncaught exception: Illegal move in SGF
+exit 1 wall_s 99.313

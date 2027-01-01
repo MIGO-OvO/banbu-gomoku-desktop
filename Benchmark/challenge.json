@@ -1,0 +1,266 @@
+[
+  {
+    "id": "challenge47",
+    "rule": "renju",
+    "side": "W",
+    "kind": "vct",
+    "difficulty": "hard",
+    "source": "白先胜100题_puzzle.json#47",
+    "moves": [
+      "B H10",
+      "W G10",
+      "B E9",
+      "W G9",
+      "B F9",
+      "W H9",
+      "B J9",
+      "W E8",
+      "B G8",
+      "W F8",
+      "B J8",
+      "W H8",
+      "B E7",
+      "W H7",
+      "B F7",
+      "W F6",
+      "B H5",
+      "W H6",
+      "B F4"
+    ],
+    "answers": [
+      "K6"
+    ],
+    "forbidden": [],
+    "proof": [
+      "K6",
+      "J7",
+      "J6",
+      "L6",
+      "G6"
+    ]
+  },
+  {
+    "id": "challenge61",
+    "rule": "renju",
+    "side": "W",
+    "kind": "vct",
+    "difficulty": "hard",
+    "source": "白先胜100题_puzzle.json#61",
+    "moves": [
+      "B H12",
+      "W J12",
+      "B F11",
+      "W G11",
+      "B H11",
+      "W G10",
+      "B K9",
+      "W F9",
+      "B G8",
+      "W H9",
+      "B H8",
+      "W L8",
+      "B G7",
+      "W F7",
+      "B J7",
+      "W H7",
+      "B K7"
+    ],
+    "answers": [
+      "G9"
+    ],
+    "forbidden": [],
+    "proof": [
+      "G9",
+      "E9",
+      "F6"
+    ]
+  },
+  {
+    "id": "challenge67",
+    "rule": "renju",
+    "side": "W",
+    "kind": "vct",
+    "difficulty": "hard",
+    "source": "白先胜100题_puzzle.json#67",
+    "moves": [
+      "B G11",
+      "W H11",
+      "B G10",
+      "W J11",
+      "B H10",
+      "W J10",
+      "B K9",
+      "W H9",
+      "B H8",
+      "W F8",
+      "B F7",
+      "W G7",
+      "B J7",
+      "W J6",
+      "B G6",
+      "W H5",
+      "B J5"
+    ],
+    "answers": [
+      "J9"
+    ],
+    "forbidden": [],
+    "proof": [
+      "J9",
+      "J12",
+      "E9",
+      "D10",
+      "F9",
+      "E10",
+      "G9"
+    ]
+  },
+  {
+    "id": "challenge68",
+    "rule": "renju",
+    "side": "W",
+    "kind": "vct",
+    "difficulty": "hard",
+    "source": "白先胜100题_puzzle.json#68",
+    "moves": [
+      "B L12",
+      "W J11",
+      "B M11",
+      "W F10",
+      "B G10",
+      "W H10",
+      "B M10",
+      "W L10",
+      "B F9",
+      "W H9",
+      "B G9",
+      "W K9",
+      "B L9",
+      "W F8",
+      "B H8",
+      "W J8",
+      "B L8",
+      "W M8",
+      "B K7"
+    ],
+    "answers": [
+      "G6"
+    ],
+    "forbidden": [],
+    "proof": [
+      "G6",
+      "H7",
+      "J10",
+      "J9",
+      "F7"
+    ]
+  },
+  {
+    "id": "challenge72",
+    "rule": "renju",
+    "side": "W",
+    "kind": "vct",
+    "difficulty": "hard",
+    "source": "白先胜100题_puzzle.json#72",
+    "moves": [
+      "B F9",
+      "W G10",
+      "B J9",
+      "W J10",
+      "B F8",
+      "W G8",
+      "B H8",
+      "W F6",
+      "B J8",
+      "W G6",
+      "B K8",
+      "W H6",
+      "B H7",
+      "W K6",
+      "B E6",
+      "W L6",
+      "B J6"
+    ],
+    "answers": [
+      "G9"
+    ],
+    "forbidden": [],
+    "proof": [
+      "G9",
+      "G11",
+      "G7"
+    ]
+  },
+  {
+    "id": "challenge79",
+    "rule": "renju",
+    "side": "W",
+    "kind": "vct",
+    "difficulty": "hard",
+    "source": "白先胜100题_puzzle.json#79",
+    "moves": [
+      "B F11",
+      "W F10",
+      "B F9",
+      "W J10",
+      "B H9",
+      "W F8",
+      "B H8",
+      "W J8",
+      "B F7",
+      "W H7",
+      "B G7",
+      "W J7",
+      "B K7",
+      "W F6",
+      "B G6",
+      "W H5",
+      "B J6"
+    ],
+    "answers": [
+      "H10"
+    ],
+    "forbidden": [],
+    "proof": [
+      "H10",
+      "G10",
+      "J11",
+      "J9",
+      "G9"
+    ]
+  },
+  {
+    "id": "challenge92",
+    "rule": "renju",
+    "side": "W",
+    "kind": "vct",
+    "difficulty": "hard",
+    "source": "白先胜100题_puzzle.json#92",
+    "moves": [
+      "B L10",
+      "W K9",
+      "B H8",
+      "W F8",
+      "B J7",
+      "W J8",
+      "B K7",
+      "W H7",
+      "B E6",
+      "W J6",
+      "B G6",
+      "W F5",
+      "B J5"
+    ],
+    "answers": [
+      "F9"
+    ],
+    "forbidden": [],
+    "proof": [
+      "F9",
+      "G8",
+      "F7",
+      "F10",
+      "F6"
+    ]
+  }
+]

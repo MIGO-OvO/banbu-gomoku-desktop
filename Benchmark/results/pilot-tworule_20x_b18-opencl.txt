@@ -1,0 +1,89 @@
+.\src-tauri\resources\engines\katago\opencl\katago-opencl.exe benchmark -config .\src-tauri\config\kata_desktop.cfg -model .\src-tauri\resources\engines\katago\models\tworule_20x_b18.bin.gz -override-config defaultBoardSize=15,homeDataDir=./.cache/bench/home,nnCacheSizePowerOfTwo=18,ponderingEnabled=false,nnRandomize=false -v 128 -t 4,12 -n 2 -boardsize 15
+2027-01-02 01:41:10+0800: Running with following config:
+VCNRule = NOVC
+allowResignation = false
+analysisPVLen = 15
+basicRule = RENJU
+chosenMoveTemperature = 0.0
+chosenMoveTemperatureEarly = 0.5
+cpuctExploration = 1.0
+cpuctExplorationBase = 500
+cpuctExplorationLog = 0.4
+defaultBoardSize = 15
+firstPassWin = false
+homeDataDir = ./.cache/bench/home
+lagBuffer = 0.05
+logAllGTPCommunication = false
+logDir = gtp_logs
+logSearchInfo = false
+logToStderr = false
+maxTime = 3600
+maxTimePondering = 120
+nnCacheSizePowerOfTwo = 18
+nnMaxBatchSize = 64
+nnMutexPoolSizePowerOfTwo = 16
+nnPolicyTemperature = 1.1
+nnRandomize = false
+noResultUtilityForWhite = 0.0
+noResultUtilityReduce = 0.3
+numNNServerThreadsPerModel = 1
+numSearchThreads = 16
+playoutDoublingAdvantage = 0.0
+ponderingEnabled = false
+reportAnalysisWinratesAs = SIDETOMOVE
+resignConsecTurns = 3
+resignThreshold = -0.90
+searchFactorWhenWinning = 1.0
+searchFactorWhenWinningThreshold = 1.0
+subtreeValueBiasFactor = 0.0
+
+2027-01-02 01:41:10+0800: Loading model and initializing benchmark...
+2027-01-02 01:41:10+0800: Testing with default positions for board size: 15
+WARNING: Your nnMaxBatchSize is hardcoded to 64, ignoring it and assuming it is >= threads, for this benchmark.
+2027-01-02 01:41:10+0800: nnRandSeed0 = 13226769944649870165
+2027-01-02 01:41:10+0800: After dedups: nnModelFile0 = .\src-tauri\resources\engines\katago\models\tworule_20x_b18.bin.gz useFP16 auto useNHWC auto
+2027-01-02 01:41:10+0800: Initializing neural net buffer to be size 15 * 15 exactly
+2027-01-02 01:41:11+0800: Found OpenCL Platform 0: AMD Accelerated Parallel Processing (Advanced Micro Devices, Inc.) (OpenCL 2.1 AMD-APP (3686.0))
+2027-01-02 01:41:11+0800: Found 1 device(s) on platform 0 with type CPU or GPU or Accelerator
+2027-01-02 01:41:11+0800: Found OpenCL Device 0: gfx1201 (Advanced Micro Devices, Inc.) (score 11000200)
+2027-01-02 01:41:11+0800: Creating context for OpenCL Platform: AMD Accelerated Parallel Processing (Advanced Micro Devices, Inc.) (OpenCL 2.1 AMD-APP (3686.0))
+2027-01-02 01:41:11+0800: Using OpenCL Device 0: gfx1201 (Advanced Micro Devices, Inc.) OpenCL 2.0 AMD-APP (3686.0) (Extensions: cl_khr_fp64 cl_khr_global_int32_base_atomics cl_khr_global_int32_extended_atomics cl_khr_local_int32_base_atomics cl_khr_local_int32_extended_atomics cl_khr_int64_base_atomics cl_khr_int64_extended_atomics cl_khr_3d_image_writes cl_khr_byte_addressable_store cl_khr_fp16 cl_khr_gl_sharing cl_amd_device_attribute_query cl_amd_media_ops cl_amd_media_ops2 cl_khr_d3d10_sharing cl_khr_d3d11_sharing cl_khr_dx9_media_sharing cl_khr_image2d_from_buffer cl_khr_subgroups cl_khr_gl_event cl_khr_depth_images cl_khr_mipmap_image cl_khr_mipmap_image_writes cl_amd_copy_buffer_p2p cl_amd_planar_yuv)
+2027-01-02 01:41:11+0800: Loaded tuning parameters from: ./.cache/bench/home/opencltuning/tune11_gpugfx1201_x20_y20_c384_mv102.txt
+2027-01-02 01:41:16+0800: OpenCL backend thread 0: Model version 102
+2027-01-02 01:41:16+0800: OpenCL backend thread 0: Model name: fs20x-b18c384n-s1015692032-d28983717
+2027-01-02 01:41:16+0800: OpenCL backend thread 0: FP16Storage true FP16Compute true FP16TensorCores false FP16TensorCoresFor1x1 false
+
+2027-01-02 01:41:17+0800: Loaded config .\src-tauri\config\kata_desktop.cfg and/or command-line and query overrides
+2027-01-02 01:41:17+0800: Loaded model .\src-tauri\resources\engines\katago\models\tworule_20x_b18.bin.gz
+
+Testing using 128 visits.
+
+You are currently using the OpenCL version of KataGo.
+If you have a strong GPU capable of FP16 tensor cores (e.g. RTX2080), using the Cuda version of KataGo instead may give a mild performance boost.
+
+Your GTP config is currently set to use numSearchThreads = 16
+Testing different numbers of threads (board size 15x15):
+
+numSearchThreads =  4: 0 / 2 positions, visits/s = -nan(ind) (0.0 secs)
+HASH: C3464A1615A32B7A851F73D37E01F6B6
+   A B C D E F G H J K L M N O P
+15 . . . O . . . . . . . . . . .
+14 . . . . O X . . . . . . . . .
+13 . . O O X . X . . . . X O . .
+12 . . O X X . . O . . . X O . .
+11 . . O . . . . . X . . X . . .
+10 . . X X . . O O X . . X O O .
+ 9 . . . . . . . X O . O X O X O
+ 8 . . . . . . O X O . O O O X .
+ 7 . X X . X X X X O . X O . X .
+ 6 . O O X . O X O . O X . X . .
+ 5 . . . . . X O . . . X X X . X
+ 4 . . O O X . O O O O X O O X .
+ 3 . . O X X X O X X X O O O X O
+ 2 . O X . X O X . X . . O X O O
+ 1 . . O . . . . . . . . O X X O
+
+
+SGF Illegal move 105 for X: N1
+Uncaught exception: Illegal move in SGF
+exit 1 wall_s 7.328
