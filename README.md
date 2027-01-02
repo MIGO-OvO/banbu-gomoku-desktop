@@ -51,6 +51,12 @@ src-tauri/config/     桌面端满血 KataGo 默认配置（kata_desktop.cfg）
 scripts/              桌面端构建、引擎资产拉取校验（prepare-desktop-engines.mjs）与更新清单生成脚本
 ```
 
+## 使用原生 Rapfi
+
+在 Windows x64 上点击标题栏的引擎名称，选择 **Rapfi**。支持 AVX2 的电脑会显示 **Rapfi AVX2**，直接使用随包的 mix9svq 权重。分析面板的「底层参数调优」可以调整线程数和内存。实时识盘也可在「引擎与算力」中选择 Rapfi。
+
+首次启动仍选用 KataGo。CPU 不支持 AVX2、原生文件缺失或进程启动失败时，Rapfi 使用 WebAssembly 兼容路径。已下载的 WebAssembly 权重会保留。
+
 ## 本地开发与构建
 
 前置环境：Node.js 22+、Rust toolchain (`rustc` / `cargo`)、Windows WebView2 运行时、7-Zip（提取上游引擎包）。
@@ -59,7 +65,7 @@ scripts/              桌面端构建、引擎资产拉取校验（prepare-deskt
 # 1. 安装前端依赖
 npm install
 
-# 2. 自动下载并校验桌面端 KataGo (OpenCL + CPU) 引擎与内置模型
+# 2. 下载并校验 KataGo（OpenCL / CPU）、Rapfi AVX2 和随包权重
 npm run prepare:desktop
 
 # 3. 启动桌面端开发调试
@@ -68,6 +74,8 @@ npm run tauri dev
 # 4. 运行前后端测试
 npx tsc -b
 npm test
+# Windows x64 AVX2 实机测试，覆盖连珠、自由、标准、搜索中止和进程复用
+cargo test --manifest-path src-tauri/Cargo.toml --lib engine::rapfi -- --include-ignored
 cargo test --manifest-path src-tauri/Cargo.toml
 
 # 5. 构建 NSIS 安装包和自动更新签名

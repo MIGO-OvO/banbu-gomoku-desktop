@@ -44,8 +44,8 @@ export function EngineStatusPill({
       || (kataInfo?.profile === "own" ? "极速小网 b10c128" : "满血大网");
     icon = <Sparkles size={12} aria-hidden="true" />;
   } else if (nativeEngineReady) {
-    badgeText = "Rapfi · 本机原生";
-    detailText = `${nativeEngineInfo()?.cores || ""} 核原生加速`.trim();
+    badgeText = desktop ? "Rapfi · 原生 AVX2" : "Rapfi · 本机原生";
+    detailText = desktop ? `NNUE · ${nativeEngineInfo()?.cores} 个逻辑处理器` : `${nativeEngineInfo()?.cores || ""} 核原生加速`.trim();
   } else if (enginePackReady) {
     badgeText = "Rapfi · 冠军包";
     detailText = "WASM 完整权重已就绪";

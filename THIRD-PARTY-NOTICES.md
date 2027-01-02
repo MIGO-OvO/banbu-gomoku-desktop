@@ -14,7 +14,8 @@
 - 随包内容：`public/rapfi/fallback/`（单线程精简构建，含小型旧网络）与
   `public/rapfi/full/`（单线程 SIMD 完整强度构建，Emscripten 4.0.8、`USE_WASM_SIMD=ON`）。
   两处的 `NOTICE.txt` 记录了各自的构建配置、上游来源与数据包校验值。
-- **不随包分发**：完整强度 NNUE 数据包（约 40.3MB）在应用内按需下载并保存在用户设备上；
+- Windows x64 原生版随包提供 [Rapfi 250615](https://github.com/dotb1ue/rapfi/releases/tag/250615) 的 AVX2 可执行文件、配置、传统评估文件、四份 mix9svq 权重、AUTHORS 和 GPL-3.0 许可正文。文件位于 `engines/rapfi/`，对应[上游源码](https://github.com/dotb1ue/rapfi/tree/250615)和[文件校验清单](scripts/desktop-engines.manifest.json)。
+- WebAssembly 完整强度 NNUE 数据包（约 40.3MB）在应用内按需下载并保存在用户设备上；
   上游为官方 `rapfi.data` 包（<https://www.gomocalc.com/build/rapfi.data>，v3 起逐字节一致）。
 - 再分发要求：GPL-3.0 要求随二进制一并提供许可正文与对应源码。许可正文已随仓库提供；
   源码以上游仓库对应 tag 为准。修改本目录内二进制并再分发时，请同时公开你的修改。
@@ -29,7 +30,7 @@
   `libonnxruntime.so`（Apache-2.0，<https://onnxruntime.ai>）与
   `assets/engine-katago/distill-fp16.onnx`（作者网 b10c128nbt 的 fp16 转换）、
   `assets/engine-katago/kata.cfg`（运行时配置）。
-- 旗舰引擎为**可选项**，默认引擎仍为 Rapfi；KataGo 相关桥接与协议代码为本项目自有（MIT）。
+- Windows 桌面版首次启动默认选择 KataGo。KataGo 相关桥接与协议代码为本项目自有（MIT）。
 
 ## 其他参考与致谢（不含其代码或二进制）
 

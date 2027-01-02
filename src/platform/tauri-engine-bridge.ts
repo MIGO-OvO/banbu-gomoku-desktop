@@ -1,6 +1,71 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { isTauri } from "./runtime";
+
+// 进程由所有 Worker 共享。每轮独立的 Channel 只把结果交给发起搜索的 Worker。
+let rapfiQueue = Promise.resolve();
+let rapfiOwner: symbol | null = null;
+function enqueueRapfi<T>(run: () => Promise<T>) {
+  const result = rapfiQueue.then(run);
+  rapfiQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+export function createTauriRapfiApi() {
+  const listeners = new Map<string, (payload: Record<string, unknown>) => void>();
+  let round: symbol | null = null;
+  let batch: string[] = [];
+  const cancel = () => round && round === rapfiOwner
+    ? enqueueRapfi(() => invoke<void>("rapfi_cancel"))
+    : Promise.resolve();
+  return {
+    check: () => invoke<{ available: boolean; abi: string; cores: number; assetsCopied: boolean; binaryPath: string; binaryVariant?: string }>("rapfi_probe"),
+    start: () => enqueueRapfi(() => invoke<{ running: boolean; cores: number }>("rapfi_start")),
+    stop: () => {
+      rapfiOwner = null;
+      return enqueueRapfi(() => invoke<void>("rapfi_stop"));
+    },
+    addListener(event: string, handler: (payload: Record<string, unknown>) => void) {
+      listeners.set(event, handler);
+      return { remove: async () => {
+        listeners.delete(event);
+        if (event === "stdout") {
+          const pending = cancel();
+          round = null;
+          await pending;
+        }
+      } };
+    },
+    async write({ line }: { line: string }) {
+      if (line === "YXSTOP") return cancel();
+      if (line.startsWith("START ")) batch = [];
+      batch.push(line);
+      if (!line.startsWith("YXNBEST ")) return;
+      const commands = batch;
+      batch = [];
+      const token = Symbol();
+      round = rapfiOwner = token;
+      await enqueueRapfi(async () => {
+        if (token !== round || token !== rapfiOwner) return;
+        const onOutput = new Channel<string[] | null>((lines) => {
+          if (token !== round || token !== rapfiOwner) return;
+          if (!lines) {
+            rapfiOwner = null;
+            listeners.get("exit")?.({ code: -1 });
+            return;
+          }
+          for (const line of lines) listeners.get("stdout")?.({ line });
+          if (lines[lines.length - 1]?.startsWith("BESTMOVE ")) rapfiOwner = null;
+        });
+        try {
+          await invoke<void>("rapfi_search", { commands, onOutput });
+        } catch (error) {
+          if (token === round && token === rapfiOwner) throw error;
+        }
+      });
+    },
+  };
+}
 
 export interface KataModelInfo {
   id: string;

@@ -159,7 +159,7 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
       engineLabel = `KataGo ${backend}${tag ? ` · ${tag}` : ""}`;
     }
   } else if (nativeEngineReady) {
-    engineLabel = "Rapfi 原生";
+    engineLabel = "Rapfi AVX2";
   } else if (enginePackReady) {
     engineLabel = "Rapfi 强力";
   }

@@ -74,10 +74,10 @@ function extractEntries(sevenZip, archivePath, outDir, memberPaths) {
   execFileSync(sevenZip, ['e', archivePath, `-o${outDir}`, '-y', ...memberPaths], { stdio: 'inherit' });
 }
 
-function verifyOutputs() {
+function verifyOutputs(dir = targetDir, outputs = manifest.outputs) {
   const missing = [];
-  for (const [relPath, expectedHash] of Object.entries(manifest.outputs)) {
-    const absPath = path.join(targetDir, relPath);
+  for (const [relPath, expectedHash] of Object.entries(outputs)) {
+    const absPath = path.join(dir, relPath);
     if (!fs.existsSync(absPath)) {
       missing.push(`${relPath} (missing)`);
     } else if (sha256File(absPath) !== expectedHash.toLowerCase()) {
@@ -85,6 +85,19 @@ function verifyOutputs() {
     }
   }
   return missing;
+}
+
+function prepareRapfi() {
+  const dir = path.join(targetDir, '..', 'rapfi');
+  const license = path.join(repoRoot, 'licenses', 'GPL-3.0.txt');
+  const outputs = { ...manifest.rapfi.outputs, 'GPL-3.0.txt': sha256File(license) };
+  if (!verifyOnly && verifyOutputs(dir, outputs).length) {
+    extractEntries(find7z(), ensureDownloaded(manifest.rapfi), dir, Object.keys(manifest.rapfi.outputs));
+    fs.copyFileSync(license, path.join(dir, 'GPL-3.0.txt'));
+  }
+  const missing = verifyOutputs(dir, outputs);
+  if (missing.length) throw new Error(`Rapfi verification failed:\n - ${missing.join('\n - ')}`);
+  console.log('[prepare-desktop] Rapfi AVX2 and NNUE weights verified OK.');
 }
 
 function main() {
@@ -135,4 +148,5 @@ function main() {
   console.log(`[prepare-desktop] Prepared & verified all ${Object.keys(manifest.outputs).length} desktop engine files.`);
 }
 
+prepareRapfi();
 main();

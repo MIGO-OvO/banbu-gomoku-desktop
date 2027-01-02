@@ -1,5 +1,5 @@
 /**
- * 原生引擎桥（安卓）：把 WASM worker 与「本机跑 Rapfi 的进程」接起来。
+ * 原生引擎桥（Windows / 安卓）：连接 Worker 和本机 Rapfi 进程。
  *
  * 分工：**协议逻辑仍然只在 `public/rapfi/rapfi-worker.js` 一处**。worker 里多了个
  * `native` 变体，它不发 importScripts，而是往主线程要一个进程：命令走
@@ -16,7 +16,7 @@
  */
 import { Capacitor } from "@capacitor/core";
 import { isCapacitor, isTauri } from "../../platform/runtime";
-import { createTauriKataApi, type KataModelInfo } from "../../platform/tauri-engine-bridge";
+import { createTauriKataApi, createTauriRapfiApi, type KataModelInfo } from "../../platform/tauri-engine-bridge";
 import { engineLoadStore } from "./engine-load-store";
 
 interface NativeEngineProbe {
@@ -73,6 +73,7 @@ const listenToNativeEvent = (api: Pick<NativeEngineApi, "addListener">, event: s
 /** 鸭子类型取插件：测试里可以直接往 globalThis.Capacitor.Plugins.NativeEngine 塞假实现
  *  （与 SAF 那套假桥同一模式），因此不在模块加载期缓存。 */
 const plugin = (): NativeEngineApi | null => {
+  if (isTauri()) return createTauriRapfiApi();
   if (Capacitor.isNativePlatform && !Capacitor.isNativePlatform()) return null;
   const api = bridge()?.Plugins?.NativeEngine as NativeEngineApi | undefined;
   return api && typeof api.start === "function" ? api : null;
@@ -87,6 +88,11 @@ const PROBE_RETRY_MS = 250;
 
 type NativeEngineListener = (info: NativeEngineProbe | null) => void;
 const listeners = new Set<NativeEngineListener>();
+function publishProbe(result: NativeEngineProbe | null) {
+  probed = result;
+  (globalThis as { __banbuNativeEngine?: unknown }).__banbuNativeEngine = result;
+  for (const listener of listeners) listener(result);
+}
 
 /** 订阅探测结果（含后续重探）。UI 的「本机原生引擎是否可用」必须跟着它走，而不是
  *  自己在挂载时读一次：安卓上插件注册可能晚于启动 effect，那一次读到的 false 会把
@@ -110,11 +116,8 @@ export const subscribeNativeEngine = (listener: NativeEngineListener) => {
 export const probeNativeEngine = (): Promise<NativeEngineProbe | null> => {
   if (!probePromise) {
     probePromise = probeWithRetry().then((result) => {
-      probed = result;
-      // 诊断读数：排障时一眼看到「这个包里有没有原生引擎、权重铺了没」（null = 还没探到）。
-      (globalThis as { __banbuNativeEngine?: unknown }).__banbuNativeEngine = result;
       if (!result) probePromise = null;
-      for (const listener of listeners) listener(result);
+      publishProbe(result);
       return result;
     });
   }
@@ -122,6 +125,7 @@ export const probeNativeEngine = (): Promise<NativeEngineProbe | null> => {
 };
 
 const probeWithRetry = async (): Promise<NativeEngineProbe | null> => {
+  if (isTauri()) return createTauriRapfiApi().check().catch(() => null);
   for (let attempt = 0; attempt < PROBE_ATTEMPTS; attempt += 1) {
     const api = plugin();
     if (api?.check) {
@@ -257,6 +261,11 @@ export const attachNativeEngine = (worker: Worker): (() => void) => {
         worker.postMessage({ type: "native-ready", version: lastVersion, cores: info.cores });
       } catch (error) {
         if (disposed) return;
+        if (isTauri()) {
+          const unavailable = { ...info, available: false, binaryVariant: undefined };
+          probePromise = Promise.resolve(unavailable);
+          publishProbe(unavailable);
+        }
         worker.postMessage({ type: "native-start-failed", reason: error instanceof Error ? error.message : String(error) });
       }
     })();

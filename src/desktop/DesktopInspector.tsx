@@ -13,7 +13,7 @@ import {
 import type { AppMode } from "../app-shell-types";
 import { useEngineLoadState } from "../features/ai/engine-load-store";
 import { restartKataEngine } from "../features/ai/kata-settings";
-import { isKataProcessReady, nativeKataGoInfo, refreshNativeKataGoProbe, subscribeKataProcessReady } from "../features/ai/native-engine";
+import { isKataProcessReady, nativeEngineUsable, nativeKataGoInfo, refreshNativeKataGoProbe, subscribeKataProcessReady } from "../features/ai/native-engine";
 import type { AiEngineChoice } from "../features/ai/useEngineSwitch";
 import { coordinateName } from "../game";
 import { tauriSetKataBackend } from "../platform/tauri-engine-bridge";
@@ -220,7 +220,7 @@ export function DesktopInspector(props: DesktopInspectorProps) {
                 ? "iKataGo 云端引擎"
                 : kataActive || aiEngineChoice === "kata"
                   ? `KataGo ${kataInfo?.activeBackend === "opencl" ? "GPU OpenCL" : "CPU"}${kataInfo?.activeModelName ? ` · ${kataInfo.activeModelName}` : ""}${kataWarm ? " · 已就绪" : " · 待命"}`
-                  : "Rapfi 本地引擎 · 已就绪"}
+                  : nativeEngineUsable() ? "Rapfi 原生 AVX2 · NNUE" : "Rapfi WebAssembly"}
             </span>
           </span>
           <button type="button" className="desktop-engine-strip-btn" onClick={onOpenEngineSettings ?? onOpenQuickSettings}>

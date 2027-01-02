@@ -11,6 +11,7 @@ import {
 } from "../features/ai/kata-settings";
 import {
   isKataProcessReady,
+  nativeEngineUsable,
   nativeKataGoInfo,
   nativeKataProfile,
   refreshNativeKataGoProbe,
@@ -149,7 +150,7 @@ export function DesktopEnginePopover({
                   ? `KataGo ${probe?.activeBackend === "opencl" ? "GPU" : "CPU"} · ${kataWarm ? "已就绪" : "待命"}`
                   : activeEngine === "ikatago"
                     ? "iKataGo 云端 WebSocket"
-                    : "Rapfi 本地原生"}
+                    : nativeEngineUsable() ? "Rapfi 原生 AVX2 · NNUE" : "Rapfi WebAssembly"}
           </small>
         </div>
         {isError && (
@@ -197,7 +198,7 @@ export function DesktopEnginePopover({
           onClick={() => chooseEngine("strong")}
         >
           <Cpu size={14} aria-hidden="true" />
-          <span>Rapfi</span>
+          <span>{embedded && nativeEngineUsable() ? "Rapfi AVX2" : "Rapfi"}</span>
           {activeEngine === "strong" && <Check size={12} aria-hidden="true" />}
         </button>
         <button

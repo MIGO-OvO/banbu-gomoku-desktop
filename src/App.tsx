@@ -491,6 +491,7 @@ const engineVariantFor = (choice: AiEngineChoice, packUrl: string | null, boardS
 };
 const engineSlotKeyFor = (choice: AiEngineChoice, packUrl: string | null, boardSize?: number): string => {
   const variant = engineVariantFor(choice, packUrl, boardSize);
+  if (isTauri() && nativeEngineUsable() && (variant === "light" || variant === "full")) return "native";
   return variant === "light" ? "light" : variant === "kata" ? "kata" : variant === "ikatago" ? "ikatago" : `${variant}:${packUrl || ""}`;
 };
 // iKataGo 是云引擎：不需要本机引擎包（算力在远端）。
@@ -1925,20 +1926,19 @@ export default function App() {
       // 会互相替换，导致先启动的预热 worker 拿到已失效的 blob（实测报
       // Network Error，见 rapfi-single.js）。见下方串行链。
     });
-    // 原生引擎探测（安卓 APK）：只做几次文件检查，不复制权重（39MB 的复制推迟到
-    // 真正要用引擎时）。探测结果决定发给 worker 的 native 开关，以及下面要不要
-    // 释放旧的 wasm 强力包。
+    // Windows 先检查 AVX2 和随包资源。安卓首次复制权重仍推迟到启动时。
     // 关键：**探测失败 ≠ 本机没有原生引擎**。Capacitor 插件注册可能晚于启动
     // effect（09-15 在 MuMu 上实测过），只探一次会把整个会话钉死成「没有原生
     // 引擎」→ 界面一直说「引擎包未就绪、去下载 38MB」，而安装包里其实带着模型
     // （09-18 用户报「本来就有模型，却让我下载引擎」）。所以：订阅探测结果 + 按
     // 退避重探 + 回到前台再探；一旦探到可用立刻把 UI 状态抬起来。
     const unsubscribeNative = subscribeNativeEngine((info) => {
-      if (info) setNativeProbed(true);
-      if (info?.available === true) setNativeEngineReady(true);
+      if (!info) return;
+      setNativeProbed(true);
+      setNativeEngineReady(info.available === true);
     });
     const desktop = isTauri();
-    if (!desktop) void probeNativeEngine();
+    void probeNativeEngine().then(() => { if (desktop) setNativeProbed(true); });
     const kataRetryTimers = [] as number[];
     const refreshKataProbe = () => {
       void probeNativeKataGo().then((info) => {
@@ -2067,7 +2067,7 @@ export default function App() {
     if (!needsPack && !lightWebIdleWarm && !kataWarm) return;
     // 安卓要等原生探测落定；浏览器没有原生插件，不能把 null 探测结果
     // 当成「还没准备好」，否则 rapfi 切换永远没有 warmup/ready 事件。
-    if (isCapacitor() && !nativeProbed) return;
+    if ((isCapacitor() || (isTauri() && !kataWarm)) && !nativeProbed) return;
     if (needsPack && !strongEngineReady) return;
     const packUrl = needsPack ? enginePackUrlRef.current : null;
     // 安卓原生 Rapfi 不依赖 wasm 引擎包；engineVariantFor 会在 native=true
@@ -2079,7 +2079,7 @@ export default function App() {
       // 双槽乒乓是给 WASM 用的（旧轮物理忙时用备用槽接新请求）。旗舰走的是
       // **单例原生进程**：第二个槽不提供任何并行（两个 worker 共用同一进程，
       // 只会多发一次 kata-start、多一条竞争启动链），所以旗舰只预热一个槽。
-      const slotCount = warmEngine === "kata" ? 1 : 2;
+      const slotCount = warmEngine === "kata" || slotKey === "native" ? 1 : 2;
       for (let i = 0; i < slotCount; i += 1) {
         const slot = analysisPersistent.current[i];
         // 键不同必须创建并预热目标引擎；只改旧槽键名不会启动 KataGo。
@@ -2490,7 +2490,7 @@ export default function App() {
     // 空闲 slot（已预热好引擎）保活——下次 startThink 立即在空闲实例上开算，
     // 免去手机 10-30s 冷加载（09-12 用户反馈「回退后思考停止」根因：旧实现把
     // 两个 slot 全杀，重启只剩冷 worker）。被杀的 slot 立即重建预热供下次乒乓。
-    if (reason === "position-change" && aiEngineChoice !== "kata") {
+    if (reason === "position-change" && aiEngineChoice !== "kata" && analysisPersistent.current[0]?.key !== "native") {
       // **旗舰档不做乒乓重建（A 项持续制前提）**：引擎单例常驻，旧轮由 worker
       // 增量同步 + 原地打断处理；terminate 会杀掉正在分析的引擎。见 thinkRunning 分支。
       const packUrl = engineNeedsPack(aiEngineChoice) ? enginePackUrlRef.current : null;
@@ -6239,7 +6239,7 @@ export default function App() {
     // 旗舰只用一个槽（单例进程，见预热处的注释）：乒乓选择会去拿不存在的
     // slots[1]、或把唯一的槽判成「忙」而频繁重建 worker——单例引擎下重建
     // 毫无收益（进程与缓存都在原生侧，worker 只是管道）。
-    const dualSlot = thinkEngineChoice !== "kata";
+    const dualSlot = thinkEngineChoice !== "kata" && thinkSlotKey !== "native";
     let slotIndex: number;
     if (!dualSlot) slotIndex = 0;
     else if (rolling && slots[lastAnalysisSlot.current]) slotIndex = lastAnalysisSlot.current;
@@ -6545,7 +6545,7 @@ export default function App() {
     // 桌面旗舰：等启动探测落定再开轮。否则初始化阶段 kataEngineReady 还是 false，
     // 会先拿 Rapfi 兜底起一轮、探测完成后预热/分析双槽又互相顶掉，把正在进行的
     // KataGo 启动链掐断（进度卡在 94% 的直接诱因之一）。
-    if (isTauri() && aiEngineChoice === "kata" && !kataEngineReady) return undefined;
+    if (isTauri() && (aiEngineChoice === "kata" ? !kataEngineReady : engineNeedsPack(aiEngineChoice) && !nativeProbed)) return undefined;
     if (tab !== "record" || mode !== "record" || aiGame) return;
     if (!engineSupportsBoardSize(viewDocument.metadata.boardSize || 15)) return;
     if (thinkRunning || aiThinking) return;
@@ -6560,7 +6560,7 @@ export default function App() {
     selfPlayKeyRef.current = currentPositionKey;
     const timer = window.setTimeout(() => { setPlacementLocked(false); startThink({ playMove: "selfplay", timeMsOverride: enhancementSettings.analysisSelfPlayTimeMs }); }, 200);
     return () => window.clearTimeout(timer);
-  }, [monitoring, enhancementSettings.analysisAuto, enhancementSettings.analysisSelfPlay, enhancementSettings.analysisSelfPlayTimeMs, tab, mode, aiGame, viewDocument, currentPositionKey, thinkRunning, aiThinking, boardWinningLines.length, board, appVisible, kataEngineReady]);
+  }, [monitoring, enhancementSettings.analysisAuto, enhancementSettings.analysisSelfPlay, enhancementSettings.analysisSelfPlayTimeMs, tab, mode, aiGame, viewDocument, currentPositionKey, thinkRunning, aiThinking, boardWinningLines.length, board, appVisible, kataEngineReady, nativeProbed]);
   useEffect(() => {
     kataDiag(`app:autoEffect auto=${enhancementSettings.analysisAuto} armed=${analysisAutoArmedRef.current} tab=${tab} mode=${mode} thinkRunning=${thinkRunning} autoKey=${autoAnalysisKey.current} curKey=${currentPositionKey}`);
     if (monitoring || !enhancementSettings.analysisAuto) { autoAnalysisKey.current = ""; return undefined; }
@@ -6573,7 +6573,7 @@ export default function App() {
     if (!analysisAutoArmedRef.current) return undefined;
     // 桌面旗舰：等 KataGo 探测落定再开轮（与自对弈同一条护栏，避免先以 Rapfi
     // 兜底起轮 / 预热槽位互顶，导致启动链被中途终止后进度停在 94%）。
-    if (isTauri() && aiEngineChoice === "kata" && !kataEngineReady) return undefined;
+    if (isTauri() && (aiEngineChoice === "kata" ? !kataEngineReady : engineNeedsPack(aiEngineChoice) && !nativeProbed)) return undefined;
     // 引擎包没就绪时要不要等（2026-09-18 修「网页版/点分析没反应」）：
     //   包在（enginePackState，只是还在预热或下载完正在加载）→ 等它，几秒后自然开跑；
     //   这个环境根本没有这个包（网页版不随包、`/app/` 也没有该目录）= 等不来 →
@@ -6598,7 +6598,7 @@ export default function App() {
       // 搜索），terminate 会把正在加载/分析的引擎整个杀掉，下一手冷启动——
       // 这正是「每次落子都像重新启动」的机制。rapfi 的 WASM 搜索是物理忙的，
       // 乒乓重建对它才有意义。
-      if (aiEngineChoice !== "kata" && !rapfiAnalysisBlockedRef.current) {
+      if (aiEngineChoice !== "kata" && analysisPersistent.current[0]?.key !== "native" && !rapfiAnalysisBlockedRef.current) {
         const packUrl = engineNeedsPack(aiEngineChoice) ? enginePackUrlRef.current : null;
         // 与 startThink 的 thinkSlotKey 同口径（含盘面尺寸）：旗舰档在超 15 路时
         // 要让位给 Rapfi，键必须一致，否则重建的槽位会被下一次请求立即替换。
@@ -6625,7 +6625,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
     // enginePackState / nativeEngineReady 必须进依赖：上面的「等包还是不等」判据读它们。
     // 同一局面重入会在最前面的 autoAnalysisKey 守卫处直接返回，不会打断正在跑的一轮。
-  }, [monitoring, currentPositionKey, enhancementSettings.analysisAuto, enhancementSettings.analysisCandidateCount, enhancementSettings.analysisSelfPlay, tab, mode, aiGame, aiThinking, thinkRunning, aiEngineChoice, enginePackReady, enginePackState, nativeEngineReady, appVisible, kataEngineReady]);
+  }, [monitoring, currentPositionKey, enhancementSettings.analysisAuto, enhancementSettings.analysisCandidateCount, enhancementSettings.analysisSelfPlay, tab, mode, aiGame, aiThinking, thinkRunning, aiEngineChoice, enginePackReady, enginePackState, nativeEngineReady, nativeProbed, appVisible, kataEngineReady]);
   // **持续分析的自愈保活**（09-27 真机定位「引擎只有第一次开在计算」后加的兜底）：
   // 开关开着、模式/局面都满足，却长时间**没有任何一轮在跑**（thinkRunning 为假且
   // 分析槽 controller 无活动请求）＝ 某个触发环节丢了（换手 effect 被守卫挡下、
@@ -6673,7 +6673,7 @@ export default function App() {
   // 现在改用本机原生引擎，这份空间要还回去——「同一个引擎不能存在两份」。探测与
   // 「恢复已存包」是两条独立异步线，谁先完成都可能，所以依赖 enginePackReady 再看。
   useEffect(() => {
-    if (!nativeEngineReady || !enginePackReady) return;
+    if (isTauri() || !nativeEngineReady || !enginePackReady) return;
     void deleteEnginePack().then(() => {
       setToast("已改用本机原生引擎，释放了 40MB 引擎包空间");
     });
@@ -10295,7 +10295,7 @@ export default function App() {
     if (effective === "ikatago") return "iKataGo";
     const packReady = strongEngineReady;
     if (!packReady) return "内置引擎（自带轻量网络）";
-    return nativeEngineReady ? "rapfi（本机原生）" : "rapfi";
+    return nativeEngineReady ? (isTauri() ? "Rapfi AVX2" : "rapfi（本机原生）") : "rapfi";
   };
   /**
    * 标题与 meta 里那一格"规则"的名字。**自定义开局不占 `selectedAiRule`**（那张表是开局流程
@@ -11593,7 +11593,7 @@ export default function App() {
           {/* 引擎只有一个档位，所以不再占一整格：状态并进标题行（用户 09-19 要一屏装完）。
               旗舰档（KataGo）选中且可用时要如实改名——否则用户开了旗舰、对话框还写 rapri
               （2026-09-26 真机验收发现）。 */}
-          <div className="ai-engine-status"><b>{aiEngineChoice === "ikatago" ? "iKataGo" : kataActive ? "KataGo" : "Rapfi"}</b><small>{aiEngineChoice === "ikatago" ? "云端引擎" : aiEngineChoice === "kata" ? (kataEngineReady ? "KataGo 引擎（作者网）· 已启用" : "KataGo 未就绪 · 当前用 rapfi 计算（可在分析面板重试）") : nativeEngineReady ? "本机原生引擎 · 已生效" : strongEngineReady ? "冠军网络 · 已生效" : "内置引擎（自带轻量网络）"}</small></div>
+          <div className="ai-engine-status"><b>{aiEngineChoice === "ikatago" ? "iKataGo" : kataActive ? "KataGo" : "Rapfi"}</b><small>{aiEngineChoice === "ikatago" ? "云端引擎" : aiEngineChoice === "kata" ? (kataEngineReady ? "KataGo 引擎（作者网）· 已启用" : "KataGo 未就绪 · 当前用 rapfi 计算（可在分析面板重试）") : nativeEngineReady ? (isTauri() ? "原生 AVX2 · 已生效" : "本机原生引擎 · 已生效") : strongEngineReady ? "冠军网络 · 已生效" : "内置引擎（自带轻量网络）"}</small></div>
           {/* 引擎调优一行装完（用户 09-19）：内存只留一个「可拖又可读」的控件，
               右侧补多线程/线程数与 ARM 加速开关——不再让说明小字各占一行。 */}
           {/* 对局引擎在这里直接选（用户 10-04）：以前只能在设置或分析头里换，对弈页连选项都没有。
@@ -11606,7 +11606,7 @@ export default function App() {
               <input aria-label="分析内存滑杆" type="range" min="64" max="2048" step="32" value={enhancementSettings.analysisMaxMemoryMb} onChange={(event) => { const v = Math.min(2048, Math.max(64, Number(event.target.value))); changeEnhancementSettings({ ...enhancementSettings, analysisMaxMemoryMb: v }); }}/>
               <output aria-label="分析内存">{fmtAnalysisMemory(enhancementSettings.analysisMaxMemoryMb)}</output>
             </label>
-            <button type="button" className={`ai-tune-switch ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} data-ai-tune="multithread" title="多线程引擎：开启后引擎用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { const next = !enhancementSettings.engineMultiThread; changeEnhancementSettings({ ...enhancementSettings, engineMultiThread: next }); cancelActiveAiComputation("settings-change"); }}><span>多线程</span><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>
+            {!nativeEngineReady && <button type="button" className={`ai-tune-switch ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} data-ai-tune="multithread" title="多线程引擎：开启后引擎用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { const next = !enhancementSettings.engineMultiThread; changeEnhancementSettings({ ...enhancementSettings, engineMultiThread: next }); cancelActiveAiComputation("settings-change"); }}><span>多线程</span><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>}
             {(enhancementSettings.engineMultiThread || nativeEngineReady) && <PanelSelect ariaLabel="引擎线程数" value={String(enhancementSettings.engineThreads)} options={engineThreadOptionsCompact(undefined, nativeEngineInfo()?.bigCores)} onChange={(value) => changeEnhancementSettings({ ...enhancementSettings, engineThreads: Number(value) })}/>}
             {nativeEngineReady && nativeEngineInfo()?.dotprodPreference !== undefined && (() => { const info = nativeEngineInfo(); const capable = info?.dotprodCapable === true; const preference = info?.dotprodPreference ?? "auto"; const on = preference !== "off" && capable; return <button type="button" className={`ai-tune-switch ai-tune-arm ${on ? "on" : ""}`} aria-pressed={on} disabled={!capable} data-ai-tune="arm" title={capable ? "ARM 加速（NEON DotProd）：NNUE 的 int8 点积硬件加速。切换后引擎会重启，下一轮搜索生效" : "本机 CPU 不支持 NEON DotProd（armv8.2+ 才有），无法开启"} onClick={() => { void setNativeDotprod(on ? "off" : "auto").then((ok) => { if (!ok) { setToast("切换失败：本机原生引擎不支持该开关"); return; } cancelActiveAiComputation("settings-change"); setToast(on ? "已关闭 ARM 加速，引擎已重启" : "已启用 ARM 加速，引擎已重启"); }); }}><span>ARM 加速</span><b>{capable ? (on ? "开" : "关") : "不支持"}</b></button>; })()}
             </>}

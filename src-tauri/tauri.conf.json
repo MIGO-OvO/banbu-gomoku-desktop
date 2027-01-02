@@ -33,7 +33,7 @@
     "targets": ["nsis"],
     "createUpdaterArtifacts": true,
     "resources": {
-      "resources/engines/**/*": "engines/",
+      "resources/engines/": "engines/",
       "config/kata_desktop.cfg": "engines/katago/kata_desktop.cfg"
     },
     "icon": [

@@ -44,6 +44,7 @@ import { isAiVisionConfigured, normalizeAiVisionConfig, testAiVisionConnection, 
 /** 让用户能直接看到用的是哪份原生二进制——arm64 的 DotProd 加速只能在真机上验证。 */
 const nativeEngineVariantLabel = (): string => {
   const variant = nativeEngineInfo()?.binaryVariant;
+  if (variant === "avx2") return "（AVX2 · NNUE）";
   if (variant === "dotprod") return "（已启用 NEON DotProd 加速）";
   if (variant === "baseline") return "（基线构建，CPU 无 DotProd 特性）";
   return "";
@@ -376,7 +377,7 @@ export function SettingsPage(props: SettingsPageProps) {
       </SettingsSection>}
 
       {searchable("分析", "持续分析、引擎和棋盘候选点", analysisSectionKeywords) && <SettingsSection icon={<Bot/>} order={65} search={normalizedQuery} title="分析" summary={props.enhancementSettings.analysisSelfPlay ? "自对弈进行中" : props.enhancementSettings.analysisHintMode ? "提示 · 点击分析直接落子" : props.enhancementSettings.analysisAuto ? `持续 · ${props.enhancementSettings.analysisCandidateCount} 个选点` : "持续已关闭"}>
-        <SettingChoiceRow title="分析引擎" text={props.aiEngineChoice === "kata" && props.kataEngineReady ? (isTauri() ? "KataGo 满血桌面引擎已就绪（OpenCL GPU / CPU 双后端）；可在下方切换模型档位、后台思考、访问量上限与线程缓存" : "katago（作者网）已就绪：分析更快更强、也更耗电；线程与缓存在下方调，设置对所有页面生效") : props.aiEngineChoice === "kata" ? "已选 katago，正在探测并加载桌面/本机引擎——就绪后自动切换到 katago" : props.aiEngineChoice === "ikatago" ? "已选云端 iKataGo：在下方填写服务地址与账号，未连通时可随时切回本地引擎" : props.nativeEngineReady ? `本机原生引擎已就绪${nativeEngineVariantLabel()}：速度约为网页版的数倍，内存与线程在下方调` : props.enginePackReady ? "rapfi 已就绪：内存自调与线程数在下方调" : "内置引擎（自带轻量网络）：分析与对弈都能用，下载冠军网络包可提升棋力"} value={props.aiEngineChoice === "kata" ? "katago" : props.aiEngineChoice === "ikatago" ? "ikatago" : "rapfi"} options={(isTauri() || props.kataEngineReady || props.aiEngineChoice === "kata" ? [["rapfi", "rapfi"], ["katago", "katago"], ["ikatago", "云端"]] : [["rapfi", "rapfi"], ["ikatago", "云端"]]) as readonly (readonly [string, string])[]} onChange={(value) => props.onAiEngineChoiceChange((value === "katago" ? "kata" : value === "ikatago" ? "ikatago" : "strong") as "kata" | "strong" | "ikatago")}/>
+        <SettingChoiceRow title="分析引擎" text={props.aiEngineChoice === "kata" && props.kataEngineReady ? (isTauri() ? "KataGo 满血桌面引擎已就绪（OpenCL GPU / CPU 双后端）；可在下方切换模型档位、后台思考、访问量上限与线程缓存" : "katago（作者网）已就绪：分析更快更强、也更耗电；线程与缓存在下方调，设置对所有页面生效") : props.aiEngineChoice === "kata" ? "已选 katago，正在探测并加载桌面/本机引擎——就绪后自动切换到 katago" : props.aiEngineChoice === "ikatago" ? "已选云端 iKataGo：在下方填写服务地址与账号，未连通时可随时切回本地引擎" : props.nativeEngineReady ? `Rapfi 原生引擎已就绪${nativeEngineVariantLabel()}。可在下方调整内存和线程数。` : props.enginePackReady ? "rapfi 已就绪：内存自调与线程数在下方调" : "内置引擎（自带轻量网络）：分析与对弈都能用，下载冠军网络包可提升棋力"} value={props.aiEngineChoice === "kata" ? "katago" : props.aiEngineChoice === "ikatago" ? "ikatago" : "rapfi"} options={(isTauri() || props.kataEngineReady || props.aiEngineChoice === "kata" ? [["rapfi", "rapfi"], ["katago", "katago"], ["ikatago", "云端"]] : [["rapfi", "rapfi"], ["ikatago", "云端"]]) as readonly (readonly [string, string])[]} onChange={(value) => props.onAiEngineChoiceChange((value === "katago" ? "kata" : value === "ikatago" ? "ikatago" : "strong") as "kata" | "strong" | "ikatago")}/>
         {props.aiEngineChoice === "ikatago" ? (
           <IkatagoTuning onNotice={props.onNotice}/>
         ) : props.aiEngineChoice === "kata" && props.kataEngineReady ? (
@@ -392,10 +393,10 @@ export function SettingsPage(props: SettingsPageProps) {
             <div className="tuned-engine-head">
               <span className="tuned-engine-label">分析内存</span>
               <output className="tuned-engine-value">{fmtAnalysisMemory(props.enhancementSettings.analysisMaxMemoryMb)}</output>
-              <button type="button" className={`tuned-mini-toggle ${props.enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={props.enhancementSettings.engineMultiThread} title="多线程：开了才用多核（线程数在下方）。网页版多线程 wasm 需要跨源隔离；安卓原生引擎用真线程" onClick={() => props.onEnhancementSettingsChange({ ...props.enhancementSettings, engineMultiThread: !props.enhancementSettings.engineMultiThread })}>多线程<b>{props.enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>
+              {!props.nativeEngineReady && <button type="button" className={`tuned-mini-toggle ${props.enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={props.enhancementSettings.engineMultiThread} title="多线程：开了才用多核（线程数在下方）。网页版多线程 wasm 需要跨源隔离；安卓原生引擎用真线程" onClick={() => props.onEnhancementSettingsChange({ ...props.enhancementSettings, engineMultiThread: !props.enhancementSettings.engineMultiThread })}>多线程<b>{props.enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>}
             </div>
             <input aria-label="分析内存滑杆" type="range" min="64" max="2048" step="32" value={props.enhancementSettings.analysisMaxMemoryMb} onChange={(event) => { const v = Math.min(2048, Math.max(64, Number(event.target.value))); props.onEnhancementSettingsChange({ ...props.enhancementSettings, analysisMaxMemoryMb: v }); }}/>
-            {props.enhancementSettings.engineMultiThread && <label className="tuned-engine-threads"><span>线程数</span><select aria-label="引擎线程数" value={String(props.enhancementSettings.engineThreads)} onChange={(event) => props.onEnhancementSettingsChange({ ...props.enhancementSettings, engineThreads: Number(event.target.value) })}>{engineThreadOptions(undefined, nativeEngineInfo()?.bigCores).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+            {(props.nativeEngineReady || props.enhancementSettings.engineMultiThread) && <label className="tuned-engine-threads"><span>线程数</span><select aria-label="引擎线程数" value={String(props.enhancementSettings.engineThreads)} onChange={(event) => props.onEnhancementSettingsChange({ ...props.enhancementSettings, engineThreads: Number(event.target.value) })}>{engineThreadOptions(undefined, nativeEngineInfo()?.bigCores).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
           </div>
         )}
         </>}

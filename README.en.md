@@ -33,7 +33,7 @@ Current release: **v0.2.0** (2026-12-19) · See [Releases](https://github.com/MI
 
 ```powershell
 npm install
-npm run prepare:desktop   # download & verify KataGomo OpenCL/CPU binaries and weights
+npm run prepare:desktop   # download and verify KataGomo OpenCL/CPU, Rapfi AVX2 and weights
 npm run tauri dev         # desktop dev mode
 npx tsc -b; npm test      # frontend typecheck & unit tests
 cargo test --manifest-path src-tauri/Cargo.toml

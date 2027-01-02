@@ -131,7 +131,7 @@ export const AnalysisDockPanel = memo(function AnalysisDockPanel(props: Analysis
     const analysisMode = getAnalysisMode(enhancementSettings);
     const engineValue = aiEngineChoice === "ikatago" ? "ikatago" : kataActive ? "katago" : "rapfi";
     const engineOptions: ReadonlyArray<readonly [string, string]> = [
-      ["rapfi", "Rapfi 本地"],
+      ["rapfi", nativeEngineReady ? "Rapfi AVX2" : "Rapfi 本地"],
       ...(isNativePlatform() ? [["katago", "KataGo 旗舰"] as const] : []),
       ["ikatago", "iKataGo 云端"],
     ];
@@ -156,7 +156,7 @@ export const AnalysisDockPanel = memo(function AnalysisDockPanel(props: Analysis
         : kataActive
           ? `KataGo · ${kataInfo?.activeBackend === "opencl" ? "GPU OpenCL" : kataInfo?.activeBackend === "cpu" ? "CPU" : "探测中"}${kataInfo?.activeModelName ? ` · ${kataInfo.activeModelName}` : ""}`
           : nativeEngineReady
-            ? `Rapfi 本机原生${nativeEngineInfo()?.cores ? ` · ${nativeEngineInfo()?.cores} 核` : ""}`
+            ? "Rapfi 原生 AVX2 · NNUE"
             : enginePackReady
               ? "Rapfi 冠军网络包"
               : "Rapfi 内置轻量引擎";
@@ -273,7 +273,7 @@ export const AnalysisDockPanel = memo(function AnalysisDockPanel(props: Analysis
                   : (
                     <div className="desk-ai-rapfi">
                       <div className="desk-ai-grid">
-                        <button type="button" className={`ai-analysis-mt ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} title="多线程引擎：开启后引擎使用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { onEnhancementSettingsChange({ ...enhancementSettings, engineMultiThread: !enhancementSettings.engineMultiThread }); onCancelActiveAiComputation("settings-change"); }}><small>多线程</small><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>
+                        {!nativeEngineReady && <button type="button" className={`ai-analysis-mt ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} title="多线程引擎：开启后引擎使用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { onEnhancementSettingsChange({ ...enhancementSettings, engineMultiThread: !enhancementSettings.engineMultiThread }); onCancelActiveAiComputation("settings-change"); }}><small>多线程</small><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>}
                         {(enhancementSettings.engineMultiThread || nativeEngineReady) && <PanelSelect label="线程数" ariaLabel="引擎线程数" value={String(enhancementSettings.engineThreads)} options={engineThreadOptionsCompact(undefined, nativeEngineInfo()?.bigCores)} onChange={(value) => onEnhancementSettingsChange({ ...enhancementSettings, engineThreads: Number(value) })} />}
                         {nativeEngineReady && nativeEngineInfo()?.dotprodPreference !== undefined && (() => { const info = nativeEngineInfo(); const capable = info?.dotprodCapable === true; const preference = info?.dotprodPreference ?? "auto"; const on = preference !== "off" && capable; return <button type="button" className={`ai-analysis-dotprod ${on ? "on" : ""}`} aria-pressed={on} disabled={!capable} title={capable ? "NEON DotProd：NNUE 的 int8 点积硬件加速。切换后引擎会重启，下一轮搜索生效" : "本机 CPU 不支持 NEON DotProd（armv8.2+ 才有），无法开启"} onClick={() => { void setNativeDotprod(on ? "off" : "auto").then((ok) => { if (!ok) { onToast("切换失败：本机原生引擎不支持该开关"); return; } onCancelActiveAiComputation("settings-change"); onToast(on ? "已关闭 NEON DotProd，引擎已重启" : "已启用 NEON DotProd，引擎已重启"); }); }}><small>DotProd</small><b>{capable ? (on ? "开" : "关") : "不支持"}</b></button>; })()}
                       </div>
@@ -348,7 +348,7 @@ export const AnalysisDockPanel = memo(function AnalysisDockPanel(props: Analysis
           </div>
           <div className="ai-analysis-row ai-analysis-row--engine">
             {aiEngineChoice === "ikatago" ? <IkatagoTuning onNotice={onToast} /> : kataActive ? <KataTuning variant="panel" onNotice={onToast} /> : <>
-              <button type="button" className={`ai-analysis-mt ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} title="多线程引擎：开启后引擎使用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { onEnhancementSettingsChange({ ...enhancementSettings, engineMultiThread: !enhancementSettings.engineMultiThread }); onCancelActiveAiComputation("settings-change"); }}><small>多线程</small><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>
+              {!nativeEngineReady && <button type="button" className={`ai-analysis-mt ${enhancementSettings.engineMultiThread ? "on" : ""}`} aria-pressed={enhancementSettings.engineMultiThread} title="多线程引擎：开启后引擎使用多个核心并行搜索（更快也更热），并可选择线程数" onClick={() => { onEnhancementSettingsChange({ ...enhancementSettings, engineMultiThread: !enhancementSettings.engineMultiThread }); onCancelActiveAiComputation("settings-change"); }}><small>多线程</small><b>{enhancementSettings.engineMultiThread ? "开" : "关"}</b></button>}
               {(enhancementSettings.engineMultiThread || nativeEngineReady) && <PanelSelect ariaLabel="引擎线程数" value={String(enhancementSettings.engineThreads)} options={engineThreadOptionsCompact(undefined, nativeEngineInfo()?.bigCores)} onChange={(value) => onEnhancementSettingsChange({ ...enhancementSettings, engineThreads: Number(value) })} />}
               {nativeEngineReady && nativeEngineInfo()?.dotprodPreference !== undefined && (() => { const info = nativeEngineInfo(); const capable = info?.dotprodCapable === true; const preference = info?.dotprodPreference ?? "auto"; const on = preference !== "off" && capable; return <button type="button" className={`ai-analysis-dotprod ${on ? "on" : ""}`} aria-pressed={on} disabled={!capable} title={capable ? "NEON DotProd：NNUE 的 int8 点积硬件加速。切换后引擎会重启，下一轮搜索生效" : "本机 CPU 不支持 NEON DotProd（armv8.2+ 才有），无法开启"} onClick={() => { void setNativeDotprod(on ? "off" : "auto").then((ok) => { if (!ok) { onToast("切换失败：本机原生引擎不支持该开关"); return; } onCancelActiveAiComputation("settings-change"); onToast(on ? "已关闭 NEON DotProd，引擎已重启" : "已启用 NEON DotProd，引擎已重启"); }); }}><small>DotProd</small><b>{capable ? (on ? "开" : "关") : "不支持"}</b></button>; })()}
               <label className="ai-analysis-memory"><span>内存</span><output>{fmtAnalysisMemory(enhancementSettings.analysisMaxMemoryMb)}</output><input aria-label="分析内存滑杆" type="range" min="64" max="2048" step="32" value={enhancementSettings.analysisMaxMemoryMb} onChange={(event) => { const v = Math.min(2048, Math.max(64, Number(event.target.value))); onEnhancementSettingsChange({ ...enhancementSettings, analysisMaxMemoryMb: v }); }} /></label>
