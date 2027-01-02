@@ -3,10 +3,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   AlertTriangle,
   BookOpen,
-  Camera,
   ChevronDown,
   Copy,
-  Download,
   LoaderCircle,
   Minus,
   PenTool,
@@ -38,14 +36,13 @@ export interface DesktopTitleBarProps {
   enginePopoverOpen?: boolean;
   onToggleEnginePopover?: () => void;
   onOpenCommandPalette?: () => void;
-  onOpenCapture?: () => void;
   onOpenQuickDrawer: () => void;
   onOpenExport: () => void;
   onSaveRecord: () => void;
-  onOpenImport: () => void;
 }
 
 const TAB_TITLES: Record<Tab, string> = {
+  monitor: "实时监控",
   record: "棋盘工作台",
   library: "棋谱与题库",
   duel: "人机对弈",
@@ -79,11 +76,9 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
     enginePopoverOpen = false,
     onToggleEnginePopover,
     onOpenCommandPalette,
-    onOpenCapture,
     onOpenQuickDrawer,
     onOpenExport,
     onSaveRecord,
-    onOpenImport,
   } = props;
 
   const load = useEngineLoadState();
@@ -178,11 +173,16 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
   };
 
   return (
-    <header className="desktop-titlebar" data-tauri-drag-region>
-      <div className="desktop-titlebar-left" data-tauri-drag-region>
-        <img className="desktop-titlebar-logo" src="./icon.svg" alt="" aria-hidden="true" data-tauri-drag-region />
-        <span className="desktop-titlebar-brand" data-tauri-drag-region>半步五子棋</span>
-        {onOpenCommandPalette && (
+    <header className="desktop-titlebar" onMouseDown={event => {
+      if (event.button !== 0 || (event.target as Element).closest("button")) return;
+      event.preventDefault();
+      if (event.detail === 2) handleToggleMaximize();
+      else void getCurrentWindow().startDragging().catch(() => undefined);
+    }}>
+      <div className="desktop-titlebar-left">
+        <img className="desktop-titlebar-logo" src="./icon.svg" alt="" draggable={false} aria-hidden="true" />
+        <span className="desktop-titlebar-brand">半步五子棋</span>
+        {tab === "record" && onOpenCommandPalette && (
           <button
             type="button"
             className="desktop-cmd-trigger"
@@ -197,8 +197,8 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
         )}
       </div>
 
-      <div className="desktop-titlebar-center" data-tauri-drag-region>
-        {tab === "record" ? (
+      <div className="desktop-titlebar-center">
+        {tab === "monitor" ? null : tab === "record" ? (
           <div className="desktop-mode-tabs" role="tablist" aria-label="工作模式">
             <button
               type="button"
@@ -232,14 +232,14 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
             </button>
           </div>
         ) : (
-          <span className="desktop-titlebar-section" data-tauri-drag-region>
+          <span className="desktop-titlebar-section">
             {tab === "duel" && generatorOpen ? "棋题生成器" : TAB_TITLES[tab]}
           </span>
         )}
       </div>
 
       <div className="desktop-titlebar-right">
-        <button
+        {tab !== "monitor" && <button
           type="button"
           className={`desktop-engine-chip is-${engineTone}${enginePopoverOpen ? " is-open" : ""}`}
           onClick={onToggleEnginePopover ?? onOpenQuickDrawer}
@@ -256,64 +256,28 @@ export function DesktopTitleBar(props: DesktopTitleBarProps) {
           )}
           <span>{engineLabel}</span>
           {onToggleEnginePopover && <ChevronDown size={12} aria-hidden="true" />}
-        </button>
+        </button>}
 
-        {!(tab === "duel" && generatorOpen) && (
+        {tab === "record" && (
           <div className="desktop-titlebar-actions">
-            {onOpenCapture && (
-              <button
-                type="button"
-                className="desktop-bar-btn"
-                onClick={onOpenCapture}
-                title="窗口监控与抓图录题 (Ctrl+Shift+C)"
-                aria-label="打开窗口监控与抓图录题"
-              >
-                <Camera size={15} aria-hidden="true" />
-              </button>
-            )}
-            {tab === "record" ? (
-              <>
-                <button
-                  type="button"
-                  className="desktop-bar-btn"
-                  onClick={onOpenExport}
-                  title="导出棋谱"
-                  aria-label="打开导出方式"
-                >
-                  <Upload size={15} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className={`desktop-bar-btn${mode === "review" ? " is-muted" : ""}`}
-                  onClick={onSaveRecord}
-                  title={mode === "review" ? "读谱模式只读" : "保存棋谱"}
-                  aria-label={mode === "review" ? "读谱模式无法保存棋谱" : "保存棋谱"}
-                >
-                  <Save size={15} aria-hidden="true" />
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="desktop-bar-btn"
-                  onClick={onOpenImport}
-                  title="导入棋谱或权重"
-                  aria-label="打开导入方式"
-                >
-                  <Download size={15} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="desktop-bar-btn"
-                  onClick={onOpenExport}
-                  title="导出"
-                  aria-label="打开导出方式"
-                >
-                  <Upload size={15} aria-hidden="true" />
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              className="desktop-bar-btn"
+              onClick={onOpenExport}
+              title="导出棋谱"
+              aria-label="打开导出方式"
+            >
+              <Upload size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={`desktop-bar-btn${mode === "review" ? " is-muted" : ""}`}
+              onClick={onSaveRecord}
+              title={mode === "review" ? "读谱模式只读" : "保存棋谱"}
+              aria-label={mode === "review" ? "读谱模式无法保存棋谱" : "保存棋谱"}
+            >
+              <Save size={15} aria-hidden="true" />
+            </button>
             <button
               type="button"
               className={`desktop-bar-btn${hasUpdate ? " has-update" : ""}`}

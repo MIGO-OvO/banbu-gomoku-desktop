@@ -1,132 +1,30 @@
-import {
-  Camera,
-  Download,
-  Library,
-  PenTool,
-  Puzzle,
-  Settings,
-  Swords,
-} from "lucide-react";
-import type { AppMode, Tab } from "../app-shell-types";
+import { Ellipsis, Monitor, PenTool, Settings } from "lucide-react";
+import type { Tab } from "../app-shell-types";
 
-export interface DesktopSidebarProps {
+interface DesktopSidebarProps {
   tab: Tab;
-  mode: AppMode;
-  duelRunning: boolean;
-  onSelectResearch: () => void;
-  onSelectPuzzles: () => void;
-  onSelectDuel: () => void;
-  onSelectLibrary: () => void;
   onOpenCapture: () => void;
-  onOpenImport: () => void;
+  onSelectResearch: () => void;
+  onMore: () => void;
   onSelectSettings: () => void;
 }
 
-/**
- * Semantic, desktop-native left navigation rail.
- * Replaces the Android `.bottom-nav` CSS `order` hack with true DOM order:
- * Primary domains (研究 / 残局 / 对弈 / 图库) at top, utilities (抓图录题 / 导入 / 设置) at bottom.
- */
-export function DesktopSidebar({
-  tab,
-  mode,
-  duelRunning,
-  onSelectResearch,
-  onSelectPuzzles,
-  onSelectDuel,
-  onSelectLibrary,
-  onOpenCapture,
-  onOpenImport,
-  onSelectSettings,
-}: DesktopSidebarProps) {
-  const inResearch = tab === "record" && mode !== "puzzle";
-  const inPuzzles = tab === "record" && mode === "puzzle";
-
+export function DesktopSidebar({ tab, onOpenCapture, onSelectResearch, onMore, onSelectSettings }: DesktopSidebarProps) {
+  const items = [
+    { id: "monitor", label: "监控", Icon: Monitor, run: onOpenCapture },
+    { id: "record", label: "棋盘", Icon: PenTool, run: onSelectResearch },
+    { id: "settings", label: "设置", Icon: Settings, run: onSelectSettings },
+    { id: "more", label: "更多", Icon: Ellipsis, run: onMore },
+  ];
   return (
     <nav className="desk-sidebar" aria-label="主导航">
-      <div className="desk-sidebar-group">
-        <button
-          type="button"
-          className={`desk-nav-item${inResearch ? " is-active" : ""}`}
-          aria-current={inResearch ? "page" : undefined}
-          onClick={onSelectResearch}
-          title="研究 · 打谱与读谱"
-        >
-          <PenTool size={18} aria-hidden="true" />
-          <span>研究</span>
-        </button>
-
-        <button
-          type="button"
-          className={`desk-nav-item${inPuzzles ? " is-active" : ""}`}
-          aria-current={inPuzzles ? "page" : undefined}
-          onClick={onSelectPuzzles}
-          title="残局 · 题库练习"
-        >
-          <Puzzle size={18} aria-hidden="true" />
-          <span>残局</span>
-        </button>
-
-        <button
-          type="button"
-          className={`desk-nav-item${tab === "duel" ? " is-active" : ""}`}
-          aria-current={tab === "duel" ? "page" : undefined}
-          onClick={onSelectDuel}
-          title="对弈 · AI 实战与挑战"
-        >
-          <Swords size={18} aria-hidden="true" />
-          <span>对弈</span>
-          {duelRunning && tab !== "duel" && (
-            <i className="desk-nav-dot" aria-label="对局进行中" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          className={`desk-nav-item${tab === "library" ? " is-active" : ""}`}
-          aria-current={tab === "library" ? "page" : undefined}
-          onClick={onSelectLibrary}
-          title="图库 · 棋谱与题集"
-        >
-          <Library size={18} aria-hidden="true" />
-          <span>图库</span>
-        </button>
-      </div>
-
-      <div className="desk-sidebar-divider" aria-hidden="true" />
-
-      <div className="desk-sidebar-group desk-sidebar-group--bottom">
-        <button
-          type="button"
-          className="desk-nav-item desk-nav-item--capture"
-          onClick={onOpenCapture}
-          title="窗口监控与抓图录题 (Ctrl+Shift+C)"
-        >
-          <Camera size={18} aria-hidden="true" />
-          <span>识盘</span>
-        </button>
-
-        <button
-          type="button"
-          className="desk-nav-item"
-          onClick={onOpenImport}
-          title="导入棋谱或题库文件"
-        >
-          <Download size={18} aria-hidden="true" />
-          <span>导入</span>
-        </button>
-
-        <button
-          type="button"
-          className={`desk-nav-item${tab === "settings" ? " is-active" : ""}`}
-          aria-current={tab === "settings" ? "page" : undefined}
-          onClick={onSelectSettings}
-          title="设置与模型中心"
-        >
-          <Settings size={18} aria-hidden="true" />
-          <span>设置</span>
-        </button>
-      </div>
+      {items.map(({ id, label, Icon, run }) => {
+        const active = id === tab || (id === "more" && (tab === "library" || tab === "duel"));
+        return <button key={id} type="button" onClick={run} aria-current={active ? "page" : undefined}
+          className={`desk-nav-item${active ? " is-active" : ""}${id === "monitor" ? " desk-nav-item--capture" : ""}`}>
+          <Icon size={18} aria-hidden="true" />{label}
+        </button>;
+      })}
     </nav>
   );
 }

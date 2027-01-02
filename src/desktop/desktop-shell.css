@@ -17,22 +17,6 @@
   border-right: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
 }
 
-.desk-sidebar-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.desk-sidebar-group--bottom {
-  margin-top: auto;
-}
-
-.desk-sidebar-divider {
-  height: 1px;
-  margin: 4px 6px;
-  background: color-mix(in srgb, var(--line) 75%, transparent);
-}
-
 .desk-nav-item {
   position: relative;
   display: flex;
@@ -72,17 +56,6 @@
 
 .desk-nav-item--capture {
   color: var(--green-2, var(--green));
-}
-
-.desk-nav-dot {
-  position: absolute;
-  top: 7px;
-  right: 9px;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--green);
-  box-shadow: 0 0 0 2px var(--paper);
 }
 
 /* ── Title Bar Search & Capture Triggers ─────────────────────────────────── */
@@ -778,30 +751,15 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
 }
 
 /* ── Desktop Multi-Window Capture & Quick Endgame Entry Dialog ───────────── */
-.desk-cap-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 940;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(20, 18, 14, 0.44);
-}
-
 .desk-cap-dialog {
   --color-surface-raised: var(--surface);
   --color-bg: var(--surface-3);
-  width: min(1160px, calc(100vw - 40px));
-  height: min(740px, calc(100vh - 48px));
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--line) 95%, transparent);
-  background: var(--color-surface-raised, var(--paper));
+  height: 100%;
+  min-height: 390px;
   color: var(--ink);
-  box-shadow: 0 26px 70px rgba(18, 16, 12, 0.28);
-  overflow: hidden;
+  padding: 0 clamp(10px, 1.6vw, 24px) 16px;
 }
 
 .desk-cap-head {
@@ -1180,7 +1138,7 @@ html[data-platform="tauri"] .has-desk-sidebar .bottom-sheet {
   }
 
   .desk-cap-side:has(.desk-cap-live) .desk-cap-board {
-    width: min(100%, max(172px, calc(100vh - 382px)));
+    width: min(100%, max(172px, calc(100vh - 408px)));
   }
 
   .desk-cap-settings {
@@ -1320,4 +1278,59 @@ html[data-platform="tauri"] .app-shell:has(.duel-screen) .app-toast {
   left: calc(var(--desktop-sidebar-w) + 150px);
   max-width: 250px;
 }
+}
+
+/* Dashboard */
+.desktop-titlebar { user-select: none; }
+.desktop-titlebar:has(+ .app-main .desk-cap-dialog) .desktop-titlebar-brand { display: block; }
+.desktop-titlebar:has(+ .app-main .desk-cap-dialog) { grid-template-columns: auto 1fr auto; }
+.desk-cap-dialog .desk-cap-head { padding-inline: 0; border: 0; }
+.desk-cap-head b { font-size: 18px; }
+.desk-cap-toolbar, .desk-cap-preview, .desk-cap-side {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.desk-cap-toolbar { padding-inline: 12px; }
+.desk-cap-body { gap: 14px; margin-top: 14px; grid-template-columns: minmax(0,1fr) clamp(310px,34%,410px); }
+.desk-cap-preview { overflow: hidden; }
+.desk-cap-stage:has(.desk-cap-empty) {
+  background-color: color-mix(in srgb,var(--jade) 32%,var(--paper));
+  background-image: radial-gradient(color-mix(in srgb,var(--green) 15%,transparent) 1px,transparent 1px);
+  background-size: 20px 20px;
+}
+.desk-cap-empty strong { color: var(--ink); font-size: 17px; }
+.desk-cap-empty svg { color: var(--green); }
+.desk-cap-empty p { margin: 0; }
+.desk-cap-settings h3 { display: flex; gap: 7px; align-items: center; font-size: 14px; }
+.desk-cap-settings h3:first-child { padding: 0 0 4px; border: 0; margin: 0; }
+.desk-cap-settings .desk-engine-field { min-width: 0; }
+.desk-cap-settings .desk-engine-field select { min-width: 0; max-width: 100%; }
+html[data-platform="tauri"] .settings-page { display: flex; flex-direction: column; }
+html[data-platform="tauri"] .settings-page > * { flex-shrink: 0; }
+html[data-platform="tauri"] .settings-page .settings-command-header { order: -3; }
+html[data-platform="tauri"] .settings-page .settings-order-65 { order: -2; }
+html[data-platform="tauri"] .settings-page .settings-order-66 { order: -1; }
+html[data-platform="tauri"] .settings-page summary { cursor: default; }
+html[data-platform="tauri"] .settings-page summary > svg:last-child { display: none; }
+@media (max-width: 850px) {
+  .desk-cap-body { gap: 8px; margin-top: 8px; grid-template-columns: minmax(0,1fr) 284px; }
+  .desk-cap-side { padding: 10px; }
+  .desk-cap-toolbar { gap: 5px; padding: 7px; }
+  .desk-cap-toolbar .desk-chip-btn { padding-inline: 7px; }
+  .desk-cap-preview-tools { flex-wrap: wrap; padding: 5px; }
+}
+
+.desk-cap-snapshots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--line);
+}
+.desk-cap-exit-note { color: var(--muted); font-size: 12px; }
+@media (max-width: 720px) {
+  .desk-cap-snapshots .desk-chip-btn { padding-inline: 5px; }
+  .desk-cap-snapshots svg { display: none; }
 }

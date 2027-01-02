@@ -933,7 +933,7 @@ export default function App() {
   if (import.meta.env.DEV && (globalThis as { __banbuForceRenderError?: boolean }).__banbuForceRenderError) throw new Error("人为注入的渲染异常（ErrorBoundary 验收）");
   const [initialSession] = useState<LastSessionState | null>(() => loadLastSession());
   const [restoreLastPosition, setRestoreLastPosition] = useState(loadRestoreLastPosition);
-  const [welcomeOpen, setWelcomeOpen] = useState(shouldShowFirstRunWelcome);
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !isTauri() && shouldShowFirstRunWelcome());
   /** 关于面板打开时落在哪个视图（首运行弹窗的「本版本更新了什么」会直接开到 notes）。 */
   const [aboutInitialView, setAboutInitialView] = useState<AboutView>("main");
   const [tourOpen, setTourOpen] = useState(false);
@@ -1230,7 +1230,7 @@ export default function App() {
   const [puzzleMergeDedupe, setPuzzleMergeDedupe] = useState(true);
   const [puzzleSplitTarget, setPuzzleSplitTarget] = useState<{ collectionId: string; title: string; total: number; from: string; to: string } | null>(null);
   const [puzzleAddTargetId, setPuzzleAddTargetId] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("record");
+  const [tab, setTab] = useState<Tab>(desktopMode ? "monitor" : "record");
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const [generatorInitial, setGeneratorInitial] = useState<GeneratedPuzzle | null>(null);
   const [vcfChallengeOpen, setVcfChallengeOpen] = useState(false);
@@ -1297,7 +1297,8 @@ export default function App() {
   const [quickDrawerOpen, setQuickDrawerOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [enginePopoverOpen, setEnginePopoverOpen] = useState(false);
-  const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
+  const monitorPageOpen = tab === "monitor";
+  const [monitorTopmost, setMonitorTopmost] = useState(false);
   const [monitorPosition, setMonitorPosition] = useReducer(trackMonitorPosition, null);
   const [monitorRevision, rerunMonitor] = useReducer((revision: number) => revision + 1, 0);
   const kataStopping = useRef<Promise<void> | null>(null);
@@ -1306,6 +1307,12 @@ export default function App() {
   const monitoringRef = useRef(monitoring);
   monitoringRef.current = monitoring;
   const [captureInitialFile, setCaptureInitialFile] = useState<File | null>(null);
+  useEffect(() => {
+    if (monitorPageOpen) return () => {
+      setMonitorPosition(null);
+      setCaptureInitialFile(null);
+    };
+  }, [monitorPageOpen]);
   const [actionLayouts, setActionLayouts] = useState(loadActionLayouts);
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
   // 手册目录引导期间功能区按出厂默认布局渲染（用户自定义过布局也不影响定位）
@@ -2257,7 +2264,7 @@ export default function App() {
     const missingPack = enginePackMissingFor(value);
     const needsPackPreparation = engineNeedsPack(value) && !nativeEngineReady && !enginePackReady;
     engineSwitchStatusRef.current = missingConfig ? "config" : needsPackPreparation ? "download" : "loading";
-    setEngineSwitchMinimizedState(captureDialogOpen);
+    setEngineSwitchMinimizedState(monitorPageOpen);
     setEngineSwitch({
       id,
       from: aiEngineChoice,
@@ -3780,7 +3787,7 @@ export default function App() {
   useEffect(() => {
     if (coachMarkTimer.current !== null) window.clearTimeout(coachMarkTimer.current);
     setCoachMark(null);
-    if (!enhancementSettings.coachMarks || sheet || pendingSwitch || importProgress) return;
+    if (tab === "monitor" || (desktopMode && tab === "settings") || !enhancementSettings.coachMarks || sheet || pendingSwitch || importProgress) return;
     const id: CoachMarkId = tab === "record" ? "record-tools" : tab === "library" ? "library-search" : "settings-groups";
     const record = loadCoachMarkRecord();
     if (record.dismissed.includes(id) || (record.snoozedUntil[id] || 0) > Date.now()) return;
@@ -6168,7 +6175,7 @@ export default function App() {
       : { ...enhancementSettings, analysisAuto: enabled });
   };
   const monitorUsesRapfi = aiEngineChoice !== "kata" && aiEngineChoice !== "ikatago";
-  const monitorCores = captureDialogOpen && nativeEngineReady && monitorUsesRapfi && nativeEngineInfo()?.cores;
+  const monitorCores = monitorPageOpen && nativeEngineReady && monitorUsesRapfi && nativeEngineInfo()?.cores;
   const monitorRapfi = monitorCores
     ? rapfiBudget(monitorCores, enhancementSettings.engineThreads, engineMemoryRetryRef.current ?? enhancementSettings.analysisMaxMemoryMb)
     : null;
@@ -10638,15 +10645,15 @@ export default function App() {
     onImportRecordFiles: (files) => { void handleFiles(files); },
     onImportImageFile: (file) => {
       setCaptureInitialFile(file);
-      setCaptureDialogOpen(true);
+      setTab("monitor");
     },
     onToggleAnalysis: () => toggleAnalysis(!enhancementSettings.analysisAuto),
     canToggleAnalysis: () => tab === "record" && mode === "record",
-    onUndoMove: () => { goPrev(); },
+    onUndoMove: () => { if (tab === "record") goPrev(); },
     onOpenCommandPalette: () => setCommandPaletteOpen((open) => !open),
     onOpenCapture: () => {
       setCaptureInitialFile(null);
-      setCaptureDialogOpen(true);
+      setTab("monitor");
     },
     onToast: setToast,
   });
@@ -10681,11 +10688,9 @@ export default function App() {
         enginePopoverOpen={enginePopoverOpen}
         onToggleEnginePopover={() => setEnginePopoverOpen((open) => !open)}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-        onOpenCapture={() => { setCaptureInitialFile(null); setCaptureDialogOpen(true); }}
         onOpenQuickDrawer={() => setQuickDrawerOpen(true)}
         onOpenExport={openExportSheet}
         onSaveRecord={mode === "review" ? reviewBlocked : openSaveDialog}
-        onOpenImport={openImportSheet}
       />
       <DesktopEnginePopover
         open={enginePopoverOpen}
@@ -10701,7 +10706,7 @@ export default function App() {
             if (tab === "record" && dockPanel === "analysis" && enhancementSettings.analysisAuto) startThink();
           });
         }}
-        onOpenModelHub={() => setTab("settings")}
+        onOpenModelHub={() => setTab("monitor")}
         onToast={setToast}
       />
       </>
@@ -10788,6 +10793,74 @@ export default function App() {
     />}
      {layoutEditorOpen && <ActionLayoutEditor value={actionLayouts} mode={mode} onApply={applyActionLayout} actionOpacity={actionOpacity} onActionOpacityChange={setActionOpacity} onClose={() => setLayoutEditorOpen(false)}/>}
      <main id="main-content" className={`app-main ${tab === "settings" ? "settings-main" : ""}`.trim()}>
+    {desktopMode && monitorPageOpen && (
+      <DesktopCaptureDialog
+        topmost={monitorTopmost}
+        onTopmostChange={setMonitorTopmost}
+        onClose={() => setTab("record")}
+        onMonitorChange={setMonitorPosition}
+        rapfi={monitorRapfi}
+        threadSetting={enhancementSettings.engineThreads}
+        onThreadsChange={engineThreads => changeEnhancementSettings({ ...enhancementSettings, engineThreads })}
+        onMemoryChange={analysisMaxMemoryMb => changeEnhancementSettings({ ...enhancementSettings, analysisMaxMemoryMb })}
+        analysisBlocked={monitorBlocked}
+        engineChoice={aiEngineChoice}
+        onEngineChange={updateAiEngineChoice}
+        timeMs={enhancementSettings.analysisTimeMs}
+        maxDepth={enhancementSettings.analysisDepthMax}
+        onTimeChange={analysisTimeMs => changeEnhancementSettings({ ...enhancementSettings, analysisTimeMs })}
+        onDepthChange={analysisDepthMax => changeEnhancementSettings({ ...enhancementSettings, analysisDepthMax })}
+        onReanalyze={rerunMonitor}
+        onRetryKata={() => {
+          cancelActiveAiComputation("settings-change");
+          void stopNativeKataGo("monitor-retry").then(refreshNativeKataGoProbe).then(info => {
+            setKataEngineReady(info?.available === true);
+            rerunMonitor();
+          });
+        }}
+        collections={puzzleCollections}
+        initialFile={captureInitialFile}
+        onToast={setToast}
+        onSavePuzzle={({ collectionId, newCollectionTitle, puzzle, openImmediately }) => {
+          const currentList = puzzleCollectionsRef.current;
+          const existingIdx = currentList.findIndex((c) => c.id === collectionId);
+          let nextCollections = currentList;
+          let targetCollectionIdx = existingIdx;
+          let targetPuzzleIdx = 0;
+          if (existingIdx >= 0) {
+            const targetCol = currentList[existingIdx];
+            const updated = { ...targetCol, puzzles: [...targetCol.puzzles, puzzle] };
+            targetPuzzleIdx = updated.puzzles.length - 1;
+            nextCollections = currentList.map((c, idx) => (idx === existingIdx ? updated : c));
+          } else {
+            const created = {
+              id: collectionId,
+              title: newCollectionTitle || "多窗口快录残局集",
+              source: "桌面多窗口视觉抓取",
+              license: "本地自建",
+              puzzles: [puzzle],
+            };
+            nextCollections = [...currentList, created];
+            targetCollectionIdx = nextCollections.length - 1;
+            targetPuzzleIdx = 0;
+          }
+          puzzleCollectionsRef.current = nextCollections;
+          savePuzzleCollections(nextCollections);
+          setPuzzleCollections(nextCollections);
+          if (openImmediately) {
+            setTab("record");
+            openPuzzle(targetCollectionIdx, targetPuzzleIdx, nextCollections);
+            setToast(`已录入并打开残局题「${puzzle.title}」`);
+          }
+        }}
+        onImportToRecord={(boardGrid, name, rule, opening) => withDraftGuard(() => {
+          const { viewDocument: nextDoc } = createMonitorPosition(boardGrid, name || "抓图棋谱", rule, opening);
+          performOpenRecord(nextDoc);
+          setSaved(false);
+          setToast(`已从截图导入研究盘，共 ${boardGrid.flat().filter(Boolean).length} 子`);
+        })}
+      />
+    )}
       {tab === "record" && <div className={`record-page action-layout-page ${recordToolsCount >= 2 ? "record-tools-stacked" : ""} ${commentExpandedWithTools ? "comment-expanded-with-tools" : ""}`.trim()}>
         <UnifiedStatusBar
           kind={mode === "puzzle" ? "puzzle" : mode}
@@ -11231,20 +11304,9 @@ export default function App() {
     {desktopMode && (
       <DesktopSidebar
         tab={tab}
-        mode={mode}
-        duelRunning={Boolean(aiGame && !aiGame.outcome)}
-        onSelectResearch={() => {
-          setTab("record");
-          if (mode === "puzzle") switchMode("record");
-        }}
-        onSelectPuzzles={() => {
-          setTab("record");
-          if (mode !== "puzzle") switchMode("puzzle");
-        }}
-        onSelectDuel={() => setTab("duel")}
-        onSelectLibrary={() => setTab("library")}
-        onOpenCapture={() => { setCaptureInitialFile(null); setCaptureDialogOpen(true); }}
-        onOpenImport={openImportSheet}
+        onOpenCapture={() => setTab("monitor")}
+        onSelectResearch={() => setTab("record")}
+        onMore={() => setCommandPaletteOpen(true)}
         onSelectSettings={() => setTab("settings")}
       />
     )}
@@ -11259,7 +11321,7 @@ export default function App() {
           { id: "mode-puzzle", group: "工作模式", label: "切换到残局做题", hint: "题库练习与错题攻克", icon: <PuzzleIcon size={14} />, run: () => { setTab("record"); switchMode("puzzle"); } },
           { id: "tab-duel", group: "工作模式", label: "打开人机对弈", hint: "AI 对战、VCF 挑战与棋钟", icon: <Swords size={14} />, run: () => setTab("duel") },
           { id: "tab-library", group: "工作模式", label: "打开棋谱与题库", hint: "管理本地棋谱、题集与回收站", icon: <Library size={14} />, run: () => setTab("library") },
-          { id: "capture-win", group: "抓图与录入", label: "窗口监控与抓图录题", hint: "实时识盘 / 全屏抓图 / 框选录入题库", shortcut: "Ctrl+Shift+C", icon: <Camera size={14} />, run: () => { setCaptureInitialFile(null); setCaptureDialogOpen(true); } },
+          { id: "capture-win", group: "抓图与录入", label: "窗口监控与抓图录题", hint: "实时识盘 / 全屏抓图 / 框选录入题库", shortcut: "Ctrl+Shift+C", icon: <Camera size={14} />, run: () => { setCaptureInitialFile(null); setTab("monitor"); } },
           { id: "import-coord", group: "抓图与录入", label: "粘贴坐标代码建谱", hint: "H8 I9 H10 格式快速录入", icon: <ClipboardPaste size={14} />, run: () => setSheet("coordinateCode") },
           { id: "import-file", group: "抓图与录入", label: "导入棋谱或题库文件", hint: "SGF / LIB / JSON / POS / ZIP", icon: <Download size={14} />, run: openImportSheet },
           { id: "ai-toggle", group: "AI 与引擎", label: enhancementSettings.analysisAuto ? "暂停 AI 实时分析" : "开启 AI 实时分析", shortcut: "A", icon: <Sparkles size={14} />, run: () => { setTab("record"); setDockPanel("analysis"); toggleAnalysis(!enhancementSettings.analysisAuto); } },
@@ -11277,73 +11339,6 @@ export default function App() {
           { id: "open-manual", group: "设置与帮助", label: "使用手册", icon: <CircleHelp size={14} />, run: () => setSheet("manual") },
           { id: "open-quick", group: "设置与帮助", label: "外观与旧版快捷设置", icon: <Settings2 size={14} />, run: () => setQuickDrawerOpen(true) },
         ] satisfies CommandPaletteItem[])}
-      />
-    )}
-    {desktopMode && captureDialogOpen && (
-      <DesktopCaptureDialog
-        open={captureDialogOpen}
-        onClose={() => { setMonitorPosition(null); setCaptureDialogOpen(false); setCaptureInitialFile(null); }}
-        onMonitorChange={setMonitorPosition}
-        rapfi={monitorRapfi}
-        threadSetting={enhancementSettings.engineThreads}
-        onThreadsChange={engineThreads => changeEnhancementSettings({ ...enhancementSettings, engineThreads })}
-        onMemoryChange={analysisMaxMemoryMb => changeEnhancementSettings({ ...enhancementSettings, analysisMaxMemoryMb })}
-        analysisBlocked={monitorBlocked}
-        engineChoice={aiEngineChoice}
-        onEngineChange={updateAiEngineChoice}
-        timeMs={enhancementSettings.analysisTimeMs}
-        maxDepth={enhancementSettings.analysisDepthMax}
-        onTimeChange={analysisTimeMs => changeEnhancementSettings({ ...enhancementSettings, analysisTimeMs })}
-        onDepthChange={analysisDepthMax => changeEnhancementSettings({ ...enhancementSettings, analysisDepthMax })}
-        onReanalyze={rerunMonitor}
-        onRetryKata={() => {
-          cancelActiveAiComputation("settings-change");
-          void stopNativeKataGo("monitor-retry").then(refreshNativeKataGoProbe).then(info => {
-            setKataEngineReady(info?.available === true);
-            rerunMonitor();
-          });
-        }}
-        collections={puzzleCollections}
-        initialFile={captureInitialFile}
-        onToast={setToast}
-        onSavePuzzle={({ collectionId, newCollectionTitle, puzzle, openImmediately }) => {
-          const currentList = puzzleCollectionsRef.current;
-          const existingIdx = currentList.findIndex((c) => c.id === collectionId);
-          let nextCollections = currentList;
-          let targetCollectionIdx = existingIdx;
-          let targetPuzzleIdx = 0;
-          if (existingIdx >= 0) {
-            const targetCol = currentList[existingIdx];
-            const updated = { ...targetCol, puzzles: [...targetCol.puzzles, puzzle] };
-            targetPuzzleIdx = updated.puzzles.length - 1;
-            nextCollections = currentList.map((c, idx) => (idx === existingIdx ? updated : c));
-          } else {
-            const created = {
-              id: collectionId,
-              title: newCollectionTitle || "多窗口快录残局集",
-              source: "桌面多窗口视觉抓取",
-              license: "本地自建",
-              puzzles: [puzzle],
-            };
-            nextCollections = [...currentList, created];
-            targetCollectionIdx = nextCollections.length - 1;
-            targetPuzzleIdx = 0;
-          }
-          puzzleCollectionsRef.current = nextCollections;
-          savePuzzleCollections(nextCollections);
-          setPuzzleCollections(nextCollections);
-          if (openImmediately) {
-            setTab("record");
-            openPuzzle(targetCollectionIdx, targetPuzzleIdx, nextCollections);
-            setToast(`已录入并打开残局题「${puzzle.title}」`);
-          }
-        }}
-        onImportToRecord={(boardGrid, name, rule, opening) => withDraftGuard(() => {
-          const { viewDocument: nextDoc } = createMonitorPosition(boardGrid, name || "抓图棋谱", rule, opening);
-          performOpenRecord(nextDoc);
-          setSaved(false);
-          setToast(`已从截图导入研究盘，共 ${boardGrid.flat().filter(Boolean).length} 子`);
-        })}
       />
     )}
       {importProgress && <ImportProgressCard state={importProgress}/>}

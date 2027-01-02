@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Camera,
-  ClipboardPaste,
   Eye,
-  Minus,
   Monitor,
   Pin,
   PinOff,
@@ -16,7 +13,6 @@ import {
   ShieldCheck,
   Square,
   Upload,
-  X,
 } from "lucide-react";
 import { recognizeBoardImage, type BoardRoi, type ImageRecognitionResult } from "../image-recognition";
 import { coordinateName, emptyBoard } from "../game";
@@ -52,7 +48,8 @@ import {
 } from "./desktop-capture-bridge";
 
 export interface DesktopCaptureDialogProps {
-  open: boolean;
+  topmost: boolean;
+  onTopmostChange: (topmost: boolean) => void;
   onClose: () => void;
   collections: PuzzleCollection[];
   initialFile?: File | null;
@@ -82,13 +79,8 @@ export interface DesktopCaptureDialogProps {
 
 const readOnly = () => {};
 
-/**
- * Unified desktop split-pane Multi-Window Visual Capture & Rapid Endgame Puzzle Entry dialog.
- * Replaces the phone-only two-step BoardAlignScreen -> ImageVerifyScreen flow on desktop.
- */
 export function DesktopCaptureDialog({
-  open,
-  onClose,
+  topmost, onTopmostChange, onClose,
   collections,
   initialFile = null,
   onSavePuzzle,
@@ -107,7 +99,6 @@ export function DesktopCaptureDialog({
   const [osdEnabled, setOsdEnabled] = useState(true);
   const [osdError, setOsdError] = useState("");
   const [imageWindow, setImageWindow] = useState<CaptureWindowInfo | null>(null);
-  const [topmost, setTopmost] = useState(false);
   const [imageUrl, setImageUrl] = useState<string>("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imageName, setImageName] = useState<string>("截图残局");
@@ -195,6 +186,7 @@ export function DesktopCaptureDialog({
 
   const loadFile = useCallback((file: File, label?: string, source: CaptureWindowInfo | null = null) => {
     setMonitor(null);
+    setSettingsOpen(false);
     setRecordOpening("free");
     showImage(file, label || file.name.replace(/\.[^.]+$/, "") || "截图残局", source);
     setRoi(null);
@@ -203,10 +195,9 @@ export function DesktopCaptureDialog({
   }, [runRecognition, showImage]);
 
   useEffect(() => {
-    if (!open) return;
     void refreshWindows();
     void captureIsElevated().then(setElevated, () => setElevated(null));
-  }, [open, refreshWindows]);
+  }, [refreshWindows]);
 
   useEffect(() => {
     if (collections.length > 0 && collectionId === "__capture_default__") {
@@ -216,7 +207,7 @@ export function DesktopCaptureDialog({
   }, [collections, collectionId]);
 
   useEffect(() => {
-    if (!open || !monitor) return;
+    if (!monitor) return;
     return monitorWindow(monitor, roi, (file, response) => {
       showImage(file, monitor.title.slice(0, 24), monitor);
       showPosition("result" in response ? response.result : null);
@@ -225,11 +216,11 @@ export function DesktopCaptureDialog({
       setMonitor(null);
       setErrorMsg(`监控已停止。${message}`);
     });
-  }, [open, monitor, roi, showImage, showPosition]);
+  }, [monitor, roi, showImage, showPosition]);
 
   const preset = resolveMonitorRule(settings.preset, recognition?.boardStyle === "yanyun");
   const { rule: liveRule, openingRule } = preset;
-  const tracking = open && monitor && !!recognition;
+  const tracking = monitor && !!recognition;
   const research = useMemo(() => {
     if (!tracking) return null;
     const position = createMonitorPosition(board, imageName, liveRule, openingRule);
@@ -267,13 +258,12 @@ export function DesktopCaptureDialog({
   }, [research, paused, onMonitorChange, liveRule, openingRule]);
 
   useEffect(() => {
-    if (open && initialFile) {
+    if (initialFile) {
       loadFile(initialFile);
     }
-  }, [open, initialFile, loadFile]);
+  }, [initialFile, loadFile]);
 
   useEffect(() => {
-    if (!open) return;
     const onPaste = (event: ClipboardEvent) => {
       const items = event.clipboardData?.items;
       if (!items) return;
@@ -289,9 +279,9 @@ export function DesktopCaptureDialog({
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (monitor && settingsOpen) setSettingsOpen(false);
-        else onClose();
+      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector('[aria-modal="true"]')) {
+        if (settingsOpen) setSettingsOpen(false);
+        else if (monitor || imageFile) onClose();
       }
     };
     window.addEventListener("paste", onPaste);
@@ -300,7 +290,7 @@ export function DesktopCaptureDialog({
       window.removeEventListener("paste", onPaste);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, loadFile, onClose, monitor, settingsOpen]);
+  }, [loadFile, onClose, monitor, settingsOpen, imageFile]);
 
   useEffect(() => () => {
     request.current++;
@@ -352,7 +342,7 @@ export function DesktopCaptureDialog({
     const next = !topmost;
     const ok = await setDesktopWindowTopmost(next);
     if (ok) {
-      setTopmost(next);
+      onTopmostChange(next);
       onToast?.(next ? "窗口已置顶，方便边看边录残局题" : "已取消窗口置顶");
     }
   };
@@ -522,7 +512,7 @@ export function DesktopCaptureDialog({
   const ruleLabel = settings.preset === "auto" ? `自动 · ${preset.name}` : preset.name;
   const sideLabel = side === "both" ? "双方" : side === "black" ? "黑方" : "白方";
   const last = boardSize - 1;
-  const osdTarget = open && osdEnabled && !paused ? monitor : null;
+  const osdTarget = osdEnabled && !paused ? monitor : null;
   const osdBudget = rapfi && !analysisBlocked && !fallback && osdTarget;
   const cpuLabel = osdBudget && rapfi ? `F6  ${rapfi.threads} 线程    F7  表 ${rapfi.memoryMb} MiB` : "";
   const timeLabel = osdBudget ? `F8  ${timeMs / 1000} 秒/手    F9  预判${settings.ponder ? "开" : "关"}` : "";
@@ -574,8 +564,8 @@ export function DesktopCaptureDialog({
     });
   }, [osdTarget, width, height, left, top, right, bottom, pointX, pointY, osdStatus, osdAnalysis, osdEngine, cpuLabel, timeLabel]);
 
-  if (!open) return null;
 
+  const editingImage = !monitor && !!imageUrl && !settingsOpen;
   const position = grid && <>
     {board.map((_, i) => (
       <path key={i} d={`M${i} 0V${last}M0 ${i}H${last}`} strokeWidth={i === 0 || i === last ? 0.065 : 0.035} />
@@ -588,34 +578,21 @@ export function DesktopCaptureDialog({
   </>;
 
   return (
-    <div
-      className="desk-cap-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className="desk-cap-dialog" role="dialog" aria-modal="true" aria-label="窗口监控与抓图录题">
+      <section className="desk-cap-dialog" aria-label="读屏分析">
         <header className="desk-cap-head">
           <div className="desk-cap-title">
             <ScanLine size={18} aria-hidden="true" />
-            <b>窗口监控与抓图录题</b>
+            <b>实时监控分析</b>
             {elevated != null && <span className="desk-cap-permission"
               title={elevated ? "已使用管理员权限运行" : "如无法捕捉游戏窗口，请以管理员身份重新启动半步"}>
               <ShieldCheck size={13} aria-hidden="true" />{elevated ? "管理员" : "普通权限"}
             </span>}
           </div>
           <div className="desk-cap-title">
-            {monitor && <button type="button" className="desk-chip-btn" title="最小化到任务栏，继续监控"
-              onClick={() => { void getCurrentWindow().minimize().catch(() => onToast?.("无法最小化窗口")); }}>
-              <Minus size={13} aria-hidden="true" />最小化
-            </button>}
+            {monitor && <small className="desk-cap-exit-note">离开此页将停止监控</small>}
             <button type="button" className="desk-chip-btn" onClick={() => { void handleToggleTopmost(); }}>
               {topmost ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
               <span>{topmost ? "取消置顶" : "窗口置顶"}</span>
-            </button>
-            <button type="button" className="desktop-bar-btn" onClick={onClose} aria-label="关闭抓图录题">
-              <X size={16} aria-hidden="true" />
             </button>
           </div>
         </header>
@@ -641,10 +618,10 @@ export function DesktopCaptureDialog({
             <RefreshCw size={12} aria-hidden="true" />
           </button>}
           <button type="button" className="desk-chip-btn desk-cap-monitor" disabled={!monitor && (!selectedWindow || recognizing)}
-            onClick={() => monitor ? setMonitor(null) : startMonitor()}>
+            onClick={() => { if (monitor) { setSettingsOpen(false); setMonitor(null); } else startMonitor(); }}>
             {monitor ? <><Square size={12} fill="currentColor" />停止监控</> : <><Radio size={14} />开始监控</>}
           </button>
-          {monitor ? <>
+          {monitor && <>
             <button type="button" className="desk-chip-btn desk-cap-settings-btn" aria-pressed={settingsOpen}
               onClick={() => setSettingsOpen(open => !open)}>
               <Settings2 size={14} aria-hidden="true" />{settingsOpen ? "返回研究盘" : "监控设置"}
@@ -653,16 +630,6 @@ export function DesktopCaptureDialog({
               title="切回目标窗口即可查看识别范围和 AI 落点，鼠标可穿透浮层"
               onClick={() => { setOsdError(""); setOsdEnabled(on => !on); }}>
               <Monitor size={14} aria-hidden="true" />游戏浮层 OSD<span aria-hidden="true" />
-            </button>
-          </> : <>
-            <button type="button" className="desk-chip-btn" disabled={!selectedWindow || recognizing} onClick={() => { if (selectedWindow) void captureOnce(selectedWindow); }}>
-              <Camera size={13} aria-hidden="true" />抓取窗口
-            </button>
-            <button type="button" className="desk-chip-btn" disabled={recognizing} onClick={() => { void captureOnce(null); }}>
-              <Monitor size={13} aria-hidden="true" />全屏抓图
-            </button>
-            <button type="button" className="desk-chip-btn" onClick={() => fileInputRef.current?.click()}>
-              <Upload size={13} aria-hidden="true" />选择图片
             </button>
           </>}
           <input
@@ -681,7 +648,7 @@ export function DesktopCaptureDialog({
               type="button"
               className="desk-chip-btn"
               disabled={recognizing}
-              onClick={() => { setMonitor(null); setDraftRoi(roi); setRoiMode((on) => !on); }}
+              onClick={() => { setSettingsOpen(false); setMonitor(null); setDraftRoi(roi); setRoiMode((on) => !on); }}
               title="框选后可重新开始监控同一窗口"
             >
               <Eye size={12} aria-hidden="true" />{monitor ? "停止并框选" : roiMode ? "取消框选" : "框选棋盘"}
@@ -700,10 +667,11 @@ export function DesktopCaptureDialog({
             <div className="desk-cap-stage">
               {!imageUrl ? (
                 <div className="desk-cap-empty">
-                  <ClipboardPaste size={28} aria-hidden="true" />
+                  <ScanLine size={40} strokeWidth={1.4} aria-hidden="true" />
                   {monitor ? <p>{paused ? "等待窗口恢复显示" : "正在定位棋盘…"}</p> : <>
-                    <p>选择游戏窗口，开始监控后切回游戏查看 AI 推荐。</p>
-                    <small>录题可直接抓图、选择图片，或按 <kbd>Ctrl+V</kbd> 粘贴截图。</small>
+                    <strong>等待连接棋盘</strong>
+                    <p>选择目标窗口并开始监控，即可查看推荐落点。</p>
+                    <small>也可以按 <kbd>Ctrl+V</kbd> 粘贴棋盘截图</small>
                   </>}
                 </div>
               ) : (
@@ -753,6 +721,17 @@ export function DesktopCaptureDialog({
               )}
             </div>
 
+            {!monitor && <div className="desk-cap-snapshots">
+            <button type="button" className="desk-chip-btn" disabled={!selectedWindow || recognizing} onClick={() => { if (selectedWindow) void captureOnce(selectedWindow); }}>
+              <Camera size={13} aria-hidden="true" />抓取窗口
+            </button>
+            <button type="button" className="desk-chip-btn" disabled={recognizing} onClick={() => { void captureOnce(null); }}>
+              <Monitor size={13} aria-hidden="true" />全屏抓图
+            </button>
+            <button type="button" className="desk-chip-btn" onClick={() => fileInputRef.current?.click()}>
+              <Upload size={13} aria-hidden="true" />选择图片
+            </button>
+            </div>}
             {imageUrl && <div className="desk-cap-preview-tools">
               <span>{roiMode ? "拖动框选棋盘范围" : paused ? "窗口已暂停" : grid ? `${boardSize} 路 · ${roi ? "框选区域" : "自动对齐"}` : "等待识别"}</span>
               <div className="desk-engine-seg" role="group" aria-label="预览方式">
@@ -763,7 +742,10 @@ export function DesktopCaptureDialog({
             </div>}
           </div>
 
-          <aside className="desk-cap-side" key={monitor && settingsOpen ? "settings" : "board"}>
+          <aside className="desk-cap-side" key={settingsOpen ? "settings" : "board"}>
+            {!monitor && imageUrl && <button type="button" className="desk-chip-btn" onClick={() => setSettingsOpen(open => !open)}>
+              <Settings2 size={14} />{settingsOpen ? "返回截图编辑" : "模型与算力"}
+            </button>}
             {monitor && <div className="desk-cap-live" role="status">
               <b className={paused || !grid ? "is-waiting" : ""}>{paused ? "监控已暂停，等待窗口恢复" : roi ? "正在监控框选区域" : "正在监控窗口"}</b>
               {headline && <div className="desk-cap-analysis">
@@ -771,7 +753,7 @@ export function DesktopCaptureDialog({
                 {winRate && <span>{winRate}</span>}
               </div>}
             </div>}
-            {!monitor && (
+            {editingImage && (
               <div className="desk-engine-seg" role="radiogroup" aria-label="导入去向">
                 <button type="button" className={target === "puzzle" ? "is-selected" : ""} onClick={() => setTarget("puzzle")} style={{ gridColumn: "span 1" }}>
                   残局题库
@@ -782,14 +764,15 @@ export function DesktopCaptureDialog({
               </div>
             )}
 
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>
+            {(monitor || imageUrl || recognizing) && <div style={{ fontSize: 12, color: "var(--muted)" }}>
               {recognizing
                 ? "正在识别棋盘与棋子…"
                 : recognition
                   ? `黑 ${stoneCounts.black} / 白 ${stoneCounts.white} · ${recognition.boardStyle === "yanyun" ? "燕云十六声 · " : ""}${stoneCounts.total ? `${recognition.boardStyle ? "网格" : "识别"}置信度 ${Math.round(recognition.confidence * 100)}%` : "空棋盘"}`
                   : monitor ? "等待识别棋盘" : "等待截取或粘贴棋盘图片"}
-            </div>
+            </div>}
 
+            {analysisBlocked && <div className="desk-engine-pop-alert">请先结束对弈或复盘，再调整引擎并分析。</div>}
             {errorMsg && <div className="desk-engine-pop-alert">{errorMsg}</div>}
             {monitor && osdError && <div className="desk-engine-pop-alert">{osdError}</div>}
 
@@ -813,27 +796,9 @@ export function DesktopCaptureDialog({
                 <button type="button" onClick={() => pickSide("both")}>看双方</button>
               </div>
             </div>}
-            {monitor && settingsOpen && <div className="desk-cap-settings">
-              <h3>对局规则</h3>
-              <label className="desk-engine-field"><span>规则模式</span>
-                <select value={settings.preset} onChange={e => changeSettings({ preset: e.target.value })}>
-                  <option value="auto">自动 · 燕云无禁，其他连珠</option>
-                  {monitorRules.map(p => <option key={p.key} value={p.key}>{p.name}{p.rule === "renju" ? " · 连珠" : ""}</option>)}
-                </select>
-              </label>
-              <small>{preset.rule === "renju" ? "黑棋禁三三、四四和长连，白棋无禁手。" : preset.summary}</small>
-              <label className="desk-engine-field"><span>默认提示方</span>
-                <select value={settings.side} onChange={e => {
-                  changeSettings({ side: e.target.value as MonitorSide });
-                  if (decision && decision.side !== "two-more") pickSide(e.target.value as MonitorSide);
-                }}>
-                  <option value="both">双方轮流</option><option value="black">仅黑方</option><option value="white">仅白方</option>
-                </select>
-              </label>
-              {decision && decision.side !== "two-more" && <small>本局提示{sideLabel}，新局恢复默认。
-                {side !== settings.side && <button type="button" className="desk-link-btn" onClick={() => pickSide(settings.side)}>恢复默认</button>}
-              </small>}
-              <h3>引擎与算力</h3>
+            {(!monitor && !imageUrl || settingsOpen) && <div className="desk-cap-settings">
+              <h3><Settings2 size={16} />模型与算力</h3>
+              {!monitor && loading && load && load.phase !== "error" && <small role="status">{load.label} · {Math.round(load.percent)}%</small>}
               <fieldset disabled={analysisBlocked}>
                 <DesktopEnginePopover open aiEngineChoice={engineChoice} onChangeEngineChoice={onEngineChange}
                   onRetryKata={onRetryKata} onMonitorApply={onReanalyze} />
@@ -874,8 +839,25 @@ export function DesktopCaptureDialog({
                 <label className="desk-cap-quick"><input type="checkbox" checked={settings.quick}
                   onChange={e => changeSettings({ quick: e.target.checked })}/>KataGo 加载时显示内置初选</label>
               </>}
-              <small>引擎和算力与主界面同步，改动后自动重算。</small>
-              <button type="button" className="desk-chip-btn" onClick={() => setSettingsOpen(false)}>完成设置</button>
+              <h3>对局规则</h3>
+              <label className="desk-engine-field"><span>规则模式</span>
+                <select value={settings.preset} onChange={e => changeSettings({ preset: e.target.value })}>
+                  <option value="auto">自动 · 燕云无禁，其他连珠</option>
+                  {monitorRules.map(p => <option key={p.key} value={p.key}>{p.name}{p.rule === "renju" ? " · 连珠" : ""}</option>)}
+                </select>
+              </label>
+              <small>{preset.rule === "renju" ? "黑棋禁三三、四四和长连，白棋无禁手。" : preset.summary}</small>
+              <label className="desk-engine-field"><span>默认提示方</span>
+                <select value={settings.side} onChange={e => {
+                  changeSettings({ side: e.target.value as MonitorSide });
+                  if (decision && decision.side !== "two-more") pickSide(e.target.value as MonitorSide);
+                }}>
+                  <option value="both">双方轮流</option><option value="black">仅黑方</option><option value="white">仅白方</option>
+                </select>
+              </label>
+              {decision && decision.side !== "two-more" && <small>本局提示{sideLabel}，新局恢复默认。
+                {side !== settings.side && <button type="button" className="desk-link-btn" onClick={() => pickSide(settings.side)}>恢复默认</button>}
+              </small>}
             </div>}
             {research && !settingsOpen && !paused && (
               <div className="desk-cap-board desk-board-space" aria-label="实时研究盘">
@@ -897,7 +879,7 @@ export function DesktopCaptureDialog({
               {ends ? `下一手可在 ${ends} 成五` : "切回游戏查看推荐，浮层不会挡住鼠标点击。"}
             </small>}
 
-            {imageUrl && !monitor && (
+            {editingImage && (
               <>
                 <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                   <span style={{ fontSize: 11.5, color: "var(--muted)" }}>点格校正:</span>
@@ -915,7 +897,7 @@ export function DesktopCaptureDialog({
               </>
             )}
 
-            {!monitor && <>
+            {editingImage && <>
               <label className="desk-cap-field">
                 <span>{target === "puzzle" ? "题目标题" : "棋谱标题"}</span>
                 <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={imageName || "例如：黑先必胜残局"} />
@@ -1003,7 +985,6 @@ export function DesktopCaptureDialog({
             </>}
           </aside>
         </div>
-      </div>
-    </div>
+      </section>
   );
 }

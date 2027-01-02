@@ -233,7 +233,7 @@ export function SettingsPage(props: SettingsPageProps) {
   // 「分析」分区同一套判据两处共用：它带「强力」「引擎」这些词，是原生环境下搜
   // 「引擎 / 强力」时唯一还应该出现的入口（引擎包分区那时已经不渲染），索引里漏掉
   // 这些词就会出现「数到 0 个分类却仍显示分区」的自相矛盾（下面的「没有匹配的设置」）。
-  const analysisSectionKeywords = ["AI", "引擎", "强力", "胜率", "评估", "深度", "节点", "选点", "小数", "连线", "变化", "开关", "快捷", "思考显示位置", "提示", "自对弈", "落子", "多线程", "线程", "跨源隔离", "棋力", "冠军", "网络包"];
+  const analysisSectionKeywords = ["模型", "算力", "权重", "KataGo", "Rapfi", "GPU", "AI", "引擎", "强力", "胜率", "评估", "深度", "节点", "选点", "小数", "连线", "变化", "开关", "快捷", "思考显示位置", "提示", "自对弈", "落子", "多线程", "线程", "跨源隔离", "棋力", "冠军", "网络包"];
   // 同理，「关于」的判据两处共用：引擎介绍唯一的入口就在关于里那页（原生环境的引擎包
   // 分区已经不再渲染，用户搜「引擎」要能一路走到「关于 → 引擎与模型介绍」，否则他会
   // 以为介绍被删掉了——2026-10-02 的原话是「之前早就放关于里面去了」）。
@@ -254,7 +254,9 @@ export function SettingsPage(props: SettingsPageProps) {
     searchable("关于", "项目说明、维护计划与下载地址", aboutSectionKeywords),
   ].filter(Boolean).length;
   return <>
-    <div className="settings-page page-padding">
+    <div className="settings-page page-padding" onClickCapture={isTauri() ? event => {
+      if ((event.target as Element).closest("summary")) event.preventDefault();
+    } : undefined}>
       <div className="settings-command-header">
         <div className="settings-search-wrap">
           <label className="settings-search"><Search aria-hidden="true"/><input aria-label="搜索设置" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索设置，例如字号、棋盘、备份"/><button type="button" onClick={() => setQuery("")} aria-label="清除设置搜索" disabled={!query}><X/></button></label>
@@ -304,7 +306,7 @@ export function SettingsPage(props: SettingsPageProps) {
             boardPane={<>
               {/* 标注高亮已挪到预览上方（abovePreview），这里不再重复 */}
               <VisualThemeSettings only="board" boardTheme={props.boardTheme} stoneTheme={props.stoneTheme} onBoardThemeChange={props.onBoardThemeChange} onStoneThemeChange={props.onStoneThemeChange} onPreview={props.onPreviewAppearance} onPreviewEnd={props.onPreviewEnd}/>
-              <details className="settings-subsection"><summary><span><b>默认棋盘大小</b><small>新建棋谱默认使用 {props.defaultBoardSize} 路</small></span><ChevronDown/></summary><label className="setting-choice-row"><span><b>棋盘路数</b><small>{`可选 ${MIN_BOARD_SIZE}–${MAX_BOARD_SIZE} 路，默认 15 路`}</small></span><select className="board-size-select" aria-label="默认棋盘路数" value={props.defaultBoardSize} onChange={(event) => props.onDefaultBoardSizeChange(Number(event.target.value))}>{boardSizeOptions.map((size) => <option key={size} value={size}>{size}路</option>)}</select></label></details>
+              <details open={isTauri()} className="settings-subsection"><summary><span><b>默认棋盘大小</b><small>新建棋谱默认使用 {props.defaultBoardSize} 路</small></span><ChevronDown/></summary><label className="setting-choice-row"><span><b>棋盘路数</b><small>{`可选 ${MIN_BOARD_SIZE}–${MAX_BOARD_SIZE} 路，默认 15 路`}</small></span><select className="board-size-select" aria-label="默认棋盘路数" value={props.defaultBoardSize} onChange={(event) => props.onDefaultBoardSizeChange(Number(event.target.value))}>{boardSizeOptions.map((size) => <option key={size} value={size}>{size}路</option>)}</select></label></details>
             </>}
             stonePane={<VisualThemeSettings only="stone" boardTheme={props.boardTheme} stoneTheme={props.stoneTheme} onBoardThemeChange={props.onBoardThemeChange} onStoneThemeChange={props.onStoneThemeChange} onPreview={props.onPreviewAppearance} onPreviewEnd={props.onPreviewEnd}/>}
             motionProps={{
@@ -376,12 +378,12 @@ export function SettingsPage(props: SettingsPageProps) {
         <SettingRow title="循环当前变化" text="到末尾后回到本次播放起点继续演示" checked={props.playbackLoop} onChange={props.onPlaybackLoopChange}/>
       </SettingsSection>}
 
-      {searchable("分析", "持续分析、引擎和棋盘候选点", analysisSectionKeywords) && <SettingsSection icon={<Bot/>} order={65} search={normalizedQuery} title="分析" summary={props.enhancementSettings.analysisSelfPlay ? "自对弈进行中" : props.enhancementSettings.analysisHintMode ? "提示 · 点击分析直接落子" : props.enhancementSettings.analysisAuto ? `持续 · ${props.enhancementSettings.analysisCandidateCount} 个选点` : "持续已关闭"}>
+      {searchable("分析", "持续分析、引擎和棋盘候选点", analysisSectionKeywords) && <SettingsSection icon={<Bot/>} order={65} search={normalizedQuery} title={isTauri() ? "模型与分析" : "分析"} summary={props.enhancementSettings.analysisSelfPlay ? "自对弈进行中" : props.enhancementSettings.analysisHintMode ? "提示 · 点击分析直接落子" : props.enhancementSettings.analysisAuto ? `持续 · ${props.enhancementSettings.analysisCandidateCount} 个选点` : "持续已关闭"}>
         <SettingChoiceRow title="分析引擎" text={props.aiEngineChoice === "kata" && props.kataEngineReady ? (isTauri() ? "KataGo 满血桌面引擎已就绪（OpenCL GPU / CPU 双后端）；可在下方切换模型档位、后台思考、访问量上限与线程缓存" : "katago（作者网）已就绪：分析更快更强、也更耗电；线程与缓存在下方调，设置对所有页面生效") : props.aiEngineChoice === "kata" ? "已选 katago，正在探测并加载桌面/本机引擎——就绪后自动切换到 katago" : props.aiEngineChoice === "ikatago" ? "已选云端 iKataGo：在下方填写服务地址与账号，未连通时可随时切回本地引擎" : props.nativeEngineReady ? `Rapfi 原生引擎已就绪${nativeEngineVariantLabel()}。可在下方调整内存和线程数。` : props.enginePackReady ? "rapfi 已就绪：内存自调与线程数在下方调" : "内置引擎（自带轻量网络）：分析与对弈都能用，下载冠军网络包可提升棋力"} value={props.aiEngineChoice === "kata" ? "katago" : props.aiEngineChoice === "ikatago" ? "ikatago" : "rapfi"} options={(isTauri() || props.kataEngineReady || props.aiEngineChoice === "kata" ? [["rapfi", "rapfi"], ["katago", "katago"], ["ikatago", "云端"]] : [["rapfi", "rapfi"], ["ikatago", "云端"]]) as readonly (readonly [string, string])[]} onChange={(value) => props.onAiEngineChoiceChange((value === "katago" ? "kata" : value === "ikatago" ? "ikatago" : "strong") as "kata" | "strong" | "ikatago")}/>
         {props.aiEngineChoice === "ikatago" ? (
           <IkatagoTuning onNotice={props.onNotice}/>
-        ) : props.aiEngineChoice === "kata" && props.kataEngineReady ? (
-          <KataTuning onNotice={props.onNotice}/>
+        ) : props.aiEngineChoice === "kata" && (props.kataEngineReady || isTauri()) ? (
+          <KataTuning key={String(props.kataEngineReady)} onNotice={props.onNotice}/>
         ) : <>
         {props.nativeEngineReady && nativeEngineInfo()?.dotprodPreference !== undefined && (() => {
           const info = nativeEngineInfo(); const capable = info?.dotprodCapable === true;
@@ -621,14 +623,14 @@ function LinkInfo({ icon, title, text, info, onClick, disabled = false }: {
 function AppearanceSubsection({ icon, title, summary, search = "", keywords = [], children }: { icon: ReactNode; title: string; summary: string; search?: string; keywords?: string[]; children: ReactNode }) {
   const normalizedSearch = search.trim().toLowerCase();
   const matches = !normalizedSearch || [title, summary, ...keywords].join(" ").toLowerCase().includes(normalizedSearch);
-  return <details className="appearance-center-subsection" open={Boolean(normalizedSearch && matches)}>
+  return <details className="appearance-center-subsection" open={isTauri() || Boolean(normalizedSearch && matches)}>
     <summary><span className="appearance-center-label"><span className="appearance-center-icon" aria-hidden="true">{icon}</span><span><b>{title}</b><small>{summary}</small></span></span><ChevronDown aria-hidden="true"/></summary>
     <div className="appearance-center-subsection-body">{children}</div>
   </details>;
 }
 
 export function SettingsSection({ title, summary, open = false, icon, order, search = "", children }: { title: string; summary: string; open?: boolean; icon?: ReactNode; order?: number; search?: string; children: ReactNode }) {
-  return <details className={`settings-group settings-collapsible${order === undefined ? "" : ` settings-order-${order}`}`} open={open || Boolean(search)}><summary className="settings-section-toggle"><span className="settings-section-icon" aria-hidden="true">{icon || <Settings2/>}</span><span className="settings-section-title"><b>{title}</b><small>{summary}</small></span><ChevronDown/></summary><div className="settings-section-content">{children}</div></details>;
+  return <details className={`settings-group settings-collapsible${order === undefined ? "" : ` settings-order-${order}`}`} open={isTauri() || open || Boolean(search)}><summary className="settings-section-toggle"><span className="settings-section-icon" aria-hidden="true">{icon || <Settings2/>}</span><span className="settings-section-title"><b>{title}</b><small>{summary}</small></span><ChevronDown/></summary><div className="settings-section-content">{children}</div></details>;
 }
 
 const formatStorageSize = (bytes: number) => {

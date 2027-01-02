@@ -1,4 +1,4 @@
-export type Tab = "record" | "library" | "duel" | "settings";
+export type Tab = "monitor" | "record" | "library" | "duel" | "settings";
 
 export type AppMode = "record" | "review" | "puzzle";
 

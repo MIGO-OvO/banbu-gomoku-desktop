@@ -55,8 +55,9 @@ export function DesktopEnginePopover({
   const load = useEngineLoadState();
   const [kataWarm, setKataWarm] = useState(isKataProcessReady);
   const [kataSettings, setKataSettings] = useState<KataSettings>(loadKataSettings);
-  const [probe, setProbe] = useState(() => nativeKataGoInfo());
-  const [profile, setProfile] = useState(() => nativeKataProfile().profile);
+  const probe = nativeKataGoInfo();
+  const availability = nativeKataProfile();
+  const { profile } = availability;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [cloudSetup, setCloudSetup] = useState(false);
@@ -67,8 +68,6 @@ export function DesktopEnginePopover({
 
   useEffect(() => {
     if (!open) return;
-    setProbe(nativeKataGoInfo());
-    setProfile(nativeKataProfile().profile);
     if (embedded) return;
     const onPointerDown = (event: MouseEvent) => {
       if (ref.current && !ref.current.contains(event.target as Node)) {
@@ -91,7 +90,6 @@ export function DesktopEnginePopover({
 
   const isError = load?.phase === "error";
   const isLoading = Boolean(load && !isError && load.percent < 100);
-  const availability = nativeKataProfile();
   const activeEngine = aiEngineChoice === "ikatago" ? "ikatago" : (kataActive || aiEngineChoice === "kata") ? "kata" : "strong";
   const customModels = probe?.models?.filter((m) => m.tier === "custom" && m.exists) ?? [];
   const chooseEngine = (engine: AiEngineChoice) => {
@@ -107,7 +105,7 @@ export function DesktopEnginePopover({
     try {
       setError("");
       if (!await tauriSetKataBackend(next)) throw new Error();
-      setProbe(await refreshNativeKataGoProbe());
+      await refreshNativeKataGoProbe();
       restartKataEngine();
       onMonitorApply?.();
       onToast?.(`已切换计算后端为「${next === "auto" ? "自动优先 GPU" : next === "opencl" ? "GPU OpenCL" : "CPU Eigen"}」`);
@@ -124,8 +122,7 @@ export function DesktopEnginePopover({
     try {
       setError("");
       if (!await setNativeKataProfile(next)) throw new Error();
-      setProbe(await refreshNativeKataGoProbe());
-      setProfile(nativeKataProfile().profile);
+      await refreshNativeKataGoProbe();
       restartKataEngine();
       onMonitorApply?.();
       onToast?.("已切换模型档位，引擎重启生效");
@@ -289,7 +286,7 @@ export function DesktopEnginePopover({
           }}
         >
           <Settings2 size={12} aria-hidden="true" />
-          <span>模型与引擎中心…</span>
+          <span>打开监控与算力配置</span>
         </button>
       </div>}
     </div>

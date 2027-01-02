@@ -12,14 +12,36 @@ const desktop = async (width, height, deviceScaleFactor) => {
   await page.addInitScript(() => {
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
-      invoke: async cmd => cmd.includes("listen") ? 1 : null,
+      invoke: async cmd => {
+        if (cmd === "capture_list_windows") return [{hwnd: 1, pid: 2, title: "测试窗口", width: 800, height: 600}];
+        if (cmd === "plugin:window|start_dragging") window.dragCalls = (window.dragCalls || 0) + 1;
+        return cmd.includes("listen") ? 1 : null;
+      },
       transformCallback: () => 1, unregisterCallback() {}, convertFileSrc: path => path,
     };
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
   });
-  await page.goto(url + "?qa=1");
+  await page.goto(width === 960 ? url : url + "?qa=1");
+  if (width === 960) await page.locator(".desk-cap-dialog").waitFor();
+  assert.equal(await page.locator(".first-run-dialog").count(), 0);
   await page.waitForSelector(".desk-sidebar");
   await page.addLocatorHandler(page.locator(".achievement-unlock-close"), button => button.click());
+  await page.locator(".desk-cap-monitor:enabled").waitFor();
+  await page.locator(".desk-cap-engines").waitFor();
+  assert.equal(await page.locator(".desk-sidebar button").count(), 4);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".desk-cap-toolbar, .desk-cap-side, .desk-cap-settings, .desk-cap-body, .desktop-titlebar")]
+    .filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().bottom > innerHeight + 1).map(el => el.className)), []);
+  await page.mouse.click(width / 2, 18);
+  assert.equal(await page.evaluate(() => window.dragCalls), 1);
+  if (width === 960) {
+    await page.locator(".desk-sidebar").getByText("设置").click();
+    await page.locator(".settings-order-65").waitFor();
+    assert.ok((await page.locator(".settings-order-65").boundingBox()).y < 180);
+    assert.equal(await page.locator(".settings-page details:not([open])").count(), 0);
+    await page.locator(".settings-order-65 summary").first().click();
+    assert.equal(await page.locator(".settings-page details:not([open])").count(), 0);
+  }
+  await page.locator(".desk-sidebar").getByText("棋盘").click();
   return page;
 };
 
@@ -58,7 +80,11 @@ async function checkBoard(page) {
 
 const action = (page, id) => page.locator(`[data-action-id="${id}"]`).first();
 const cell = (page, name) => page.locator(`.board-hit[aria-label="${name}空位"]`);
-const nav = (page, text) => page.locator(".desk-sidebar").getByText(text, { exact: true }).click();
+const nav = async (page, text) => {
+  if (text === "残局") return page.locator(".desktop-mode-tabs").getByText("做题").click();
+  await page.locator(".desk-sidebar").getByText("更多").click();
+  await page.locator(".desk-cmd-item").getByText(text === "图库" ? "打开棋谱与题库" : "打开人机对弈", {exact: true}).click();
+};
 const publish = (page, snapshot) => page.evaluate(async data =>
   (await import("/src/features/ai/engine-load-store.ts")).engineLoadStore.publish(data), snapshot);
 
