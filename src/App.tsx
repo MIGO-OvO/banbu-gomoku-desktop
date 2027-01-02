@@ -172,6 +172,7 @@ import { DesktopCommandPalette, type CommandPaletteItem } from "./desktop/Deskto
 import { DesktopEnginePopover } from "./desktop/DesktopEnginePopover";
 import { DesktopWinrateBar } from "./desktop/DesktopWinrateBar";
 import { DesktopCaptureDialog } from "./desktop/DesktopCaptureDialog";
+import { alternatingMoves, rapfiBudget } from "./desktop/monitor-rapfi";
 import { createMonitorMoveFilter, createMonitorPosition, trackMonitorPosition } from "./desktop/monitor-position";
 import { useDesktopEnhancements } from "./desktop/useDesktopEnhancements";
 import { IKATAGO_PLATFORM_CHOICES, loadIkatagoConfig, saveIkatagoConfig, ikatagoUrlProblem, type IkatagoConfig } from "./features/ai/ikatago";
@@ -6166,6 +6167,11 @@ export default function App() {
       ? withAnalysisMode({ ...enhancementSettings, analysisAuto: true }, "continuous")
       : { ...enhancementSettings, analysisAuto: enabled });
   };
+  const monitorUsesRapfi = aiEngineChoice !== "kata" && aiEngineChoice !== "ikatago";
+  const monitorCores = captureDialogOpen && nativeEngineReady && monitorUsesRapfi && nativeEngineInfo()?.cores;
+  const monitorRapfi = monitorCores
+    ? rapfiBudget(monitorCores, enhancementSettings.engineThreads, engineMemoryRetryRef.current ?? enhancementSettings.analysisMaxMemoryMb)
+    : null;
   const analysisTarget = monitoring ? monitorPosition : { viewDocument, currentId, currentPositionKey, board, nextPlayer };
   const startThink = (options: { monitor?: boolean; auto?: boolean; continuous?: boolean; playMove?: "hint" | "selfplay"; timeMsOverride?: number } = {}) => {
     if (monitoring !== !!options.monitor) return;
@@ -6459,7 +6465,7 @@ export default function App() {
         }
         // 高档内存分配失败（引擎退出）→ 先降 256MB 重试一次强力，别再直接换轻量
         // （09-12 用户「自设拉满节点显示冻结」根因；换轻量后自研兜底无 progress）。
-        const usedMem = engineMemoryRetryRef.current ?? engineMemoryMbFor(thinkEngineChoice, enhancementSettings.analysisMaxMemoryMb) ?? 0;
+        const usedMem = engineMemoryRetryRef.current ?? (monitoring && monitorRapfi ? monitorRapfi.memoryMb : undefined) ?? engineMemoryMbFor(thinkEngineChoice, enhancementSettings.analysisMaxMemoryMb) ?? 0;
         if (usedMem > 256 && !engineMemoryRetryRef.current) {
           engineMemoryRetryRef.current = 256;
           recordAction(`AI 引擎内存分配失败（原 ${usedMem}MB），降到 256MB 重试：${event.data.message || "引擎未给原因"}`);
@@ -6488,35 +6494,56 @@ export default function App() {
       ...(node.setup?.white ?? []).map((point) => ({ row: point.row, col: point.col, player: "white" as const })),
       ...(node.move ? [{ row: node.move.row, col: node.move.col, player: node.move.player }] : []),
     ]);
-    aiAnalysisEngineRef.current = analysisEngineVariant;
+    const nativeBudget = monitoring ? monitorRapfi : null;
+    aiAnalysisEngineRef.current = nativeBudget ? "native" : analysisEngineVariant;
     setAiAnalysis((current) => ({ ...current, engine: aiAnalysisEngineRef.current }));
     kataDiag(`app:startThink post gen=${generation} slot=${slotIndex} continuous=${continuous} key=${currentPositionKey}`);
-    worker.postMessage({ type: "analyze", requestId: handle.requestId, generation: handle.generation, engine: analysisEngineVariant === "kata" ? "kata" : analysisEngineVariant === "ikatago" ? "ikatago" : analysisPackUrl ? "auto" : "fallback", ikatago: loadIkatagoConfig(), dataUrl: analysisPackUrl || undefined, size: viewDocument.metadata.boardSize || 15, moves, player: nextPlayer, rule: viewDocument.metadata.rule, timeMs: options.timeMsOverride ?? (continuous ? continuousBudgetMs(currentPositionKey) : enhancementSettings.analysisTimeMs), maxVisits: isTauri() ? loadKataMaxVisits() : undefined, maxDepth: enhancementSettings.analysisDepthMax > 0 ? enhancementSettings.analysisDepthMax : continuous ? 512 : options.playMove ? 64 : 96, monitor: monitoring, topN: monitoring || options.playMove ? 1 : enhancementSettings.analysisCandidateCount, finishOnBareMove: !continuous, stopOnProvenWin: !continuous, continuous, depthMin: enhancementSettings.analysisDepthMin, maxMemoryMb: resolveAnalyzeMemoryMb(aiEngineChoice, enhancementSettings.analysisMaxMemoryMb, engineMemoryRetryRef.current), multi: enhancementSettings.engineMultiThread, threads: enhancementSettings.engineThreads, bigCores: nativeEngineInfo()?.bigCores, native: nativeEngineUsable() });
+    worker.postMessage({
+      type: "analyze", requestId: handle.requestId, generation: handle.generation,
+      engine: nativeBudget ? "native" : analysisEngineVariant === "kata" ? "kata" : analysisEngineVariant === "ikatago" ? "ikatago" : analysisPackUrl ? "auto" : "fallback",
+      ikatago: loadIkatagoConfig(), dataUrl: analysisPackUrl || undefined, size: viewDocument.metadata.boardSize || 15,
+      moves: nativeBudget ? alternatingMoves(moves) : moves, player: nextPlayer, rule: viewDocument.metadata.rule,
+      timeMs: options.timeMsOverride ?? (continuous ? continuousBudgetMs(currentPositionKey) : enhancementSettings.analysisTimeMs),
+      maxVisits: isTauri() ? loadKataMaxVisits() : undefined,
+      maxDepth: enhancementSettings.analysisDepthMax > 0 ? enhancementSettings.analysisDepthMax : continuous ? 512 : options.playMove ? 64 : 96,
+      monitor: monitoring, topN: monitoring || options.playMove ? 1 : enhancementSettings.analysisCandidateCount,
+      finishOnBareMove: !continuous, stopOnProvenWin: !continuous, continuous, depthMin: enhancementSettings.analysisDepthMin,
+      maxMemoryMb: resolveAnalyzeMemoryMb(nativeBudget ? "strong" : aiEngineChoice, enhancementSettings.analysisMaxMemoryMb, engineMemoryRetryRef.current),
+      multi: enhancementSettings.engineMultiThread, threads: nativeBudget?.threads ?? enhancementSettings.engineThreads,
+      bigCores: nativeEngineInfo()?.bigCores, native: nativeEngineUsable(),
+    });
   };
   // 保活 effect 用 ref 调 startThink：interval 闭包捕获的是渲染期的函数实例，
   // 而 startThink 读大量 state（棋盘/设置）——经 ref 取最新一份，避免用旧状态
   // 发请求（例如换面后仍按旧局面的 moves 开轮）。
   const startThinkRef = useRef(startThink);
   startThinkRef.current = startThink;
+  const lastMonitorSearch = useRef<ReturnType<typeof createMonitorPosition> | null>(null);
   useEffect(() => {
-    if (!monitoring) return;
+    if (!monitoring || (monitorUsesRapfi && !nativeProbed)) return;
     autoAnalysisKey.current = "";
     cancelActiveAiComputation("position-change");
     let cancelled = false;
+    let adjustment: number | undefined;
     const analyze = () => {
       if (!cancelled) startThinkRef.current({ monitor: true });
     };
-    if (!monitorPosition.message) {
+    if (!monitorPosition.message && !(monitorRapfi && monitorPosition.forced)) {
       // 切换规则可能重启 KataGo，等换网完成后再发当前局面的请求。
       if (aiEngineChoice === "kata" && kataRuleReady.current) void kataRuleReady.current.then(() => kataStopping.current).then(analyze);
+      else if (monitorRapfi && lastMonitorSearch.current === monitorPosition) adjustment = window.setTimeout(analyze, 180);
       else analyze();
+      lastMonitorSearch.current = monitorPosition;
     }
     return () => {
       cancelled = true;
+      window.clearTimeout(adjustment);
       cancelActiveAiComputation("position-change");
       setAiAnalysis(INITIAL_AI_ANALYSIS);
     };
-  }, [monitoring, monitorPosition, aiEngineChoice, kataEngineReady, enhancementSettings.analysisTimeMs, enhancementSettings.analysisDepthMax, monitorRevision]);
+  }, [monitoring, monitorPosition, aiEngineChoice, aiEngineChoice === "kata" && kataEngineReady,
+    monitorUsesRapfi && nativeProbed, monitorRapfi?.threads, monitorRapfi && enhancementSettings.analysisMaxMemoryMb,
+    enhancementSettings.analysisTimeMs, enhancementSettings.analysisDepthMax, monitorRevision]);
   // 提示模式：不展开分析面板，点一下就是「为当前行棋方想一手」——有界 10s、
   // 引擎宣告杀棋立刻落子；落子走 play() 正常通路（禁手/音/动画/终局检测全复用）。
   const runHintMove = () => {
@@ -11257,6 +11284,10 @@ export default function App() {
         open={captureDialogOpen}
         onClose={() => { setMonitorPosition(null); setCaptureDialogOpen(false); setCaptureInitialFile(null); }}
         onMonitorChange={setMonitorPosition}
+        rapfi={monitorRapfi}
+        threadSetting={enhancementSettings.engineThreads}
+        onThreadsChange={engineThreads => changeEnhancementSettings({ ...enhancementSettings, engineThreads })}
+        onMemoryChange={analysisMaxMemoryMb => changeEnhancementSettings({ ...enhancementSettings, analysisMaxMemoryMb })}
         analysisBlocked={monitorBlocked}
         engineChoice={aiEngineChoice}
         onEngineChange={updateAiEngineChoice}

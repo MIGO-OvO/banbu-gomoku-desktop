@@ -10,6 +10,7 @@ pub struct OsdFrame {
     status: String,
     analysis: String,
     engine: String,
+    budget: Option<[String; 2]>,
 }
 
 #[tauri::command]
@@ -17,8 +18,9 @@ pub async fn capture_osd(app: tauri::AppHandle, frame: Option<OsdFrame>) -> Resu
     #[cfg(windows)]
     {
         let (tx, rx) = tokio::sync::oneshot::channel();
+        let handle = app.clone();
         app.run_on_main_thread(move || {
-            let _ = tx.send(win::update(frame));
+            let _ = tx.send(win::update(frame, Some(handle)));
         })
         .map_err(|e| e.to_string())?;
         rx.await.map_err(|e| e.to_string())?
@@ -34,7 +36,7 @@ pub async fn capture_osd(app: tauri::AppHandle, frame: Option<OsdFrame>) -> Resu
 mod win {
     use super::OsdFrame;
     use std::{
-        cell::RefCell,
+        cell::{Cell, RefCell},
         mem::zeroed,
         ptr::{null, null_mut},
     };
@@ -44,22 +46,26 @@ mod win {
             Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
             Graphics::Gdi::*,
             System::LibraryLoader::GetModuleHandleW,
-            UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::*},
+            UI::{HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
         },
     };
 
     // HWND、定时器和绘制都归 Tauri 主线程。只在内容改变时重绘，静止局面仍跟随游戏窗口。
     thread_local! {
         static OSD: RefCell<Option<(HWND, OsdFrame)>> = const { RefCell::new(None) };
+        static APP: RefCell<Option<tauri::AppHandle>> = const { RefCell::new(None) };
+        static KEYS: Cell<Option<u8>> = const { Cell::new(None) };
     }
     const KEY: u32 = 0x00ff00ff;
     const MINT: u32 = 0x00bbf178;
     const INK: u32 = 0x00262318;
 
-    pub fn update(frame: Option<OsdFrame>) -> Result<(), String> {
+    pub fn update(frame: Option<OsdFrame>, app: Option<tauri::AppHandle>) -> Result<(), String> {
         unsafe {
             let Some(frame) = frame else {
                 if let Some((hwnd, _)) = OSD.take() {
+                    shortcuts(hwnd, false);
+                    APP.take();
                     DestroyWindow(hwnd);
                 }
                 return Ok(());
@@ -68,13 +74,42 @@ mod win {
             let hwnd = match existing {
                 Some((_, true)) => return Ok(()),
                 Some((h, false)) => h,
-                None => create_window()?,
+                None => {
+                    let hwnd = create_window()?;
+                    APP.set(app);
+                    hwnd
+                }
             };
             OSD.set(Some((hwnd, frame)));
             follow(hwnd, GetForegroundWindow());
             InvalidateRect(hwnd, null(), 0);
             Ok(())
         }
+    }
+
+    // 仅在目标游戏位于前台时占用组合键，保留整层鼠标穿透。
+    unsafe fn shortcuts(hwnd: HWND, enable: bool) {
+        if KEYS.get().is_some() == enable {
+            return;
+        }
+        let mut mask = 0;
+        for id in 0..4 {
+            if enable {
+                if RegisterHotKey(
+                    hwnd,
+                    id,
+                    MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+                    VK_F6 as u32 + id as u32,
+                ) != 0
+                {
+                    mask |= 1 << id;
+                }
+            } else if KEYS.get().unwrap_or_default() & (1 << id) != 0 {
+                UnregisterHotKey(hwnd, id);
+            }
+        }
+        KEYS.set(enable.then_some(mask));
+        InvalidateRect(hwnd, null(), 0);
     }
 
     unsafe fn create_window() -> Result<HWND, String> {
@@ -114,6 +149,17 @@ mod win {
 
     unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         match msg {
+            WM_HOTKEY if w < 4 => {
+                use tauri::Emitter;
+                follow(hwnd, GetForegroundWindow());
+                if KEYS.get().unwrap_or_default() & (1 << w) != 0 {
+                    APP.with_borrow(|app| {
+                        if let Some(app) = app {
+                            let _ = app.emit("monitor-rapfi-budget", w);
+                        }
+                    });
+                }
+            }
             WM_TIMER => follow(hwnd, GetForegroundWindow()),
             WM_DPICHANGED => {
                 InvalidateRect(hwnd, null(), 0);
@@ -149,6 +195,10 @@ mod win {
                 && GetWindowRect(game, &mut target) != 0
                 && (frame.grid.is_none() || frame.size == crate::capture::capture_size(&target))
         });
+        shortcuts(
+            hwnd,
+            show && OSD.with_borrow(|osd| osd.as_ref().is_some_and(|(_, f)| f.budget.is_some())),
+        );
         let visible = IsWindowVisible(hwnd) != 0;
         if !show {
             if visible {
@@ -189,6 +239,7 @@ mod win {
         let margin = px(14);
         let mut x = margin;
         let width = px(248).min(rect.right - margin * 2);
+        let height = px(if frame.budget.is_some() { 151 } else { 88 });
         let mut y = px(42);
         if let Some([left, top, right, bottom]) = frame.grid {
             let step = ((right - left).min(bottom - top) / 14).max(1);
@@ -202,7 +253,7 @@ mod win {
                 } else {
                     left - pad - margin - width
                 };
-                y = (top + step).max(y).min(rect.bottom - px(88) - margin);
+                y = (top + step).max(y).min(rect.bottom - height - margin);
             } else {
                 let place_above = frame
                     .point
@@ -210,7 +261,7 @@ mod win {
                 y = if place_above {
                     margin
                 } else {
-                    rect.bottom - px(88) - margin
+                    rect.bottom - height - margin
                 };
             }
             let brush = SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
@@ -237,16 +288,29 @@ mod win {
         let panel = CreateSolidBrush(INK);
         let brush = SelectObject(dc, panel);
         let pen = SelectObject(dc, GetStockObject(NULL_PEN));
-        RoundRect(dc, x, y, x + width, y + px(88), px(14), px(14));
+        RoundRect(dc, x, y, x + width, y + height, px(14), px(14));
         SelectObject(dc, brush);
         SelectObject(dc, pen);
         DeleteObject(panel);
         SetBkMode(dc, TRANSPARENT as i32);
-        for (line, offset, size, weight, color) in [
-            (&frame.status, 6, 13, 400, MINT),
-            (&frame.analysis, 29, 16, 600, 0x00ffffff),
-            (&frame.engine, 55, 13, 400, 0x00e2ded6),
-        ] {
+        let mut rows = vec![
+            (frame.status.as_str(), 6, 13, 400, MINT),
+            (frame.analysis.as_str(), 29, 16, 600, 0x00ffffff),
+            (frame.engine.as_str(), 55, 13, 400, 0x00e2ded6),
+        ];
+        if let Some([cpu, time]) = &frame.budget {
+            let hint = if KEYS.get() == Some(15) {
+                "按住 Ctrl + Alt 切换算力"
+            } else {
+                "快捷键冲突，可在监控设置中调整"
+            };
+            rows.extend([
+                (hint, 77, 12, 400, MINT),
+                (cpu, 98, 13, 500, 0x00ffffff),
+                (time, 119, 13, 500, 0x00ffffff),
+            ]);
+        }
+        for (line, offset, size, weight, color) in rows {
             let font = CreateFontW(
                 -px(size),
                 0,
@@ -311,9 +375,10 @@ mod win {
                 status: "已对齐 · 黑 2 / 白 2".into(),
                 analysis: "黑方 · AI 推荐 H8".into(),
                 engine: "KataGo GPU b18 · 400 访问".into(),
+                budget: None,
             };
             let pid = std::process::id();
-            update(Some(frame(pid))).unwrap();
+            update(Some(frame(pid)), None).unwrap();
             let hwnd = OSD.with_borrow(|osd| osd.as_ref().unwrap().0);
             let flags = WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW;
             assert_eq!(GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & flags, flags);
@@ -332,21 +397,34 @@ mod win {
                 pixel != KEY && pixel != INK
             })));
             ReleaseDC(hwnd, dc);
+            let mut rapfi = frame(pid);
+            rapfi.budget = Some([
+                "F6  8 线程    F7  128 MiB".into(),
+                "F8  2 秒    F9  预判开".into(),
+            ]);
+            update(Some(rapfi), None).unwrap();
+            follow(hwnd, target);
+            assert!(KEYS.get().is_some());
+            UpdateWindow(hwnd);
+            let dc = GetDC(hwnd);
+            assert_eq!(GetPixel(dc, 662, 210), INK);
+            ReleaseDC(hwnd, dc);
             MoveWindow(target, -7000, -7500, 960, 660, 0);
             follow(hwnd, target);
             let mut rect = zeroed();
             GetWindowRect(hwnd, &mut rect);
             assert_eq!((rect.left, rect.top), (-7000, -7500));
             follow(hwnd, null_mut());
+            assert!(KEYS.get().is_none());
             assert_eq!(IsWindowVisible(hwnd), 0);
-            update(Some(frame(pid + 1))).unwrap();
+            update(Some(frame(pid + 1)), None).unwrap();
             follow(hwnd, target);
             assert_eq!(IsWindowVisible(hwnd), 0);
-            update(Some(frame(pid))).unwrap();
+            update(Some(frame(pid)), None).unwrap();
             MoveWindow(target, -7000, -7500, 1280, 720, 0);
             follow(hwnd, target);
             assert_eq!(IsWindowVisible(hwnd), 0);
-            update(None).unwrap();
+            update(None, None).unwrap();
             assert_eq!(IsWindow(hwnd), 0);
             DestroyWindow(target);
         }

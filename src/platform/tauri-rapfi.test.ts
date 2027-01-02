@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createTauriRapfiApi } from "./tauri-engine-bridge";
+import { createTauriRapfiApi, ponderRapfi } from "./tauri-engine-bridge";
 
 const { invoke, outputs } = vi.hoisted(() => ({
   invoke: vi.fn(async (_cmd: string, _args?: unknown) => undefined),
@@ -60,5 +60,64 @@ describe("Rapfi desktop IPC", () => {
     await createTauriRapfiApi().stop();
     outputs[1](null);
     expect(exit).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses the live process and only accepts a reply from the final principal variation", async () => {
+    const api = createTauriRapfiApi();
+    await api.start();
+    const receive = vi.fn();
+    api.addListener("stdout", receive);
+    const done = vi.fn();
+    ponderRapfi(commands, done);
+    await vi.waitFor(() => expect(outputs).toHaveLength(1));
+    outputs[0](["INFO BESTLINE 7,6 7,5 8,4", "BESTMOVE 7,6"]);
+    expect(done).toHaveBeenCalledWith("7,6", "7,5");
+    ponderRapfi(commands, done);
+    await vi.waitFor(() => expect(outputs).toHaveLength(2));
+    outputs[1](["INFO BESTLINE 7,6 7,5", "BESTMOVE 8,8"]);
+    expect(done).toHaveBeenLastCalledWith("8,8", undefined);
+    expect(receive).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(["rapfi_start", "rapfi_search", "rapfi_search"]);
+  });
+
+  it("never lets background work preempt a foreground search or leak late output", async () => {
+    const api = createTauriRapfiApi();
+    const done = vi.fn();
+    const cancel = ponderRapfi(commands, done);
+    await vi.waitFor(() => expect(outputs).toHaveLength(1));
+    await search(api);
+    cancel();
+    outputs[0](["BESTMOVE 3,3"]);
+    expect(done).not.toHaveBeenCalled();
+    ponderRapfi(commands, done);
+    await vi.waitFor(() => expect(done).toHaveBeenCalledWith(null));
+    expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(["rapfi_start", "rapfi_search", "rapfi_search"]);
+    outputs[1](["BESTMOVE 4,4"]);
+  });
+
+  it("rechecks the native process after a failed request or prediction", async () => {
+    const api = createTauriRapfiApi();
+    await api.start();
+    invoke.mockRejectedValueOnce(new Error("stream closed"));
+    await expect(search(api)).rejects.toThrow("stream closed");
+    const done = vi.fn();
+    ponderRapfi(commands, done);
+    await vi.waitFor(() => expect(outputs).toHaveLength(2));
+    outputs[1](null);
+    expect(done).toHaveBeenCalledWith(null, undefined);
+    ponderRapfi(commands, done);
+    await vi.waitFor(() => expect(outputs).toHaveLength(3));
+    expect(invoke.mock.calls.filter(([cmd]) => cmd === "rapfi_start")).toHaveLength(3);
+  });
+
+  it("cancels only the pending prediction and drains it before the next request", async () => {
+    const done = vi.fn();
+    const cancel = ponderRapfi(commands, done);
+    await vi.waitFor(() => expect(outputs).toHaveLength(1));
+    cancel();
+    await search(createTauriRapfiApi());
+    outputs[0](["BESTMOVE 3,3"]);
+    expect(done).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(["rapfi_start", "rapfi_search", "rapfi_cancel", "rapfi_search"]);
   });
 });

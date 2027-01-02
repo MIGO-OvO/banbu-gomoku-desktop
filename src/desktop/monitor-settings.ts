@@ -6,7 +6,7 @@ import { AI_RULE_PRESET_GUIDES } from "../features/rules/rule-guide-data";
 
 export const monitorRules = AI_RULE_PRESET_GUIDES.filter(p => ["free", "swap1", "swap3", "swap2"].includes(p.openingRule));
 export type MonitorSide = Player | "both";
-export type MonitorSettings = { preset: string; side: MonitorSide; quick: boolean };
+export type MonitorSettings = { preset: string; side: MonitorSide; quick: boolean; ponder: boolean };
 export const monitorSettingsKey = "banbu-monitor-settings-v1";
 
 export function readMonitorSettings(): MonitorSettings {
@@ -16,6 +16,7 @@ export function readMonitorSettings(): MonitorSettings {
     preset: monitorRules.find(p => p.key === saved.preset)?.key ?? "auto",
     side: saved.side === "black" || saved.side === "white" ? saved.side : "both",
     quick: saved.quick === true,
+    ponder: saved.ponder !== false,
   };
 }
 
@@ -36,7 +37,7 @@ export function monitorTurn(board: Cell[][], next: Player, opening: OpeningRule,
   const waiting = !placing && watching !== "both" && watching !== next;
   const message = swap || pick ? "换边阶段 · 请选择执子方"
     : waiting ? `等待${watching === "black" ? "黑" : "白"}方回合` : "";
-  return { message, watching, choose: swap || pick, canAdd: swap && opening === "swap2", placing };
+  return { message, watching, waiting, choose: swap || pick, canAdd: swap && opening === "swap2", placing };
 }
 
 export function legalMonitorMove(board: Cell[][], next: Player, rule: RuleSet, move?: Position | null) {

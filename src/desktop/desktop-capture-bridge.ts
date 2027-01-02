@@ -32,6 +32,7 @@ interface CaptureOsdFrame {
   status: string;
   analysis: string;
   engine: string;
+  budget?: [string, string];
 }
 
 // 同一时刻只提交一次原生更新，停止监控后不让前一帧重新打开浮层。

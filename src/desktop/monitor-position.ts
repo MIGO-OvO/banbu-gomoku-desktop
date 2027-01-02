@@ -29,7 +29,7 @@ export function createMonitorPosition(board: Cell[][], title: string, rule: Rule
   return { viewDocument, currentId, board, nextPlayer, currentPositionKey, winningLines, message, moves: stones };
 }
 
-export type MonitorPosition = ReturnType<typeof createMonitorPosition>;
+export type MonitorPosition = ReturnType<typeof createMonitorPosition> & { forced?: boolean };
 
 // 连续看到的落子按实战顺序交给引擎。中途接入、换局或跳帧时，只使用本帧的摆子。
 export function trackMonitorPosition(previous: MonitorPosition | null, current: MonitorPosition | null) {

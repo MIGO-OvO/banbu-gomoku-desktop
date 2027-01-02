@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Camera,
@@ -35,6 +36,7 @@ import {
 import PuzzleAiWorker from "../puzzle-ai.worker?worker";
 import { createMonitorPosition, type MonitorPosition } from "./monitor-position";
 import { monitorTactics, selectMonitorMove } from "./monitor-tactics";
+import { monitorTimes, nextBudget, ponderMs, predictedBoard, useRapfiPonder, type rapfiBudget } from "./monitor-rapfi";
 import type { Puzzle, PuzzleCollection, PuzzleStone } from "../puzzles";
 import type { Cell, OpeningRule, Player, Position, RuleSet } from "../types";
 import {
@@ -66,6 +68,10 @@ export interface DesktopCaptureDialogProps {
   engineChoice: AiEngineChoice;
   onEngineChange: (choice: AiEngineChoice) => void;
   timeMs: number;
+  rapfi: ReturnType<typeof rapfiBudget> | null;
+  threadSetting: number;
+  onThreadsChange: (threads: number) => void;
+  onMemoryChange: (memoryMb: number) => void;
   maxDepth: number;
   onTimeChange: (timeMs: number) => void;
   onDepthChange: (depth: number) => void;
@@ -89,6 +95,7 @@ export function DesktopCaptureDialog({
   onImportToRecord,
   onMonitorChange,
   analysisBlocked,
+  rapfi, threadSetting, onThreadsChange, onMemoryChange,
   engineChoice, onEngineChange, timeMs, maxDepth, onTimeChange, onDepthChange, onReanalyze, onRetryKata,
   onToast,
 }: DesktopCaptureDialogProps) {
@@ -227,10 +234,13 @@ export function DesktopCaptureDialog({
     if (!tracking) return null;
     const position = createMonitorPosition(board, imageName, liveRule, openingRule);
     const turn = monitorTurn(board, position.nextPlayer, openingRule, settings.side, decision);
-    return { ...position, turn, message: position.message || turn.message };
+    const message = position.message || turn.message;
+    const tactics = message ? [] : monitorTactics(board, position.nextPlayer, liveRule);
+    const forced = tactics[0]?.reason === "成五" || tactics[0]?.reason === "挡四";
+    return { ...position, turn, tactics, forced, waiting: !position.message && !turn.choose && turn.waiting, message };
   }, [tracking, board, imageName, liveRule, openingRule, settings.side, decision]);
   const active = research && !paused && !analysisBlocked && !research.message ? research : null;
-  const tactics = useMemo(() => active ? monitorTactics(active.board, active.nextPlayer, liveRule) : [], [active, liveRule]);
+  const tactics = active?.tactics ?? [];
   const live = active && analysis.contextKey === active.currentPositionKey ? analysis : null;
   // 有明确攻防时立即标点，搜索中途的候选不切换这个点。
   const best = tactics.length && live?.status !== "complete" ? null : live?.move ?? live?.candidates?.[0]?.move;
@@ -465,13 +475,25 @@ export function DesktopCaptureDialog({
   const grid = recognition?.grid;
   const imageBox = recognition?.gridCanvas ?? { width: 1000, height: 1000 };
   const canSave = !monitor && !recognizing && stoneCounts.total > 0;
-  const suggested = best ?? (waitingForKata && quickMove?.key === research?.currentPositionKey ? quickMove?.move : null);
+  const canPonder = !!rapfi && settings.ponder && !paused && !analysisBlocked && research && (active || research.waiting) &&
+    boardSize === 15 && !research.turn.placing && !research.turn.choose && research.moves.length > 0;
+  const ponderTarget = useMemo(() => {
+    if (!canPonder || !research) return null;
+    if (research.waiting) return board;
+    if (research.forced) return predictedBoard(board, research.nextPlayer, liveRule, research.tactics[0].move);
+    if (live?.engine !== "native" || live.status !== "complete" || live.builtinFallback) return null;
+    const move = selectMonitorMove(tactics, legalMonitorMove(board, research.nextPlayer, liveRule, best))?.move;
+    return predictedBoard(board, research.nextPlayer, liveRule, move);
+  }, [canPonder, research, board, live?.engine, live?.status, live?.builtinFallback, tactics, liveRule, best]);
+  const ponder = useRapfiPonder(ponderTarget, canPonder ? board : null, liveRule, rapfi?.threads ?? 1, rapfi?.memoryMb ?? 128, timeMs, maxDepth);
+  const preview = active && !best && !tactics.length && live?.status !== "error" ? ponder.preview : null;
+  const suggested = best ?? preview ?? (waitingForKata && quickMove?.key === research?.currentPositionKey ? quickMove?.move : null);
   const allowed = active && legalMonitorMove(board, active.nextPlayer, liveRule, suggested);
   const choice = selectMonitorMove(tactics, allowed);
   const recommendation = choice?.move;
   const ends = choice?.ends?.map(point => coordinateName(point, boardSize)).join(" / ");
   const recommendationText = recommendation
-    ? `${choice.reason || (best ? "AI 推荐" : "内置引擎初选")} ${coordinateName(recommendation, boardSize)}`
+    ? `${choice.reason || (best ? "AI 推荐" : preview ? "预判参考" : "内置引擎初选")} ${coordinateName(recommendation, boardSize)}`
     : live?.status === "error" || live?.status === "complete" ? "未找到合法落点" : "AI 分析中…";
   const candidate = best && recommendation && live?.candidates?.find(c => c.move.row === recommendation.row && c.move.col === recommendation.col);
   const winRate = candidate?.winRate === undefined ? "" : `胜率 ${Math.round(candidate.winRate * 100)}%`;
@@ -483,16 +505,17 @@ export function DesktopCaptureDialog({
   const selected = engineChoice === "kata" ? "KataGo" : engineChoice === "ikatago" ? "iKataGo" : "Rapfi";
   const actual = live && (live.builtinFallback || live.status === "complete" || live.nodes || live.candidates?.length)
     ? monitorEngineName(live.engine, kataName, !!live.builtinFallback) : null;
-  const fallback = !!actual && !actual.startsWith(selected);
+  const fallback = !!actual && (!actual.startsWith(selected) || (!!rapfi && live?.engine !== "native"));
   const loading = engineChoice === "kata" && !kataWarm && !actual && (load || live);
   const loadingLabel = load?.phase === "tuning-opencl" ? "GPU 调优" : "加载中";
   const engine = loading ? load?.phase === "error" ? "KataGo 不可用" : `KataGo ${loadingLabel}${load ? " " + Math.round(load.percent) + "%" : ""}`
-    : actual || (engineChoice === "kata" && kataWarm ? kataName : selected);
-  const source = recommendation && !best && !choice.reason ? "内置初选"
+    : rapfi && !fallback ? "Rapfi AVX2 · mix9svq" : actual || (engineChoice === "kata" && kataWarm ? kataName : selected);
+  const source = recommendation && !best && !choice.reason ? preview ? "预判参考" : "内置初选"
     : choice?.reason && (best?.row !== recommendation?.row || best?.col !== recommendation?.col) ? "本地战术" : "";
   const work = live && monitorWork(live);
-  const phase = live?.status === "complete" ? "已完成" : live?.status === "error" ? "分析失败" : live ? "计算中" : "待命";
-  const budget = monitorBudget(engineChoice, timeMs, maxVisits, maxDepth);
+  const phase = ponder.running ? "后台预判中" : live?.status === "complete" ? "已完成" : live?.status === "error" ? "分析失败" : live ? "计算中" : "待命";
+  const budget = rapfi ? `${rapfi.threads} 线程 · 置换表 ${rapfi.memoryMb} MiB · ${timeMs / 1000} 秒/手`
+    : monitorBudget(engineChoice, timeMs, maxVisits, maxDepth);
   const turn = research?.turn;
   const side = turn?.watching ?? settings.side;
   const pickSide = (side: SwapDecision["side"]) => setDecision({ board, side });
@@ -500,6 +523,21 @@ export function DesktopCaptureDialog({
   const sideLabel = side === "both" ? "双方" : side === "black" ? "黑方" : "白方";
   const last = boardSize - 1;
   const osdTarget = open && osdEnabled && !paused ? monitor : null;
+  const osdBudget = rapfi && !analysisBlocked && !fallback && osdTarget;
+  const cpuLabel = osdBudget && rapfi ? `F6  ${rapfi.threads} 线程    F7  表 ${rapfi.memoryMb} MiB` : "";
+  const timeLabel = osdBudget ? `F8  ${timeMs / 1000} 秒/手    F9  预判${settings.ponder ? "开" : "关"}` : "";
+  const adjustBudget = useEffectEvent((id: number) => {
+    if (!osdBudget || !rapfi) return;
+    if (id === 0) onThreadsChange(nextBudget(rapfi.threadSteps, rapfi.threads));
+    if (id === 1) onMemoryChange(nextBudget(rapfi.memorySteps, rapfi.memoryMb));
+    if (id === 2) onTimeChange(nextBudget(monitorTimes, timeMs));
+    if (id === 3) changeSettings({ ponder: !settings.ponder });
+  });
+  useEffect(() => {
+    if (!osdBudget) return;
+    const subscription = listen<number>("monitor-rapfi-budget", e => adjustBudget(e.payload));
+    return () => { void subscription.then(remove => remove()); };
+  }, [osdBudget]);
   const width = recognition?.imageWidth ?? 0, height = recognition?.imageHeight ?? 0;
   // 识盘画布可能经过缩放。原生浮层与抓窗都使用窗口外框内的物理像素。
   const pixelX = (col: number) => grid ? Math.round((grid.originX + grid.spacingX * col) * width / imageBox.width) : 0;
@@ -510,6 +548,7 @@ export function DesktopCaptureDialog({
   const osdStatus = grid ? `已对齐 · 黑 ${stoneCounts.black} / 白 ${stoneCounts.white}${winRate ? " · " + winRate : ""}` : "窗口监控";
   const osdAnalysis = choice?.ends?.length === 2 ? `${headline} → ${ends}` : headline || "等待棋盘出现";
   const osdEngine = turn?.choose ? `${preset.name} · 请在监控窗口选色`
+    : ponder.running ? "Rapfi AVX2 · 后台预判中"
     : !active ? `${preset.name} · 暂停分析`
     : [source, engine, !source && !loading && (work?.split(" · ")[0] || phase)].filter(Boolean).join(" · ");
   useEffect(() => {
@@ -528,11 +567,12 @@ export function DesktopCaptureDialog({
       grid: right > left ? [left, top, right, bottom] : null,
       point: pointX !== null && pointY !== null ? [pointX, pointY] : null,
       status: osdStatus, analysis: osdAnalysis, engine: osdEngine,
+      budget: cpuLabel ? [cpuLabel, timeLabel] : undefined,
     }).catch((error) => {
       setOsdEnabled(false);
       setOsdError(`浮层未能开启。${String(error)}`);
     });
-  }, [osdTarget, width, height, left, top, right, bottom, pointX, pointY, osdStatus, osdAnalysis, osdEngine]);
+  }, [osdTarget, width, height, left, top, right, bottom, pointX, pointY, osdStatus, osdAnalysis, osdEngine, cpuLabel, timeLabel]);
 
   if (!open) return null;
 
@@ -756,11 +796,11 @@ export function DesktopCaptureDialog({
             {monitor && <div className="desk-cap-runtime">
               <div title={live?.engine === "kata" ? kataInfo?.activeModelName : undefined}>
                 <strong>{engine}</strong>
-                <span>{source || (!loading && (active ? phase : "待命"))}</span>
+                <span>{source || (!loading && phase)}</span>
               </div>
               <div className="desk-cap-budget">{fallback ? `已选 ${selected} · ` : ""}{budget}</div>
               {work && <div className="desk-cap-work">本手 {work}</div>}
-              {fallback && <div className="desk-cap-fallback">本手未使用 {selected}
+              {fallback && <div className="desk-cap-fallback">本手未使用 {rapfi ? "Rapfi AVX2" : selected}
                 {engineChoice === "kata" && <button className="desk-link-btn" onClick={onRetryKata}>重试</button>}
               </div>}
             </div>}
@@ -797,6 +837,25 @@ export function DesktopCaptureDialog({
               <fieldset disabled={analysisBlocked}>
                 <DesktopEnginePopover open aiEngineChoice={engineChoice} onChangeEngineChoice={onEngineChange}
                   onRetryKata={onRetryKata} onMonitorApply={onReanalyze} />
+                {rapfi && <>
+                  <label className="desk-engine-field"><span>搜索线程</span>
+                    <select value={threadSetting < 0 ? -1 : threadSetting ? rapfi.threads : 0}
+                      onChange={e => onThreadsChange(Number(e.target.value))}>
+                      <option value={0}>自动 · {rapfi.auto} 线程</option>
+                      {Array.from({ length: rapfi.limit }, (_, i) => <option key={i} value={i + 1}>{i + 1} 线程</option>)}
+                      <option value={-1}>全部 · {rapfi.limit} 线程</option>
+                    </select>
+                  </label>
+                  <label className="desk-engine-field"><span>置换表</span>
+                    <select value={rapfi.memoryMb} onChange={e => onMemoryChange(Number(e.target.value))}>
+                      {Array.from(new Set([...rapfi.memorySteps, rapfi.memoryMb])).sort((a, b) => a - b).map(mb =>
+                        <option key={mb} value={mb}>{mb} MiB</option>)}
+                    </select>
+                  </label>
+                  <label className="desk-cap-quick"><input type="checkbox" checked={settings.ponder}
+                    onChange={e => changeSettings({ ponder: e.target.checked })}/>后台预判下一手</label>
+                  <small>每个局面预判一次，预算 {ponderMs(timeMs) / 1000} 秒，换手时优先分析实战。游戏中按 Ctrl + Alt 和 F6～F9，依次切换线程、置换表、用时和预判。</small>
+                </>}
                 {selected === "Rapfi" && <label className="desk-engine-field"><span>最大深度</span>
                   <select value={maxDepth} onChange={e => onDepthChange(Number(e.target.value))}>
                     {DEPTH_MAX_OPTIONS.map(([value, label]) =>
@@ -805,7 +864,7 @@ export function DesktopCaptureDialog({
                 </label>}
                 <label className="desk-engine-field"><span>每手用时</span>
                   <select value={timeMs} onChange={e => onTimeChange(Number(e.target.value))}>
-                    {Array.from(new Set([500, 1000, 2000, 3000, 5000, 10000, 15000, 30000, timeMs])).sort((a,b) => a-b).map(ms =>
+                    {Array.from(new Set([...monitorTimes, timeMs])).sort((a,b) => a-b).map(ms =>
                       <option key={ms} value={ms}>{ms / 1000} 秒</option>)}
                   </select>
                 </label>

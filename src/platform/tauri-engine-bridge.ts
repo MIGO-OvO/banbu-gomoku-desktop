@@ -5,10 +5,51 @@ import { isTauri } from "./runtime";
 // 进程由所有 Worker 共享。每轮独立的 Channel 只把结果交给发起搜索的 Worker。
 let rapfiQueue = Promise.resolve();
 let rapfiOwner: symbol | null = null;
+let rapfiStarted = false;
 function enqueueRapfi<T>(run: () => Promise<T>) {
   const result = rapfiQueue.then(run);
   rapfiQueue = result.then(() => undefined, () => undefined);
   return result;
+}
+
+async function startRapfi() {
+  const result = await invoke<{ running: boolean; cores: number }>("rapfi_start");
+  rapfiStarted = true;
+  return result;
+}
+
+// 预判与前台共用进程、线程池和置换表。前台随时可以接管，预判结果不经过分析 Worker。
+export function ponderRapfi(commands: string[], done: (coordinate: string | null, reply?: string) => void) {
+  const token = Symbol();
+  let disposed = false;
+  const finish = (move: string | null, reply?: string) => {
+    if (disposed || token !== rapfiOwner) return;
+    if (!move) rapfiStarted = false;
+    rapfiOwner = null;
+    done(move, reply);
+  };
+  void enqueueRapfi(async () => {
+    if (disposed) return;
+    if (rapfiOwner) return done(null);
+    rapfiOwner = token;
+    if (!rapfiStarted) await startRapfi();
+    if (disposed || token !== rapfiOwner) return;
+    const onOutput = new Channel<string[] | null>((lines) => {
+      if (!lines) return finish(null);
+      const last = lines[lines.length - 1];
+      if (!last?.startsWith("BESTMOVE ")) return;
+      const move = last.slice(9);
+      const pv = lines[0].match(/^INFO BESTLINE (\d+,\d+) (\d+,\d+)/);
+      finish(move, pv?.[1] === move ? pv[2] : undefined);
+    });
+    await invoke("rapfi_search", { commands, onOutput, background: true });
+  }).catch(() => finish(null));
+  return () => {
+    disposed = true;
+    if (rapfiOwner !== token) return;
+    rapfiOwner = null;
+    void enqueueRapfi(() => invoke("rapfi_cancel")).catch(() => { rapfiStarted = false; });
+  };
 }
 
 export function createTauriRapfiApi() {
@@ -20,10 +61,13 @@ export function createTauriRapfiApi() {
     : Promise.resolve();
   return {
     check: () => invoke<{ available: boolean; abi: string; cores: number; assetsCopied: boolean; binaryPath: string; binaryVariant?: string }>("rapfi_probe"),
-    start: () => enqueueRapfi(() => invoke<{ running: boolean; cores: number }>("rapfi_start")),
+    start: () => enqueueRapfi(startRapfi),
     stop: () => {
       rapfiOwner = null;
-      return enqueueRapfi(() => invoke<void>("rapfi_stop"));
+      return enqueueRapfi(() => {
+        rapfiStarted = false;
+        return invoke<void>("rapfi_stop");
+      });
     },
     addListener(event: string, handler: (payload: Record<string, unknown>) => void) {
       listeners.set(event, handler);
@@ -31,6 +75,7 @@ export function createTauriRapfiApi() {
         listeners.delete(event);
         if (event === "stdout") {
           const pending = cancel();
+          if (round === rapfiOwner) rapfiOwner = null;
           round = null;
           await pending;
         }
@@ -50,6 +95,7 @@ export function createTauriRapfiApi() {
         const onOutput = new Channel<string[] | null>((lines) => {
           if (token !== round || token !== rapfiOwner) return;
           if (!lines) {
+            rapfiStarted = false;
             rapfiOwner = null;
             listeners.get("exit")?.({ code: -1 });
             return;
@@ -60,7 +106,10 @@ export function createTauriRapfiApi() {
         try {
           await invoke<void>("rapfi_search", { commands, onOutput });
         } catch (error) {
-          if (token === round && token === rapfiOwner) throw error;
+          if (token !== round || token !== rapfiOwner) return;
+          rapfiOwner = null;
+          rapfiStarted = false;
+          throw error;
         }
       });
     },

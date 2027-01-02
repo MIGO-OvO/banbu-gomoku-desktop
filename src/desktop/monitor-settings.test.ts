@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { emptyBoard } from "../game";
 import { INITIAL_AI_ANALYSIS } from "../features/ai/analysis-store";
 import { createMonitorPosition, trackMonitorPosition } from "./monitor-position";
+import { nextBudget, ponderMs, predictedBoard, predictedMoves, rapfiBoard, rapfiBudget } from "./monitor-rapfi";
 import {
   legalMonitorMove, monitorBudget, monitorEngineName, monitorSettingsKey, monitorTurn, monitorWork,
   readMonitorSettings, resolveMonitorRule,
@@ -17,12 +18,42 @@ const boardAt = (count: number) => {
 afterEach(() => localStorage.clear());
 
 describe("监控设置", () => {
+  it("旧设置保留提示方，线程与置换表按设备限额循环", () => {
+    localStorage.setItem(monitorSettingsKey, JSON.stringify({ side: "black" }));
+    expect(readMonitorSettings()).toMatchObject({ side: "black", ponder: true });
+    Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, value: 16 });
+    Object.defineProperty(navigator, "deviceMemory", { configurable: true, value: 4 });
+    expect(rapfiBudget(16, 0, 128)).toMatchObject({ threads: 12, memoryMb: 128 });
+    const budget = rapfiBudget(6, -1, 2048);
+    expect(budget).toMatchObject({ threads: 6, memoryMb: 512, memorySteps: [64, 128, 256, 512] });
+    expect(nextBudget(budget.threadSteps, 6)).toBe(1);
+    expect(nextBudget(budget.memorySteps, 192)).toBe(256);
+    expect([500, 2000, 30000].map(ponderMs)).toEqual([1000, 2000, 3000]);
+  });
+
+  it("只在预判局面完整命中时复用候选，支持单方提示时的下一手", () => {
+    const board = boardAt(3);
+    expect(rapfiBoard(board)).toBe("7,7,1 8,7,2 9,7,1");
+    const predicted = predictedMoves(board, "renju", "6,10", "10,3");
+    expect(predicted.get(rapfiBoard(board))).toEqual({ row: 4, col: 6 });
+    const actual = predictedBoard(board, "white", "renju", { row: 4, col: 6 })!;
+    expect(predicted.get(rapfiBoard(actual))).toEqual({ row: 11, col: 10 });
+    expect(board[4][6]).toBeNull();
+    actual[4][6] = null;
+    actual[3][6] = "white";
+    expect(predicted.has(rapfiBoard(actual))).toBe(false);
+    expect(predictedBoard(board, "white", "renju", { row: 7, col: 7 })).toBeNull();
+    const won = emptyBoard(15);
+    for (let c = 2; c < 6; c++) won[3][c] = "white";
+    expect(predictedBoard(won, "white", "standard", { row: 3, col: 6 })).toBeNull();
+  });
+
   it("默认关闭内置初选，自动模式按棋盘选择规则，配置关闭再打开后有效", () => {
-    expect(readMonitorSettings()).toEqual({ preset: "auto", side: "both", quick: false });
+    expect(readMonitorSettings()).toEqual({ preset: "auto", side: "both", quick: false, ponder: true });
     expect(resolveMonitorRule("auto", true).rule).toBe("freestyle");
     expect(resolveMonitorRule("auto", false).rule).toBe("renju");
     expect(resolveMonitorRule("renju-free", true).rule).toBe("renju");
-    const settings = { preset: "swap2", side: "white", quick: true };
+    const settings = { preset: "swap2", side: "white", quick: true, ponder: false };
     localStorage.setItem(monitorSettingsKey, JSON.stringify(settings));
     expect(readMonitorSettings()).toEqual(settings);
     expect(resolveMonitorRule(settings.preset, true)).toMatchObject({ rule: "standard", openingRule: "swap2" });

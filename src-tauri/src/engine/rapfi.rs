@@ -1,5 +1,6 @@
 use super::hardware::probe_hardware;
 use crate::platform::job_object::EngineJobGuard;
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     io,
@@ -52,19 +53,33 @@ fn engine_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn available(dir: &Path, avx2: bool) -> bool {
-    if !cfg!(all(windows, target_arch = "x86_64")) || !avx2 {
-        return false;
-    }
+fn assets() -> serde_json::Value {
     let manifest: serde_json::Value = serde_json::from_str(include_str!(
         "../../../scripts/desktop-engines.manifest.json"
     ))
     .unwrap();
-    manifest["rapfi"]["outputs"]
+    manifest["rapfi"]["outputs"].clone()
+}
+
+fn available(dir: &Path, avx2: bool) -> bool {
+    if !cfg!(all(windows, target_arch = "x86_64")) || !avx2 {
+        return false;
+    }
+    assets()
         .as_object()
         .unwrap()
         .keys()
         .all(|file| dir.join(file).is_file())
+}
+
+fn verify_assets(dir: &Path) -> io::Result<()> {
+    for (name, expected) in assets().as_object().unwrap() {
+        let hash = Sha256::digest(std::fs::read(dir.join(name))?);
+        if hash.iter().map(|b| format!("{b:02x}")).collect::<String>() != *expected {
+            return Err(io::Error::other(format!("Rapfi 文件校验失败：{name}")));
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -79,7 +94,7 @@ pub async fn rapfi_probe(app: AppHandle) -> Result<serde_json::Value, String> {
 }
 
 // Only accept a complete worker search. Rapfi also has file and database commands.
-fn validate(commands: &[String], cores: usize) -> Result<(), &'static str> {
+fn validate(commands: &[String], cores: usize, background: bool) -> Result<(), &'static str> {
     let [start, options @ .., board, nbest] = commands else {
         return Err("Incomplete Rapfi search");
     };
@@ -88,6 +103,9 @@ fn validate(commands: &[String], cores: usize) -> Result<(), &'static str> {
     let count = number(nbest.strip_prefix("YXNBEST ").ok_or("Missing YXNBEST")?)?;
     if !(5..=22).contains(&size) || !(1..=10).contains(&count) {
         return Err("Invalid Rapfi size or candidate count");
+    }
+    if background && (size != 15 || count != 1) {
+        return Err("Invalid Rapfi prediction");
     }
     let mut keys = HashSet::new();
     for option in options {
@@ -100,6 +118,7 @@ fn validate(commands: &[String], cores: usize) -> Result<(), &'static str> {
             "RULE" => n <= 2,
             "THREAD_NUM" => (1..=cores).contains(&n),
             "MAX_MEMORY" => (16 << 20..=2048 << 20).contains(&n),
+            "TIMEOUT_TURN" if background => (100..=3000).contains(&n),
             "TIMEOUT_TURN" => n <= 300_000,
             "MAX_DEPTH" | "START_DEPTH" => (1..=512).contains(&n),
             "SHOW_DETAIL" => n == 2,
@@ -150,10 +169,13 @@ struct Process {
     stdin: ChildStdin,
     output: Arc<Mutex<Option<Output>>>,
     options: Vec<String>,
+    background: bool,
 }
 
 impl Process {
     async fn launch(dir: &Path, job: Option<&EngineJobGuard>) -> io::Result<Self> {
+        let path = dir.to_owned();
+        tokio::task::spawn_blocking(move || verify_assets(&path)).await??;
         let mut cmd = Command::new(dir.join(EXE));
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000);
@@ -189,6 +211,7 @@ impl Process {
             stdin,
             output: Arc::new(Mutex::new(Some(lines))),
             options: vec![],
+            background: false,
         })
     }
 
@@ -205,8 +228,30 @@ impl Process {
         &mut self,
         commands: &[String],
         channel: Channel<Option<Vec<String>>>,
+        background: bool,
     ) -> io::Result<()> {
+        if background && self.output.try_lock().is_err() {
+            let _ = channel.send(None);
+            return Ok(());
+        }
         self.cancel().await?;
+        if self.background != background {
+            #[cfg(windows)]
+            if let Some(handle) = self.child.raw_handle() {
+                use windows_sys::Win32::System::Threading::{
+                    SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
+                };
+                let priority = if background {
+                    BELOW_NORMAL_PRIORITY_CLASS
+                } else {
+                    NORMAL_PRIORITY_CLASS
+                };
+                if unsafe { SetPriorityClass(handle, priority) } == 0 {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            self.background = background;
+        }
         let mut output = self.output.clone().lock_owned().await;
         let mut lines = output
             .take()
@@ -229,6 +274,7 @@ impl Process {
         self.options = options;
         tokio::spawn(async move {
             let mut frame = vec![];
+            let mut prediction = None;
             while let Ok(Some(line)) = lines.next_line().await {
                 if line.starts_with("ERROR") || line.starts_with("UNKNOWN") {
                     break;
@@ -236,6 +282,15 @@ impl Process {
                 let done = line
                     .split_once(',')
                     .is_some_and(|(x, y)| x.parse::<u8>().is_ok() && y.parse::<u8>().is_ok());
+                if background && !done {
+                    if line.starts_with("INFO BESTLINE ") {
+                        prediction = Some(line);
+                    }
+                    continue;
+                }
+                if let Some(pv) = prediction.take() {
+                    frame.push(pv);
+                }
                 let flush = done || line == "OK" || line == "INFO PV DONE" || frame.len() >= 32;
                 // This build emits one bare coordinate after all MultiPV frames.
                 frame.push(if done {
@@ -287,11 +342,13 @@ pub async fn rapfi_search(
     state: State<'_, RapfiState>,
     commands: Vec<String>,
     on_output: Channel<Option<Vec<String>>>,
+    background: Option<bool>,
 ) -> Result<(), String> {
-    validate(&commands, probe_hardware().logical_cores)?;
+    let background = background.unwrap_or(false);
+    validate(&commands, probe_hardware().logical_cores, background)?;
     let mut slot = state.process.lock().await;
     let process = slot.as_mut().ok_or("Rapfi is not running")?;
-    if let Err(e) = process.search(&commands, on_output).await {
+    if let Err(e) = process.search(&commands, on_output, background).await {
         *slot = None;
         return Err(e.to_string());
     }
@@ -335,9 +392,17 @@ mod tests {
         ));
         assert!(!available(Path::new("missing-rapfi-assets"), true));
         let mut commands = request(2, 500);
-        assert!(validate(&commands, 1).is_ok());
+        assert!(validate(&commands, 1, false).is_ok());
+        assert!(validate(&commands, 1, true).is_err());
+        let mut prediction = commands.clone();
+        prediction[8] = "YXNBEST 1".into();
+        assert!(validate(&prediction, 1, true).is_ok());
+        for ms in [0, 3001] {
+            prediction[4] = format!("INFO TIMEOUT_TURN {ms}");
+            assert!(validate(&prediction, 1, true).is_err());
+        }
         commands[7] = "YXBOARD DONE".into();
-        assert!(validate(&commands, 1).is_ok());
+        assert!(validate(&commands, 1, false).is_ok());
         for (index, line) in [
             (0, "START 23"),
             (1, "INFO RULE 5"),
@@ -352,7 +417,7 @@ mod tests {
         ] {
             let mut invalid = commands.clone();
             invalid[index] = line.into();
-            assert!(validate(&invalid, 1).is_err(), "{line}");
+            assert!(validate(&invalid, 1, false).is_err(), "{line}");
         }
     }
 
@@ -378,7 +443,10 @@ mod tests {
                     .unwrap();
                 Ok(())
             });
-            process.search(&request(rule, ms), channel).await.unwrap();
+            process
+                .search(&request(rule, ms), channel, false)
+                .await
+                .unwrap();
             let mut lines = vec![];
             timeout(Duration::from_secs(8), async {
                 while let Some(frame) = rx.recv().await {
@@ -402,6 +470,46 @@ mod tests {
             assert!(lines.last().unwrap().starts_with("BESTMOVE "));
             assert_eq!(process.child.id(), pid);
         }
+        let mut prediction = request(1, 3000);
+        prediction[8] = "YXNBEST 1".into();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let channel = move || {
+            let tx = tx.clone();
+            Channel::new(move |body| {
+                let tauri::ipc::InvokeResponseBody::Json(json) = body else {
+                    unreachable!()
+                };
+                tx.send(serde_json::from_str::<Option<Vec<String>>>(&json).unwrap())
+                    .unwrap();
+                Ok(())
+            })
+        };
+        process.search(&prediction, channel(), true).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(rx.try_recv().is_err());
+        assert!(process.background);
+        process
+            .search(&request(1, 350), channel(), false)
+            .await
+            .unwrap();
+        assert!(!process.background);
+        let last = rx.recv().await.unwrap().unwrap();
+        assert!(last.len() <= 2 && last.last().unwrap().starts_with("BESTMOVE "));
+        assert_eq!(rx.recv().await.unwrap().unwrap()[0], "OK");
+        process.search(&prediction, channel(), true).await.unwrap();
+        timeout(Duration::from_secs(3), async {
+            let mut rejected = false;
+            let mut finished = false;
+            while !rejected || !finished {
+                match rx.recv().await.unwrap() {
+                    None => rejected = true,
+                    Some(frame) => finished |= frame.last().unwrap().starts_with("BESTMOVE "),
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(process.child.id(), pid);
         *state.process.lock().await = Some(process);
         state.stop().await;
         assert!(state.process.lock().await.is_none());
