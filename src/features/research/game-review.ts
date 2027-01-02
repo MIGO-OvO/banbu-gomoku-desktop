@@ -39,6 +39,7 @@ export const REVIEW_GRADE_LABELS: Record<ReviewGrade, string> = {
  * 落点本身不受限，不该被免判。
  */
 export const OPENING_PROCEDURE_LAST_MOVE: Partial<Record<OpeningRule, number>> = {
+  "yanyun-swap3": 3,
   "five-two": 5,
   "five-n": 5,
   yamaguchi: 5,

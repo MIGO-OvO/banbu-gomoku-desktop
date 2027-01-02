@@ -10,13 +10,13 @@ describe("rule guide mapping", () => {
   });
 
   it("covers every opening option exposed by the app", () => {
-    const expected: OpeningRule[] = ["swap1", "swap2", "swap3", "free", "five-two", "five-n", "yamaguchi", "soosyrv-8", "taraguchi-10", "tarannikov"];
+    const expected: OpeningRule[] = ["swap1", "swap2", "swap3", "yanyun-swap3", "free", "five-two", "five-n", "yamaguchi", "soosyrv-8", "taraguchi-10", "tarannikov"];
     expect(OPENING_GUIDES.map((entry) => entry.rule).sort()).toEqual(expected.sort());
   });
 
   it("exposes a single AI rule catalog with the expected forbidden labels", () => {
-    expect(AI_RULE_PRESET_GUIDES.map((entry) => entry.key)).toEqual(["freestyle", "standard", "swap1", "swap3", "swap2", "renju-free", "five-two", "yamaguchi", "soosyrv-8", "taraguchi-10", "tarannikov"]);
-    expect(AI_RULE_PRESET_GUIDES.filter((entry) => entry.badge === "有禁").map((entry) => entry.key)).toEqual(["renju-free", "five-two", "yamaguchi", "soosyrv-8", "taraguchi-10", "tarannikov"]);
+    expect(AI_RULE_PRESET_GUIDES.map((entry) => entry.key)).toEqual(["freestyle", "standard", "swap1", "swap3", "swap2", "renju-free", "yanyun-swap3", "five-two", "yamaguchi", "soosyrv-8", "taraguchi-10", "tarannikov"]);
+    expect(AI_RULE_PRESET_GUIDES.filter((entry) => entry.badge === "有禁").map((entry) => entry.key)).toEqual(["renju-free", "yanyun-swap3", "five-two", "yamaguchi", "soosyrv-8", "taraguchi-10", "tarannikov"]);
   });
 
   it("lists the fifth-move multi-dot rule exactly once, as 五手多打（山口）", () => {
@@ -30,6 +30,7 @@ describe("rule guide mapping", () => {
   });
 
   it("uses the same detailed rule labels in legacy record surfaces", () => {
+    expect(recordRuleDisplayName({ rule: "renju", openingRule: "yanyun-swap3" })).toBe("燕云禁手局 · 有禁");
     expect(recordRuleDisplayName({ rule: "freestyle", openingRule: "swap3" })).toBe("三手交换 · 无禁");
     expect(recordRuleDisplayName({ rule: "renju", openingRule: "five-n", openingN: 7 })).toBe("五手多打（7打） · 有禁");
     expect(recordRuleDisplayName({ rule: "renju", openingRule: "yamaguchi" })).toBe("五手多打（山口） · 有禁");

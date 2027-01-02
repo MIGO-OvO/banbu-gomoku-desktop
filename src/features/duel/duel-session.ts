@@ -76,7 +76,7 @@ export type DuelAwaiting = "none" | "ai-move" | "ai-opening" | "human";
 const isPlayer = (value: unknown): value is Player => value === "black" || value === "white";
 const number = (value: unknown, fallback = 0) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback;
 const STAGE_KINDS = new Set(["normal", "place", "swap", "taraguchi-fifth", "choose-fifth-count", "offer-fifths", "choose-fifth", "batch", "swap2-choice", "swap2-pick"]);
-const OPENING_RULES = new Set(["free", "swap1", "swap2", "swap3", "five-two", "five-n", "yamaguchi", "soosyrv-8", "taraguchi-10", "tarannikov"]);
+const OPENING_RULES = new Set(["free", "swap1", "swap2", "swap3", "yanyun-swap3", "five-two", "five-n", "yamaguchi", "soosyrv-8", "taraguchi-10", "tarannikov"]);
 const ENGINE_CHOICES = new Set(["light", "strong", "tuned", "kata", "ikatago"]);
 /** 难度档名白名单（与 App 里 AI_STRENGTH_OPTIONS 的 title 同步）：认不出来就回落「大师」，
  *  不让一条被改过的存档在信息格里显示乱码难度。 */

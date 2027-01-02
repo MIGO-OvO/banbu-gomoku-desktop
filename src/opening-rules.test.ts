@@ -23,6 +23,31 @@ describe("opening rule state machine", () => {
     expect(decideOpeningSwap(session, false)).toMatchObject({ humanPlayer: "black", stage: { kind: "normal" } });
   });
 
+  it.each(["black", "white"] as const)("燕云禁手局：人类执 %s，前三手限区且只有原白方可交换一次", (side) => {
+    let session = createOpeningSession("yanyun-swap3", 0, side);
+    const black = side === "black" ? "human" : "ai";
+    const white = side === "white" ? "human" : "ai";
+    for (const [index, radius] of [0, 1, 1].entries()) {
+      expect(session.stage).toMatchObject({
+        kind: "place", moveNumber: index + 1, radius,
+        actor: index === 1 ? white : black, player: index === 1 ? "white" : "black",
+      });
+      expect(openingPositionAllowed(15, { row: 7 + radius, col: 7 - radius }, session.stage)).toBe(true);
+      expect(openingPositionAllowed(15, { row: 7, col: 8 + radius }, session.stage)).toBe(false);
+      session = completeOpeningPlacement(session);
+    }
+    expect(session.stage).toEqual({ kind: "swap", afterMove: 3, chooser: white });
+    expect(openingInstruction(session)).toContain("白方决定");
+    expect(decideOpeningSwap(session, false)).toMatchObject({ humanPlayer: side, stage: { kind: "normal" } });
+    const swapped = decideOpeningSwap(session, true);
+    expect(swapped).toMatchObject({ humanPlayer: side === "white" ? "black" : "white", stage: { kind: "normal" } });
+    expect(decideOpeningSwap(swapped, true)).toBe(swapped);
+    expect(rewindOpeningToMove(swapped, 4)).toEqual(swapped);
+    expect(rewindOpeningToMove(swapped, 3)).toEqual(session);
+    expect(rewindOpeningToMove(swapped, 2).stage).toMatchObject({ kind: "place", actor: black, moveNumber: 3 });
+    expect(rewindOpeningToMove(swapped, 0)).toEqual(createOpeningSession("yanyun-swap3", 0, side));
+  });
+
   it("runs five-move two-offer through swap, offer and choice", () => {
     let session = createOpeningSession("five-two", 2, "black");
     expect(session.stage).toMatchObject({ kind: "place", moveNumber: 1, actor: "human", radius: 0 });

@@ -41,7 +41,8 @@ describe("UserManual", () => {
     expect(container.textContent).toContain("批量编辑（题库）");
     expect(container.textContent).toContain("棋题生成器");
     expect(container.textContent).toContain("索索夫-8");
-    expect(container.textContent).toContain("共 11 项");
+    expect(container.textContent).toContain("共 12 项");
+    expect(container.textContent).toContain("燕云禁手局");
     // 2026-10-05 新增第 20 章「VCF 挑战」+ 外观材质清单改口径，抽样钉住关键主题
     expect(container.textContent).toContain("每一手必须带四");
     expect(container.textContent).toContain("题目等级 = 手数");

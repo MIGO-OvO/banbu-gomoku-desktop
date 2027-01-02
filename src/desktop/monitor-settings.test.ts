@@ -5,7 +5,7 @@ import { INITIAL_AI_ANALYSIS } from "../features/ai/analysis-store";
 import { createMonitorPosition, trackMonitorPosition } from "./monitor-position";
 import { nextBudget, ponderMs, predictedBoard, predictedMoves, rapfiBoard, rapfiBudget } from "./monitor-rapfi";
 import {
-  legalMonitorMove, monitorBudget, monitorEngineName, monitorSettingsKey, monitorTurn, monitorWork,
+  legalMonitorMove, monitorBudget, monitorEngineName, monitorSettingsKey, monitorSwapAdvice, monitorTurn, monitorWork,
   readMonitorSettings, resolveMonitorRule,
 } from "./monitor-settings";
 
@@ -68,6 +68,32 @@ describe("监控设置", () => {
     expect(monitorTurn(board, "white", opening, "both", { board, side: "black" }).message).toBe("等待黑方回合");
     expect(monitorTurn(board, "white", opening, "both", { board, side: "white" }).message).toBe("");
     expect(monitorTurn(boardAt(n + 1), "black", opening, "both", { board, side: "black" }).message).toBe("");
+  });
+
+  it("燕云按执色轮流提示，三手后只评估交换，不限制读屏中的实际位置", () => {
+    expect(resolveMonitorRule("yanyun-swap3", true)).toMatchObject({ rule: "renju", openingRule: "yanyun-swap3" });
+    const turn = (count: number) => monitorTurn(boardAt(count), count % 2 ? "white" : "black", "yanyun-swap3", "black", null);
+    expect(turn(1).message).toBe("等待黑方回合");
+    expect(turn(2).message).toBe("");
+    expect(turn(3)).toMatchObject({ choose: true, assessSwap: true, message: "", canAdd: false });
+    expect(turn(4).choose).toBe(false);
+    const board = boardAt(3);
+    board[7][7] = null;
+    board[0][0] = "black";
+    expect(createMonitorPosition(board, "监控", "renju", "yanyun-swap3").message).toBe("");
+    expect(monitorTurn(board, "white", "yanyun-swap3", "both", { board, side: "black" }).message).toBe("等待黑方回合");
+    board[7][8] = "black";
+    expect(monitorTurn(board, "white", "yanyun-swap3", "both", null).choose).toBe(false);
+  });
+
+  it("交换推荐从白方视角换算，缺失或过期评估不显示百分比", () => {
+    const live = { ...INITIAL_AI_ANALYSIS, status: "complete", mover: "white" } as const;
+    expect(monitorSwapAdvice({ ...live, winRate: 0.35 })).toBe("建议换黑 · 交换推荐度 65% · 留白 35%");
+    expect(monitorSwapAdvice({ ...live, winRate: 1 })).toContain("建议留白 · 交换推荐度 0%");
+    expect(monitorSwapAdvice({ ...live, winRate: 0.5 })).toContain("双方均衡");
+    expect(monitorSwapAdvice({ ...live, winRate: 0 })).toContain("100%");
+    for (const winRate of [NaN, undefined, Infinity, -1]) expect(monitorSwapAdvice({ ...live, winRate })).not.toContain("%");
+    expect(monitorSwapAdvice({ ...live, mover: "black", winRate: 0.2 })).not.toContain("%");
   });
 
   it("Swap2 可以加摆两子，第五手再选色，直接选色后不重复询问", () => {

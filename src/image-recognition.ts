@@ -2288,17 +2288,18 @@ const hasGridLines = (window: GridWindowQuality, size: number) =>
   && window.validRowCount >= size - 1 && window.validColumnCount >= size - 1;
 
 // 缩放后候选十字可能比内框还粗。保留各轴的亮带，按四边能否围成完整棋盘配对。
-function findYanyunGrid(image: SampledImage, roi?: BoardRoi) {
+function findYanyunGrid(image: SampledImage, roi?: BoardRoi, dimmed = false) {
   const { width, height, gray } = image;
   const x0 = Math.floor((roi?.x ?? 0) * width);
   const y0 = Math.floor((roi?.y ?? 0) * height);
   const x1 = Math.min(width, Math.ceil(x0 + (roi?.w ?? 1) * width));
   const y1 = Math.min(height, Math.ceil(y0 + (roi?.h ?? 1) * height));
   const minSide = Math.min(x1 - x0, y1 - y0) * 0.5;
+  const borderThreshold = dimmed ? 85 : 155;
   const rows = new Uint16Array(height), cols = new Uint16Array(width);
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
-      if (gray[y * width + x] < 155) continue;
+      if (gray[y * width + x] < borderThreshold) continue;
       rows[y]++;
       cols[x]++;
     }
@@ -2334,6 +2335,9 @@ function readYanyunGrid(image: SampledImage, grid: NonNullable<RecognizeOptions[
   if (spacingX <= 0 || spacingY <= 0 || Math.abs(spacingX - spacingY) > 0.025 * spacingX || originX < 0 || originY < 0
     || originX + 14 * spacingX >= width || originY + 14 * spacingY >= height) return null;
   const at = (c: number, r: number) => gray[Math.round(originY + r * spacingY) * width + Math.round(originX + c * spacingX)];
+  // 限区开局时外围可能被遮罩压暗。用外圈格底亮度调整边框门槛，仍逐段验证四边和双轴格线。
+  const outer = median([at(1.5, 1.5), at(12.5, 1.5), at(1.5, 12.5), at(12.5, 12.5)]);
+  const edgeThreshold = outer < 55 ? Math.max(80, outer + 50) : 145;
   // 复用上帧网格时仍要看到四条亮边和内部格线，窗口内移盘、切画面都要重新定位。
   for (const edge of [0, 14]) {
     let horizontal = 0, vertical = 0;
@@ -2341,8 +2345,8 @@ function readYanyunGrid(image: SampledImage, grid: NonNullable<RecognizeOptions[
     for (let i = 0.5; i < 14; i++) {
       // 边框中心可能落在两个像素之间，缩放后两侧的亮度并不相同。
       const col = Math.round(originX + i * spacingX), row = Math.round(originY + i * spacingY) * width;
-      if (gray[Math.floor(y) * width + col] >= 145 || gray[Math.ceil(y) * width + col] >= 145) horizontal++;
-      if (gray[row + Math.floor(x)] >= 145 || gray[row + Math.ceil(x)] >= 145) vertical++;
+      if (gray[Math.floor(y) * width + col] >= edgeThreshold || gray[Math.ceil(y) * width + col] >= edgeThreshold) horizontal++;
+      if (gray[row + Math.floor(x)] >= edgeThreshold || gray[row + Math.ceil(x)] >= edgeThreshold) vertical++;
     }
     if (horizontal < 9 || vertical < 9) return null;
   }
@@ -2373,7 +2377,7 @@ function readYanyunGrid(image: SampledImage, grid: NonNullable<RecognizeOptions[
 
   const floor = Array.from({ length: 14 }, (_, r) => Array.from({ length: 14 }, (_, c) => at(c + 0.5, r + 0.5)));
   const background = median(floor.flat());
-  if (background < 30 || background > 115) return null;
+  if (background < 16 || background > 115) return null;
   const board = Array.from({ length: 15 }, (_, r) => Array.from({ length: 15 }, (_, c): Cell => {
     // 末手黑子的光圈会照亮外沿。只读内圈和中圈，两圈都要相对本格底色有反差。
     let black = 0, white = 0, samples = 0;
@@ -2383,7 +2387,11 @@ function readYanyunGrid(image: SampledImage, grid: NonNullable<RecognizeOptions[
       const inner = at(c + dx * 0.135, r + dy * 0.135);
       const middle = at(c + dx * 0.19, r + dy * 0.19);
       if (inner < Math.min(50, base - 20) && middle < base - 10) black++;
-      if (Math.min(inner, middle) > Math.max(130, base + 48)) white++;
+      if (Math.min(inner, middle) > Math.max(130, base + 48)) {
+        // 中央可落点的亮斑比白子小，白子在距交点约 0.35 格处仍有实心覆盖。
+        const central = Math.abs(c - 7) <= 1 && Math.abs(r - 7) <= 1;
+        if (!central || at(c + dx * 0.245, r + dy * 0.245) > base + 32) white++;
+      }
       samples++;
     }
     if (black >= samples * 0.75) return "black";
@@ -4631,7 +4639,8 @@ const recognizeBoardImageOnce = async (file: File, boardSize: number, opts: Reco
     if (opts.live && gray.every(value => value === gray[0])) throw new Error(liveGridMissing);
     if (boardSize === 15 && !opts.knownBoard && (opts.live || opts.desktopCapture)) {
       const tracked = opts.live && opts.knownGrid ? readYanyunGrid(sampled, opts.knownGrid) : null;
-      const yanyun = tracked ?? findYanyunGrid(sampled, opts.roi);
+      const yanyun = tracked ?? findYanyunGrid(sampled, opts.roi)
+        ?? (opts.yanyunOnly ? findYanyunGrid(sampled, opts.roi, true) : null);
       if (yanyun) {
         return {
           ...yanyun, boardSize, boardStyle: "yanyun", gridFallback: false,

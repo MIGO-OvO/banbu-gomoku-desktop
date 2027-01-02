@@ -19,6 +19,13 @@ export const AI_RULE_PRESET_GUIDES: readonly AiRulePresetGuide[] = [
   { key: "swap3", rule: "freestyle", openingRule: "swap3", name: "三手交换", badge: "无禁", summary: "黑白黑三手后决定是否交换", detail: "先完成黑1、白2、黑3，随后后手方选择交换或保持执子颜色；之后进入无禁手正常对局。", steps: "黑1 → 白2 → 黑3 → 选择交换 → 正常轮流落子", winning: "交换只改变执子颜色；之后五连或长连均可获胜。" },
   { key: "swap2", rule: "standard", openingRule: "swap2", name: "Swap2（二次交换）", badge: "无禁", summary: "先手连下三子后，后手三选一", detail: "Swap2（Gomoku Swap2）：先手先在任意位置连下三子（黑、白、黑）。后手三选一：① 执白（保持现状）；② 执黑（交换）；③ 再补白、黑两子共五子，随后由先手选执子颜色。之后进入正常对局。双方无禁手，必须恰好五连获胜。", steps: "先手连下 3 子 → 后手三选一 →（若补到 5 子）先手选色 → 正常轮流落子", winning: "双方都没有禁手，必须恰好五连获胜；六连及以上不算胜。" },
   { key: "renju-free", rule: "renju", openingRule: "free", name: "有禁手", badge: "有禁", summary: "自由开局；黑方受禁手约束", detail: "采用连珠胜负：黑方必须恰好五连，并受三三、四四、长连禁手约束；白方五连或长连获胜。自由开局，不附加交换或打点流程，是最直接的有禁手对局。", steps: "黑方先手 → 双方轮流落子 → 黑方恰五获胜（受禁手约束），白方五连或长连获胜", winning: "黑方恰好五连获胜，且不能形成三三、四四、长连禁手；白方五连或长连获胜。" },
+  {
+    key: "yanyun-swap3", rule: "renju", openingRule: "yanyun-swap3", name: "燕云禁手局", badge: "有禁",
+    summary: "前三手限区，白方在第 4 手前可交换执色",
+    detail: "双方轮流落子。本地模拟中黑 1 落天元，白 2、黑 3 落在中央 3×3 区域，实战以游戏高亮为准。黑方下完第 3 手后，只有白方可以决定是否交换。棋子位置不变，由交换后的执白方继续落子。",
+    steps: "黑 1 → 白 2 → 黑 3 → 白方决定是否交换 → 白 4 起正常轮流落子",
+    winning: "黑方恰好五连获胜，三三、四四和长连（六子及以上）为禁手。白方无禁手，连成五子或更多即胜。",
+  },
   { key: "five-two", rule: "renju", openingRule: "five-two", name: "五手两打", badge: "有禁", summary: "白4后提供 A1、A2 两个黑5候选", detail: "前三手由开局方摆出，另一方决定是否交换；白4后黑方给出两个不同棋形的第5手候选，白方选择其中一个继续。", steps: "黑1 → 白2 → 黑3 → 交换决定 → 白4 → 黑方给 A1/A2 → 白方选一个", winning: "采用连珠胜负：黑方恰五获胜并受三三、四四、长连禁手约束；白方五连或长连获胜。" },
   // 山口与「五手多打」是同一条规则的两种叫法，人机规则清单只保留本条（key 仍为 yamaguchi）。
   // five-n 已从本清单移除，但引擎/开局簿层仍支持 openingRule: "five-n"（见下 recordRuleDisplayName 兜底）。
@@ -72,6 +79,7 @@ export const OPENING_GUIDES: ReadonlyArray<{ rule: OpeningRule; name: string; su
   { rule: "swap2", name: "Swap2（二次交换） · 无禁", summary: "先手连下三子，后手三选一：执白／执黑（交换）／再补两子后先手选色。" },
   { rule: "swap1", name: "一手交换 · 无禁", summary: "黑方先落 1 手后，白方可选择交换黑白。" },
   { rule: "swap3", name: "三手交换 · 无禁", summary: "黑白黑 3 手后，后手方可选择交换。" },
+  { rule: "yanyun-swap3", name: "燕云禁手局 · 有禁", summary: "前三手限区，白方可在第 4 手前交换执色。仅黑方有禁手。本地模拟首手天元，后两手限中央 3×3，实战以游戏高亮为准。" },
   { rule: "free", name: "自由开局 · 无禁", summary: "应用直接进入轮流落子；适合最简单的起始流程。" },
   { rule: "five-two", name: "五手两打（经典） · 有禁", summary: "前三手由开局方摆出，另一方可交换；白4后黑方给两个不对称黑5，白方选一个并走白6。黑方执行连珠禁手。" },
   { rule: "five-n", name: "五手多打（对局中定数） · 有禁", summary: "白4后白方临场指定 3–10 个黑5候选，黑方依次打点，白方再选择一个；候选拒绝对称重复，黑方执行连珠禁手。" },

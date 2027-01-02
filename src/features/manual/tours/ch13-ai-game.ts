@@ -33,9 +33,9 @@ export const ch13: TourStep[] = [
   },
   { id: "ai-rule",
     title: "选择开局规则",
-    lead: "规则分无禁、有禁两组，共 11 项。",
+    lead: "规则分无禁、有禁两组，共 12 项。",
     tips: [
-      { sel: ".ai-setup-cells.two", name: "无禁手 / 有禁手", desc: "点任一格展开该组的规则列表：无禁 5 项（无禁手、无禁6不胜、一手交换、三手交换、Swap2），有禁 6 项（有禁手、五手两打、五手多打（山口）、索索夫-8、塔拉山口-10、塔拉）。", icon: BookOpen },
+      { sel: ".ai-setup-cells.two", name: "无禁手 / 有禁手", desc: "点任一格展开该组的规则列表：无禁 5 项（无禁手、无禁6不胜、一手交换、三手交换、Swap2），有禁 7 项（有禁手、燕云禁手局、五手两打、五手多打（山口）、索索夫-8、塔拉山口-10、塔拉）。", icon: BookOpen },
       { sel: ".ai-rule-help-btn", name: "规则说明", desc: "这个问号打开完整规则说明，逐项给出流程、胜负和禁手；山口、索索夫-8 这类复杂开局建议先看流程再选。", icon: CircleHelp },
     ],
   },

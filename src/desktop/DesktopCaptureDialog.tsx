@@ -15,6 +15,7 @@ import {
   Upload,
 } from "lucide-react";
 import { recognizeBoardImage, type BoardRoi, type ImageRecognitionResult } from "../image-recognition";
+import { openingPositionAllowed, suggestOpeningPlacement } from "../opening-rules";
 import { coordinateName, emptyBoard } from "../game";
 import { Board } from "../features/board/Board";
 import { useAiAnalysisState } from "../features/ai/analysis-store";
@@ -26,7 +27,7 @@ import { DEPTH_MAX_OPTIONS } from "../features/settings/analysis-depth";
 import { DesktopEnginePopover } from "./DesktopEnginePopover";
 import { shortModelTag } from "./DesktopTitleBar";
 import {
-  legalMonitorMove, monitorBudget, monitorEngineName, monitorRules, monitorSettingsKey, monitorTurn,
+  legalMonitorMove, monitorBudget, monitorEngineName, monitorRules, monitorSettingsKey, monitorSwapAdvice, monitorTurn,
   monitorWork, readMonitorSettings, resolveMonitorRule, type MonitorSettings, type MonitorSide, type SwapDecision,
 } from "./monitor-settings";
 import PuzzleAiWorker from "../puzzle-ai.worker?worker";
@@ -226,16 +227,17 @@ export function DesktopCaptureDialog({
     const position = createMonitorPosition(board, imageName, liveRule, openingRule);
     const turn = monitorTurn(board, position.nextPlayer, openingRule, settings.side, decision);
     const message = position.message || turn.message;
-    const tactics = message ? [] : monitorTactics(board, position.nextPlayer, liveRule);
+    const tactics = message || turn.choose ? [] : monitorTactics(board, position.nextPlayer, liveRule);
     const forced = tactics[0]?.reason === "成五" || tactics[0]?.reason === "挡四";
-    return { ...position, turn, tactics, forced, waiting: !position.message && !turn.choose && turn.waiting, message };
+    const currentPositionKey = turn.assessSwap ? `${position.currentPositionKey}:swap` : position.currentPositionKey;
+    return { ...position, currentPositionKey, turn, tactics, forced, waiting: !position.message && !turn.choose && turn.waiting, message };
   }, [tracking, board, imageName, liveRule, openingRule, settings.side, decision]);
   const active = research && !paused && !analysisBlocked && !research.message ? research : null;
   const tactics = active?.tactics ?? [];
   const live = active && analysis.contextKey === active.currentPositionKey ? analysis : null;
   // 有明确攻防时立即标点，搜索中途的候选不切换这个点。
   const best = tactics.length && live?.status !== "complete" ? null : live?.move ?? live?.candidates?.[0]?.move;
-  const waitingForKata = settings.quick && !tactics.length && live?.engine === "kata" && live.status === "thinking" && !best;
+  const waitingForKata = !active?.turn.choose && settings.quick && !tactics.length && live?.engine === "kata" && live.status === "thinking" && !best;
   const [quickMove, setQuickMove] = useState<{ key: string; move: Position } | null>(null);
   useEffect(() => {
     setQuickMove(null);
@@ -478,8 +480,13 @@ export function DesktopCaptureDialog({
   const ponder = useRapfiPonder(ponderTarget, canPonder ? board : null, liveRule, rapfi?.threads ?? 1, rapfi?.memoryMb ?? 128, timeMs, maxDepth);
   const preview = active && !best && !tactics.length && live?.status !== "error" ? ponder.preview : null;
   const suggested = best ?? preview ?? (waitingForKata && quickMove?.key === research?.currentPositionKey ? quickMove?.move : null);
-  const allowed = active && legalMonitorMove(board, active.nextPlayer, liveRule, suggested);
-  const choice = selectMonitorMove(tactics, allowed);
+  const allowed = active && !active.turn.choose ? legalMonitorMove(board, active.nextPlayer, liveRule, suggested) : null;
+  const zone = active?.turn.zone;
+  const outside = zone && allowed && !openingPositionAllowed(boardSize, allowed, zone);
+  const inZone = outside ? live?.candidates?.find(({ move }) => openingPositionAllowed(boardSize, move, zone) &&
+    legalMonitorMove(board, active.nextPlayer, liveRule, move))?.move : allowed;
+  const zoneFallback = outside && !inZone ? suggestOpeningPlacement(board, zone) : null;
+  const choice = zoneFallback ? { move: zoneFallback, reason: "限区参考" } : selectMonitorMove(tactics, inZone ?? null);
   const recommendation = choice?.move;
   const ends = choice?.ends?.map(point => coordinateName(point, boardSize)).join(" / ");
   const recommendationText = recommendation
@@ -488,6 +495,7 @@ export function DesktopCaptureDialog({
   const candidate = best && recommendation && live?.candidates?.find(c => c.move.row === recommendation.row && c.move.col === recommendation.col);
   const winRate = candidate?.winRate === undefined ? "" : `胜率 ${Math.round(candidate.winRate * 100)}%`;
   const headline = research && !paused ? research.message || (analysisBlocked ? "当前对局或复盘占用引擎" :
+    research.turn.assessSwap ? monitorSwapAdvice(live) :
     `${research.nextPlayer === "black" ? "黑" : "白"}方 · ${recommendationText}`) : "";
   const kataInfo = nativeKataGoInfo();
   const backend = kataInfo?.activeBackend === "opencl" ? "GPU" : kataInfo?.activeBackend === "cpu" ? "CPU" : "";
@@ -501,7 +509,7 @@ export function DesktopCaptureDialog({
   const engine = loading ? load?.phase === "error" ? "KataGo 不可用" : `KataGo ${loadingLabel}${load ? " " + Math.round(load.percent) + "%" : ""}`
     : rapfi && !fallback ? "Rapfi AVX2 · mix9svq" : actual || (engineChoice === "kata" && kataWarm ? kataName : selected);
   const source = recommendation && !best && !choice.reason ? preview ? "预判参考" : "内置初选"
-    : choice?.reason && (best?.row !== recommendation?.row || best?.col !== recommendation?.col) ? "本地战术" : "";
+    : zoneFallback ? "限区参考" : choice?.reason && (best?.row !== recommendation?.row || best?.col !== recommendation?.col) ? "本地战术" : "";
   const work = live && monitorWork(live);
   const phase = ponder.running ? "后台预判中" : live?.status === "complete" ? "已完成" : live?.status === "error" ? "分析失败" : live ? "计算中" : "待命";
   const budget = rapfi ? `${rapfi.threads} 线程 · 置换表 ${rapfi.memoryMb} MiB · ${timeMs / 1000} 秒/手`
@@ -536,8 +544,9 @@ export function DesktopCaptureDialog({
   const pointX = recommendation ? pixelX(recommendation.col) : null;
   const pointY = recommendation ? pixelY(recommendation.row) : null;
   const osdStatus = grid ? `已对齐 · 黑 ${stoneCounts.black} / 白 ${stoneCounts.white}${winRate ? " · " + winRate : ""}` : "窗口监控";
-  const osdAnalysis = choice?.ends?.length === 2 ? `${headline} → ${ends}` : headline || "等待棋盘出现";
-  const osdEngine = turn?.choose ? `${preset.name} · 请在监控窗口选色`
+  const osdAnalysis = active?.turn.assessSwap ? monitorSwapAdvice(live, true) : choice?.ends?.length === 2 ? `${headline} → ${ends}` : headline || "等待棋盘出现";
+  const osdEngine = turn?.assessSwap ? "白方决定 · 请在监控窗口确认执色"
+    : turn?.choose ? `${preset.name} · 请在监控窗口选色`
     : ponder.running ? "Rapfi AVX2 · 后台预判中"
     : !active ? `${preset.name} · 暂停分析`
     : [source, engine, !source && !loading && (work?.split(" · ")[0] || phase)].filter(Boolean).join(" · ");
@@ -788,7 +797,7 @@ export function DesktopCaptureDialog({
               </div>}
             </div>}
             {turn?.choose && !paused && <div className="desk-cap-swap" role="group" aria-label="换边选择">
-              <span>按游戏里的选择确认本局执子方</span>
+              <span>{turn.assessSwap ? "白方决定是否换黑。请按游戏结果确认你的执色，第 4 手由白棋落子。" : "按游戏里的选择确认本局执子方"}</span>
               <div className="desk-engine-seg">
                 <button type="button" onClick={() => pickSide("black")}>执黑</button>
                 <button type="button" onClick={() => pickSide("white")}>执白</button>
@@ -846,7 +855,7 @@ export function DesktopCaptureDialog({
                   {monitorRules.map(p => <option key={p.key} value={p.key}>{p.name}{p.rule === "renju" ? " · 连珠" : ""}</option>)}
                 </select>
               </label>
-              <small>{preset.rule === "renju" ? "黑棋禁三三、四四和长连，白棋无禁手。" : preset.summary}</small>
+              <small>{openingRule === "yanyun-swap3" ? "黑棋禁三三、四四和长连，白棋无禁手。开局中央 3×3，以游戏高亮为准，白方可在第 4 手前换黑。" : settings.preset === "auto" ? "燕云默认按无禁局分析。禁手局请手动选择「燕云禁手局」。" : preset.rule === "renju" ? "黑棋禁三三、四四和长连，白棋无禁手。" : preset.summary}</small>
               <label className="desk-engine-field"><span>默认提示方</span>
                 <select value={settings.side} onChange={e => {
                   changeSettings({ side: e.target.value as MonitorSide });
@@ -869,7 +878,7 @@ export function DesktopCaptureDialog({
 
             {monitor && !settingsOpen && <div className="desk-cap-rule">
               <button type="button" className="desk-link-btn" onClick={() => setSettingsOpen(true)}>{ruleLabel}</button>
-              {turn?.placing ? <span>开局摆子</span> : !turn?.choose && <button type="button" className="desk-link-btn"
+              {turn?.placing ? <span>{openingRule === "yanyun-swap3" ? `第 ${stoneCounts.total + 1} 手 · ${stoneCounts.total ? "中央 3×3" : "天元"}` : "开局摆子"}</span> : !turn?.choose && <button type="button" className="desk-link-btn"
                 onClick={() => side === "both" ? setSettingsOpen(true) : pickSide(side === "black" ? "white" : "black")}>
                 {side === "both" ? "提示双方" : `执${side === "black" ? "黑" : "白"} · 换边`}
               </button>}

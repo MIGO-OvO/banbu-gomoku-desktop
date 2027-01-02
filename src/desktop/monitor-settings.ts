@@ -1,10 +1,12 @@
+import { openingSwapDecision } from "../features/rules/swap-advice";
+import { createOpeningSession, rewindOpeningToMove } from "../opening-rules";
 import { evaluateRenjuMove } from "../game";
 import type { Cell, OpeningRule, Player, Position, RuleSet } from "../types";
 import type { AiAnalysisState } from "../features/ai/analysis-store";
 import type { AiEngineChoice } from "../features/ai/useEngineSwitch";
 import { AI_RULE_PRESET_GUIDES } from "../features/rules/rule-guide-data";
 
-export const monitorRules = AI_RULE_PRESET_GUIDES.filter(p => ["free", "swap1", "swap3", "swap2"].includes(p.openingRule));
+export const monitorRules = AI_RULE_PRESET_GUIDES.filter(p => ["free", "swap1", "swap3", "yanyun-swap3", "swap2"].includes(p.openingRule));
 export type MonitorSide = Player | "both";
 export type MonitorSettings = { preset: string; side: MonitorSide; quick: boolean; ponder: boolean };
 export const monitorSettingsKey = "banbu-monitor-settings-v1";
@@ -27,17 +29,31 @@ export function resolveMonitorRule(preset: string, yanyun: boolean) {
 export type SwapDecision = { board: Cell[][]; side: MonitorSide | "two-more" };
 
 export function monitorTurn(board: Cell[][], next: Player, opening: OpeningRule, side: MonitorSide, decision: SwapDecision | null) {
-  const count = board.flat().filter(Boolean).length;
-  const swapAt = opening === "swap1" ? 1 : opening === "swap3" || opening === "swap2" ? 3 : 0;
+  const stones = board.flat().filter(Boolean);
+  const count = stones.length;
+  const threeSwap = opening === "swap3" || opening === "yanyun-swap3";
+  const swapAt = opening === "swap1" ? 1 : threeSwap || opening === "swap2" ? 3 : 0;
   const chosen = decision?.side;
-  const swap = swapAt > 0 && !chosen && count === swapAt;
+  const swap = swapAt > 0 && !chosen && count === swapAt && stones.filter(cell => cell === "white").length === Math.floor(swapAt / 2);
+  const assessSwap = swap && threeSwap;
   const pick = opening === "swap2" && count === 5 && (!chosen || chosen === "two-more");
   const placing = count < swapAt || (chosen === "two-more" && count < 5);
   const watching = chosen && chosen !== "two-more" ? chosen : side;
-  const waiting = !placing && watching !== "both" && watching !== next;
-  const message = swap || pick ? "换边阶段 · 请选择执子方"
+  const waiting = (!placing || opening === "yanyun-swap3") && watching !== "both" && watching !== next;
+  const message = assessSwap ? "" : swap || pick ? "换边阶段 · 请选择执子方"
     : waiting ? `等待${watching === "black" ? "黑" : "白"}方回合` : "";
-  return { message, watching, waiting, choose: swap || pick, canAdd: swap && opening === "swap2", placing };
+  const zone = opening === "yanyun-swap3" && placing
+    ? rewindOpeningToMove(createOpeningSession(opening, 0, "black"), count).stage : null;
+  return { message, watching, waiting, assessSwap, zone, choose: swap || pick, canAdd: swap && opening === "swap2", placing };
+}
+
+export function monitorSwapAdvice(live: AiAnalysisState | null, compact = false) {
+  if (live?.mover !== "white" || live.status === "idle") return "正在评估三手交换…";
+  if (live.status === "error") return "三手交换评估失败";
+  const winRate = live.winRate ?? live.candidates?.[0]?.winRate;
+  if (live.status === "thinking" && winRate === undefined) return "正在评估三手交换…";
+  const advice = openingSwapDecision({ winRate, score: live.scoreAvailable ? live.score ?? null : null });
+  return compact && advice.compact ? advice.compact : advice.text;
 }
 
 export function legalMonitorMove(board: Cell[][], next: Player, rule: RuleSet, move?: Position | null) {

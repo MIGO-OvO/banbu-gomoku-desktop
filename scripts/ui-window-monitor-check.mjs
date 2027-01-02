@@ -109,6 +109,23 @@ try {
               ctx.beginPath(); ctx.arc(x * 40, y * 40, 5, 0, Math.PI * 2); ctx.fill();
             }
             ctx.lineWidth = 1;
+            if (frameId.startsWith("hover-zone")) {
+              // 开局时限区外压暗，中央保留高亮边框和可落点标记。
+              ctx.fillStyle = "rgba(0,0,0,.55)";
+              ctx.beginPath(); ctx.rect(-20, -20, 600, 600); ctx.rect(220, 220, 120, 120); ctx.fill("evenodd");
+              ctx.strokeStyle = "#ffe8aa"; ctx.strokeRect(220, 220, 120, 120);
+              for (let x = 6; x <= 8; x++) for (let y = 6; y <= 8; y++) {
+                ctx.beginPath(); ctx.arc(x * 40, y * 40, 12, 0, Math.PI * 2);
+                ctx.fillStyle = "#e0bd79"; ctx.fill();
+              }
+              stone(7, 7, "#111");
+              if (frameId === "hover-zone-pair") stone(8, 6, "#fff");
+              return bitmap(canvas, id);
+            }
+            if (frameId === "hover-three") {
+              stone(7, 7, "#111"); stone(8, 6, "#fff"); stone(6, 6, "#111");
+              return bitmap(canvas, id);
+            }
             if (frameId === "hover-fork") {
               for (const [x, y] of [[0, 0], [7, 7], [8, 6], [14, 14]]) stone(x, y, "#111");
               for (const [x, y] of [[4, 5], [6, 7], [7, 8]]) stone(x, y, "#fff");
@@ -155,6 +172,22 @@ try {
   await click("开始监控");
   await expectText("等待燕云十六声的五子棋棋盘");
   assert.equal(await dialog.locator(".desk-cap-board").count(), 0);
+  await click("监控设置");
+  await dialog.getByLabel("规则模式").selectOption("yanyun-swap3");
+  await click("返回研究盘");
+  await change("hover-zone");
+  await expectText("黑 1 / 白 0 · 燕云十六声");
+  await page.waitForFunction(() => window.osd?.point && window.osd.point.every((v, i) => Math.abs(v - [344, 330][i]) <= 41));
+  await change("hover-zone-pair");
+  await expectText("黑 1 / 白 1 · 燕云十六声");
+  await page.waitForFunction(() => window.osd?.analysis.includes("黑方") && window.osd.point && window.osd.point.every((v, i) => Math.abs(v - [344, 330][i]) <= 41));
+  await change("hover-three");
+  await expectText("黑 2 / 白 1 · 燕云十六声");
+  await page.waitForFunction(() => window.osd?.point === null && window.osd.analysis.includes("交换推荐度"));
+  await click("监控设置");
+  await dialog.getByLabel("规则模式").selectOption("auto");
+  await click("返回研究盘");
+  console.log("PASS opening zone with dimmed grid and bright markers");
   await change("hover1");
   await expectText("黑 2 / 白 2 · 燕云十六声");
   await expectText("黑方 · AI 推荐");
@@ -270,6 +303,20 @@ try {
   await click("监控设置");
   await rule.selectOption("renju-free");
   await page.waitForFunction(() => window.searches.at(-1)?.rule === "renju");
+  await rule.selectOption("yanyun-swap3");
+  await change("three");
+  await expectText("交换推荐度");
+  await page.waitForFunction(() => window.osd?.point === null && window.osd.analysis.includes("交换推荐度"));
+  const swapSearch = await page.evaluate(() => window.searches.at(-1));
+  assert.equal(swapSearch.player, "white");
+  assert.equal(swapSearch.rule, "renju");
+  assert.equal(swapSearch.moves.length, 3);
+  await click("执黑");
+  await expectText("等待黑方回合");
+  await change("four");
+  await expectText("黑方 · AI 推荐");
+  await page.waitForFunction(() => window.osd?.point && !window.osd.analysis.includes("交换推荐度"));
+  console.log("PASS Yanyun three-move swap evaluation, OSD, colour confirmation and resumption");
   await rule.selectOption("swap2");
   await change("three");
   await expectText("换边阶段");

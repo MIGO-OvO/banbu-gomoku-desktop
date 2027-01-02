@@ -1,6 +1,6 @@
 export type Player = "black" | "white";
 export type RuleSet = "renju" | "standard" | "freestyle";
-export type OpeningRule = "free" | "swap1" | "swap2" | "swap3" | "five-two" | "five-n" | "yamaguchi" | "soosyrv-8" | "taraguchi-10" | "tarannikov";
+export type OpeningRule = "free" | "swap1" | "swap2" | "swap3" | "yanyun-swap3" | "five-two" | "five-n" | "yamaguchi" | "soosyrv-8" | "taraguchi-10" | "tarannikov";
 export type RecordSourceFormat = "sgf" | "fgf" | "ren" | "renjs" | "wzq" | "json" | "renju" | "pos" | "txt" | "psq" | "lib" | "dp" | "db";
 export interface Position { row: number; col: number }
 /** 标注的语义类别：决定导出成哪个 SGF 属性（circle→CR、triangle→TR、square→SQ、

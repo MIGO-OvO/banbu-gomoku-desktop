@@ -30,6 +30,7 @@ export const openingRuleName = (rule: OpeningRule, n = 2) => ({
   swap1: "一手交换",
   swap2: "Swap2 · 二次交换",
   swap3: "三手交换",
+  "yanyun-swap3": "燕云禁手局",
   "five-two": "五手两打",
   "five-n": n >= 3 ? `五手 ${n} 打` : "五手多打",
   yamaguchi: "山口",
@@ -117,8 +118,8 @@ export const completeOpeningPlacement = (session: OpeningSession): OpeningSessio
   if (session.rule === "swap1") {
     if (move === 1) return { ...session, stage: { kind: "swap", afterMove: 1, chooser: otherActor(session.stage.actor) } };
   }
-  if (session.rule === "swap3") {
-    if (move < 3) return { ...session, stage: place(session, move + 1, null) };
+  if (session.rule === "swap3" || session.rule === "yanyun-swap3") {
+    if (move < 3) return { ...session, stage: place(session, move + 1, session.rule === "yanyun-swap3" ? 1 : null) };
     if (move === 3) return { ...session, stage: { kind: "swap", afterMove: 3, chooser: otherActor(session.stage.actor) } };
   }
   if (session.rule === "five-two" || session.rule === "five-n") {
@@ -193,10 +194,11 @@ export const rewindOpeningToMove = (session: OpeningSession, stonesOnBoard: numb
   const target = Math.max(0, Math.floor(stonesOnBoard));
   // Swap2 的批量阶段无法从手数反推阶段（见上），只清候选、不动状态机。
   if (session.rule === "swap2") return { ...session, candidates: [] };
-  // 回到起点：等于重新开局，交给前向构造。
-  if (target === 0) return createOpeningSession(session.rule, session.n, session.humanPlayer);
-
-  let current = createOpeningSession(session.rule, session.n, session.humanPlayer);
+  // 燕云退回决策点时恢复原执色，第四手以后保留已做的选择。无禁三手交换沿用原有悔棋约定。
+  const yanyun = session.rule === "yanyun-swap3";
+  if (yanyun && target > 3) return { ...session, stage: { kind: "normal" }, candidates: [] };
+  const initialSide = yanyun ? (session.opener === "human" ? "black" : "white") : session.humanPlayer;
+  let current = createOpeningSession(session.rule, session.n, initialSide);
   /**
    * 前向重放，**按「已落子数」计数**（不是按转移次数）。
    *
@@ -277,7 +279,7 @@ export const decideOpeningSwap = (session: OpeningSession, swap: boolean): Openi
   if (session.stage.kind !== "swap") return session;
   const stage = session.stage;
   const updated = swap ? { ...session, humanPlayer: session.humanPlayer === "black" ? "white" as const : "black" as const } : session;
-  if (session.rule === "swap1" || session.rule === "swap3") return { ...updated, stage: { kind: "normal" } };
+  if (session.rule === "swap1" || session.rule === "swap3" || session.rule === "yanyun-swap3") return { ...updated, stage: { kind: "normal" } };
   if (stage.taraguchiChoice) {
     // 塔十第4手后是**两步**（renju.net《Taraguchi》原文，choice 1 / choice 2 的首条都是
     // 「The other player may swap」，随后才是「black player will put the 5th move」/
@@ -550,7 +552,8 @@ export const openingInstruction = (session: OpeningSession): string => {
   }
   if (stage.kind === "swap2-choice") return `${stage.chooser === "human" ? "请选择" : "对方将选择"}：执白／执黑（交换）／再下两颗（白、黑）后由先手选执子颜色`;
   if (stage.kind === "swap2-pick") return `${stage.chooser === "human" ? "请选择" : "对方将选择"}本局执子颜色（黑或白）`;
-  if (stage.kind === "place") return `第 ${stage.moveNumber} 手 · ${stage.player === "black" ? "黑" : "白"}方${stage.radius === null ? "可在棋盘任意空位落子" : stage.radius === 0 ? "必须落在天元" : `须落在中心 ${stage.radius * 2 + 1}×${stage.radius * 2 + 1} 区域`}`;
+  if (session.rule === "yanyun-swap3" && stage.kind === "swap") return "白方决定是否交换执色，随后由执白方下第 4 手";
+  if (stage.kind === "place") return `${session.rule === "yanyun-swap3" ? "本地模拟 · " : ""}第 ${stage.moveNumber} 手 · ${stage.player === "black" ? "黑" : "白"}方${stage.radius === null ? "可在棋盘任意空位落子" : stage.radius === 0 ? "必须落在天元" : `须落在中心 ${stage.radius * 2 + 1}×${stage.radius * 2 + 1} 区域`}`;
   if (stage.kind === "swap" && (session.rule === "swap1" || session.rule === "swap3")) return `第 ${stage.afterMove} 手后可选择是否交换黑白方`;
   if (stage.kind === "swap") {
     if (stage.taraguchiChoice) return "第4手后：可选择是否交换黑白方";

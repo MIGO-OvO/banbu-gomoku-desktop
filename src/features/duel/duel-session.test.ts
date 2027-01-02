@@ -56,6 +56,19 @@ describe("人机对弈可恢复会话", () => {
     expect(Object.keys(loaded?.document.nodes || {})).toEqual(["root", "m1", "m2"]);
   });
 
+  it("恢复燕云禁手局时保留第三手的落点范围和执色", () => {
+    const rule = "yanyun-swap3";
+    const session: OpeningSession = { ...opening({ kind: "place", moveNumber: 3, actor: "human", player: "black", radius: 1 }), rule };
+    expect(saveDuelSession(snapshot({
+      document: { ...document, metadata: { ...document.metadata, openingRule: rule } },
+      game: game({ rule, opening: session }),
+    }))).toBe(true);
+    expect(loadDuelSession()).toMatchObject({
+      document: { metadata: { rule: "renju", openingRule: rule } },
+      game: { rule, opening: session, forbiddenEnabled: true },
+    });
+  });
+
   it("清空后读不到；坏 JSON 读不到且顺手清掉", () => {
     saveDuelSession(snapshot());
     clearDuelSession();

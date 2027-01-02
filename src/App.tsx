@@ -91,6 +91,7 @@ import { OpeningReveal } from "./features/duel/OpeningReveal";
 import { identifyOpeningFromMoves } from "./features/duel/opening-name";
 import { DuelStatsSheet } from "./features/duel/DuelStatsSheet";
 import { appendDuelHistory, clearDuelHistory, loadDuelHistory, shouldRecordDuel, type DuelHistoryEntry } from "./features/duel/duel-history";
+import { isThreeMoveSwap, openingSwapDecision } from "./features/rules/swap-advice";
 import { clearDuelSession, duelAwaitingSide, duelSessionSummary, loadDuelSession, saveDuelSession, type DuelSessionSnapshot } from "./features/duel/duel-session";
 // 自定义开局的「局面库」（用户 2026-10-14）：保存/载入摆好的局面、导入棋谱、开始对战时把树剪成当前那一条线。
 import { addDuelSetup, defaultSetupName, lineOnlyDocument, lineStoneCount, loadDuelSetups, positionAlreadyDecided, removeDuelSetup, renameDuelSetup, type DuelSetupEntry } from "./features/duel/duel-setups";
@@ -4182,7 +4183,7 @@ export default function App() {
      * 分析路径（`startThink`）一直是 `engineMemoryRetryRef.current ?? …` 的写法，
      * 这里与它对齐。
      */
-    worker.postMessage({ type: "analyze", requestId: handle.requestId, generation: handle.generation, engine: aiAnalysisEngineRef.current === "kata" ? "kata" : enginePackUrl ? "auto" : "fallback", dataUrl: enginePackUrl || undefined, size: afterDocument.metadata.boardSize || 15, moves, player: aiPlayer, rule: afterDocument.metadata.rule, openingRule: afterDocument.metadata.openingRule, timeMs: searchConfig.unlimited ? 0 : searchConfig.timeMs, maxVisits: isTauri() ? loadKataMaxVisits() : undefined, maxDepth: enhancementSettings.analysisDepthMax > 0 ? enhancementSettings.analysisDepthMax : searchConfig.unlimited ? 512 : searchConfig.maxDepth, unlimited: searchConfig.unlimited, topN: 5, finishOnBareMove: true, stopOnProvenWin: true, book: kind === "game" && enhancementSettings.openingBook === true, multi: enhancementSettings.engineMultiThread, threads: enhancementSettings.engineThreads, bigCores: nativeEngineInfo()?.bigCores, depthMin: enhancementSettings.analysisDepthMin, native: nativeEngineUsable(), maxMemoryMb: resolveAnalyzeMemoryMb(engineChoice, enhancementSettings.analysisMaxMemoryMb, gameMemoryRetryRef.current) });
+    worker.postMessage({ type: "analyze", requestId: handle.requestId, generation: handle.generation, engine: aiAnalysisEngineRef.current === "kata" ? "kata" : enginePackUrl ? "auto" : "fallback", dataUrl: enginePackUrl || undefined, size: afterDocument.metadata.boardSize || 15, moves, player: aiPlayer, rule: afterDocument.metadata.rule, openingRule: afterDocument.metadata.openingRule, timeMs: searchConfig.unlimited ? 0 : searchConfig.timeMs, maxVisits: isTauri() ? loadKataMaxVisits() : undefined, maxDepth: enhancementSettings.analysisDepthMax > 0 ? enhancementSettings.analysisDepthMax : searchConfig.unlimited ? 512 : searchConfig.maxDepth, unlimited: searchConfig.unlimited, topN: 5, finishOnBareMove: true, stopOnProvenWin: true, book: kind === "game" && afterDocument.metadata.openingRule !== "yanyun-swap3" && enhancementSettings.openingBook === true, multi: enhancementSettings.engineMultiThread, threads: enhancementSettings.engineThreads, bigCores: nativeEngineInfo()?.bigCores, depthMin: enhancementSettings.analysisDepthMin, native: nativeEngineUsable(), maxMemoryMb: resolveAnalyzeMemoryMb(engineChoice, enhancementSettings.analysisMaxMemoryMb, gameMemoryRetryRef.current) });
   };
 
   // Opening decisions (placements, fifth-move offers/choices) used to be
@@ -4193,21 +4194,24 @@ export default function App() {
   // 防极端慢网络下守卫到点前 worker 存活泄漏。开局链在途不主动 terminate（会打断摆子）。
   const openingProbeWorkersRef = useRef<Set<Worker>>(new Set());
   useEffect(() => () => { for (const probeWorker of openingProbeWorkersRef.current) probeWorker.terminate(); openingProbeWorkersRef.current.clear(); }, []);
-  const requestOpeningEngineCandidates = (baseMoves: Position[], player: Player, count: number, timeMs: number, rule: RuleSet, boardSize: number, strong: boolean, book = false, openingRule?: OpeningRule): Promise<{ moves: Position[]; scores: number[]; score: number | null; ranks: number[]; bookHit: boolean }> => new Promise((resolve) => {
+  const requestOpeningEngineCandidates = (baseMoves: Position[], player: Player, count: number, timeMs: number, rule: RuleSet, boardSize: number, strong: boolean, book = false, openingRule?: OpeningRule, { signal, useKata }: { signal?: AbortSignal; useKata?: boolean } = {}): Promise<{ moves: Position[]; scores: number[]; score: number | null; winRate?: number; ranks: number[]; bookHit: boolean }> => new Promise((resolve) => {
     const packUrl = strong ? enginePackUrlRef.current : null;
     const worker = createEngineWorker(String(import.meta.env.BASE_URL) + "rapfi/rapfi-worker.js");
     openingProbeWorkersRef.current.add(worker);
     let settled = false;
-    const finish = (result: { moves: Position[]; scores?: number[]; score: number | null; ranks?: number[]; bookHit?: boolean }) => {
+    const finish = (result: { moves: Position[]; scores?: number[]; score: number | null; winRate?: number; ranks?: number[]; bookHit?: boolean }) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(guard);
+      signal?.removeEventListener("abort", stopProbe);
       openingProbeWorkersRef.current.delete(worker);
       worker.terminate();
       resolve({ ranks: [], scores: [], bookHit: false, ...result });
     };
     // 每阶段 new Worker 冷启动，旧守卫 timeMs+20s 让无响应阶段拖满 20 秒「思考中」
-    const guard = window.setTimeout(() => finish({ moves: [], score: null }), timeMs + Math.max(6000, timeMs * 3));
+    const stopProbe = () => finish({ moves: [], score: null });
+    const guard = window.setTimeout(stopProbe, timeMs + Math.max(6000, timeMs * 3));
+    signal?.addEventListener("abort", stopProbe, { once: true });
     worker.onmessage = (event: MessageEvent<{ type: string; result?: AiMoveResult; message?: string }>) => {
       const data = event.data || {};
       if (data.type === "result" && data.result) {
@@ -4218,15 +4222,37 @@ export default function App() {
         finish({
           moves,
           scores: rawCandidates.map((candidate) => (typeof candidate.score === "number" ? candidate.score : NaN)).filter((_, index) => Boolean(rawCandidates[index]?.move)),
-          score: typeof data.result.score === "number" ? data.result.score : null,
+          score: typeof data.result.score === "number" && data.result.scoreAvailable !== false ? data.result.score : null,
+          winRate: data.result.winRate ?? rawCandidates[0]?.winRate,
           ranks: rawCandidates.map((candidate) => candidate.rank ?? 0).filter((rank) => rank > 0),
           bookHit: data.result.source === "book",
         });
       } else if (data.type === "error") finish({ moves: [], score: null });
     };
     worker.onerror = () => finish({ moves: [], score: null });
-    worker.postMessage({ type: "analyze", engine: packUrl ? "auto" : "fallback", dataUrl: packUrl || undefined, size: boardSize, moves: baseMoves.map((move) => ({ ...move })), player, rule, openingRule, timeMs, maxDepth: 64, topN: count, finishOnBareMove: true, stopOnProvenWin: true, book, maxMemoryMb: engineMemoryMbFor(aiEngineChoice, enhancementSettings.analysisMaxMemoryMb), multi: enhancementSettings.engineMultiThread, threads: enhancementSettings.engineThreads, bigCores: nativeEngineInfo()?.bigCores, native: nativeEngineUsable() });
+    worker.postMessage({ type: "analyze", engine: useKata ? "kata" : packUrl ? "auto" : "fallback", maxVisits: useKata && isTauri() ? loadKataMaxVisits() : undefined, dataUrl: packUrl || undefined, size: boardSize, moves: baseMoves.map((move) => ({ ...move })), player, rule, openingRule, timeMs, maxDepth: 64, topN: count, finishOnBareMove: true, stopOnProvenWin: true, book, maxMemoryMb: engineMemoryMbFor(aiEngineChoice, enhancementSettings.analysisMaxMemoryMb), multi: enhancementSettings.engineMultiThread, threads: enhancementSettings.engineThreads, bigCores: nativeEngineInfo()?.bigCores, native: nativeEngineUsable() });
   });
+
+  // 黑白黑落定后，第四手始终由白方下。开局库可能只返回着点，换色必须单独搜索。
+  const evaluateOpeningSwap = async (game: AiGameState, source: GameDocument, nodeId: string, signal?: AbortSignal) => {
+    const moves = pathToNode(source, nodeId).flatMap((node) => node.move ? [node.move] : []);
+    const useKata = effectiveEngineChoice(game.engineChoice, source.metadata.boardSize) === "kata" && isKataProcessReady();
+    const probe = await requestOpeningEngineCandidates(moves, "white", 1, Math.min(game.thinkTimeMs || 1200, 2200),
+      source.metadata.rule, source.metadata.boardSize || 15, engineNeedsPack(game.engineChoice), false, game.opening.rule, { signal, useKata })
+      .catch(() => ({ score: null }));
+    return openingSwapDecision(probe);
+  };
+  const [humanSwapAdvice, setHumanSwapAdvice] = useState<{ key: string; text: string } | null>(null);
+  const swapKey = aiGame && !aiGame.outcome && isThreeMoveSwap(aiGame.opening) && aiOpeningStage?.kind === "swap" && aiOpeningStage.chooser === "human"
+    ? `${aiGame.id}/${currentPositionKey}` : null;
+  useEffect(() => {
+    if (!swapKey || !aiGame) return;
+    const controller = new AbortController();
+    void evaluateOpeningSwap(aiGame, document, currentId, controller.signal).then(({ text }) => {
+      if (!controller.signal.aborted) setHumanSwapAdvice({ key: swapKey, text });
+    });
+    return () => controller.abort();
+  }, [swapKey]);
 
   const startAiReply = (afterDocument: GameDocument, afterId: string, puzzle: Puzzle) => {
     setAiThinking(true);
@@ -4283,6 +4309,8 @@ export default function App() {
   const aiReplyWatchdogFiredFor = useRef("");
   useEffect(() => {
     if (!aiGame || aiGame.outcome || aiThinking || !aiBoardDisabled) return;
+    // 等待玩家换色、选点时棋盘也会禁用，不能由看门狗代为落子。
+    if (duelAwaitingSide(aiGame, document, currentId) === "human") return;
     if (currentId !== recordSession.current.currentId) return;   // 用户翻历史局面时不该自动续手
     if (appHidden()) return;                                     // 后台不点火（与 startAiGameReply 同一口径）
     const key = `${aiGame.id}/${currentId}`;
@@ -4292,7 +4320,7 @@ export default function App() {
       aiReplyWatchdogFiredFor.current = key;
       recordAction("对局等待 AI 超时：自动补发这一手");
       setToast("等了很久没等到 AI 落子，正在重发这一手");
-      startAiGameReply(recordSession.current.document, recordSession.current.currentId, aiGame.aiPlayer, aiGame);
+      scheduleAiOpening(aiGame, recordSession.current.document, recordSession.current.currentId);
     }, 6000);
     return () => window.clearTimeout(timer);
   }, [aiGame, aiThinking, aiBoardDisabled, currentId]);
@@ -4324,7 +4352,14 @@ export default function App() {
     aiOpeningGeneration.current += 1;
     if (aiOpeningTimer.current !== null) { window.clearTimeout(aiOpeningTimer.current); aiOpeningTimer.current = null; }
     setAiThinking(false);
-    setAiGame(gameWithOpening(aiGame, opening));
+    const nextGame = gameWithOpening(aiGame, opening);
+    setAiGame(nextGame);
+    if (aiGame.humanPlayer !== nextGame.humanPlayer) {
+      const namedDocument = documentWithAiNames(document, nextGame);
+      setDocument(namedDocument);
+      setPlacementPlayer(nextGame.humanPlayer);
+      recordSession.current = { ...recordSession.current, document: namedDocument };
+    }
   };
 
   function scheduleAiOpening(game: AiGameState, afterDocument: GameDocument, afterId: string) {
@@ -4350,13 +4385,14 @@ export default function App() {
         const openingMoves = pathToNode(afterDocument, afterId).flatMap((node) => node.move ? [{ row: node.move.row, col: node.move.col, player: node.move.player }] : []);
         try {
           if (stage.kind === "swap") {
+            const decision = isThreeMoveSwap(game.opening) ? await evaluateOpeningSwap(game, afterDocument, afterId) : null;
+            if (generation !== aiOpeningGeneration.current) return;
             setAiThinking(false);
-            // 塔十第4手后只是行使交换权（是否换色），黑5方式留到下一阶段选。
-            const opening = decideOpeningSwap(game.opening, false);
+            const opening = decideOpeningSwap(game.opening, decision?.swap ?? false);
             const nextGame = gameWithOpening(game, opening);
             const namedDocument = documentWithAiNames(afterDocument, nextGame);
             setDocument(namedDocument); setAiGame(nextGame); setPlacementPlayer(nextGame.humanPlayer); recordSession.current = { document: namedDocument, currentId: afterId };
-            setToast("AI 选择保持当前执子方");
+            setToast(decision ? `${decision.swap ? "AI 已换黑，你执白" : "AI 保留白棋"} · ${decision.text}` : "AI 选择保持当前执子方");
             scheduleAiOpening(nextGame, namedDocument, afterId);
             return;
           }
@@ -4478,7 +4514,7 @@ export default function App() {
             const center = Math.floor(boardSize / 2);
             position = { row: center, col: center };
           } else {
-            const engine = await requestOpeningEngineCandidates(openingMoves, placeStage.player, 3, thinkTimeMs, rule, boardSize, engineStrong, enhancementSettings.openingBook === true, afterDocument.metadata.openingRule);
+            const engine = await requestOpeningEngineCandidates(openingMoves, placeStage.player, 3, thinkTimeMs, rule, boardSize, engineStrong, game.opening.rule !== "yanyun-swap3" && enhancementSettings.openingBook === true, afterDocument.metadata.openingRule);
             if (generation !== aiOpeningGeneration.current) return;
             position = engine.moves.find((move) => !board[move.row]?.[move.col] && openingPositionAllowed(boardSize, move, placeStage)) || null;
           }
@@ -6513,7 +6549,8 @@ export default function App() {
       timeMs: options.timeMsOverride ?? (continuous ? continuousBudgetMs(currentPositionKey) : enhancementSettings.analysisTimeMs),
       maxVisits: isTauri() ? loadKataMaxVisits() : undefined,
       maxDepth: enhancementSettings.analysisDepthMax > 0 ? enhancementSettings.analysisDepthMax : continuous ? 512 : options.playMove ? 64 : 96,
-      monitor: monitoring, topN: monitoring || options.playMove ? 1 : enhancementSettings.analysisCandidateCount,
+      monitor: monitoring, topN: monitoring && viewDocument.metadata.openingRule === "yanyun-swap3" && moves.length < 3
+        ? 3 : monitoring || options.playMove ? 1 : enhancementSettings.analysisCandidateCount,
       finishOnBareMove: !continuous, stopOnProvenWin: !continuous, continuous, depthMin: enhancementSettings.analysisDepthMin,
       maxMemoryMb: resolveAnalyzeMemoryMb(nativeBudget ? "strong" : aiEngineChoice, enhancementSettings.analysisMaxMemoryMb, engineMemoryRetryRef.current),
       multi: enhancementSettings.engineMultiThread, threads: nativeBudget?.threads ?? enhancementSettings.engineThreads,
@@ -9582,7 +9619,7 @@ export default function App() {
       : "AI 对弈"
     : previewDocId === document.id ? "在线预览（未保存）"
     : hasDraft(draft) ? "未保存草稿" : saved ? "已保存" : "保存中";
-  const canResumeAiGame = Boolean(aiGame && !aiGame.outcome && aiGame.opening.stage.kind === "normal" && nextPlayerAt(document, currentId) === aiGame.aiPlayer);
+  const canResumeAiGame = Boolean(aiGame && !aiGame.outcome && duelAwaitingSide(aiGame, document, currentId) !== "human");
   const isPuzzleMode = mode === "puzzle";
   const toggleLibraryFolder = (folder: string) => setExpandedLibraryFolders((current) => {
     const next = new Set(current);
@@ -10214,7 +10251,7 @@ export default function App() {
    * 提取成变量而不是在对弈界面里再写一遍，是因为 Board 有三十来个 props——两份副本必然各自漂移，
    * 少传一个 disabled 就能让人在 AI 思考时落子，这类 bug 最难查。
    */
-  const openingBannerElement = duelSetupPhase ? duelSetupInfoElement : mode === "record" && aiGame && aiOpeningStage?.kind !== "normal" && <section className="ai-opening-banner" aria-live="polite"><span className="ai-opening-step">开</span><div><b>{openingRuleName(aiGame.opening.rule, aiGame.opening.n)}</b><small>{aiOpeningBannerText ?? openingInstruction(aiGame.opening)}</small></div>{aiOpeningStage?.kind === "swap2-choice" && aiOpeningStage.chooser === "human" && !aiThinking && <div className="ai-opening-actions"><button onClick={() => chooseSwap2Option("white")}>执白</button><button onClick={() => chooseSwap2Option("black")}>执黑</button><button className="accent" onClick={() => chooseSwap2Option("two-more")}>再下两颗</button></div>}{aiOpeningStage?.kind === "swap2-pick" && aiOpeningStage.chooser === "human" && !aiThinking && <div className="ai-opening-actions"><button onClick={() => chooseSwap2Side("white")}>执白</button><button className="accent" onClick={() => chooseSwap2Side("black")}>执黑</button></div>}{aiOpeningStage?.kind === "taraguchi-fifth" && aiOpeningStage.actor === "human" && !aiThinking && <div className="ai-opening-actions"><button onClick={() => chooseTaraguchiFifthMode("single")}>单点黑5</button><button className="accent" onClick={() => chooseTaraguchiFifthMode("offers")}>给10个打点</button></div>}{aiOpeningStage?.kind === "swap" && aiOpeningStage.chooser === "human" && !aiThinking && <div className="ai-opening-actions"><button onClick={() => chooseOpeningSwap(false)}>不交换</button><button className="accent" onClick={() => chooseOpeningSwap(true)}>交换</button></div>}{aiThinking && <i className="ai-opening-thinking"/>}</section>;
+  const openingBannerElement = duelSetupPhase ? duelSetupInfoElement : mode === "record" && aiGame && aiOpeningStage?.kind !== "normal" && <section className="ai-opening-banner" aria-live="polite"><span className="ai-opening-step">开</span><div><b>{openingRuleName(aiGame.opening.rule, aiGame.opening.n)}</b><small>{aiOpeningBannerText ?? openingInstruction(aiGame.opening)}</small>{swapKey && <small data-swap-advice>{humanSwapAdvice?.key === swapKey ? humanSwapAdvice.text : "正在计算交换推荐度…"}</small>}</div>{aiOpeningStage?.kind === "swap2-choice" && aiOpeningStage.chooser === "human" && !aiThinking && <div className="ai-opening-actions"><button onClick={() => chooseSwap2Option("white")}>执白</button><button onClick={() => chooseSwap2Option("black")}>执黑</button><button className="accent" onClick={() => chooseSwap2Option("two-more")}>再下两颗</button></div>}{aiOpeningStage?.kind === "swap2-pick" && aiOpeningStage.chooser === "human" && !aiThinking && <div className="ai-opening-actions"><button onClick={() => chooseSwap2Side("white")}>执白</button><button className="accent" onClick={() => chooseSwap2Side("black")}>执黑</button></div>}{aiOpeningStage?.kind === "taraguchi-fifth" && aiOpeningStage.actor === "human" && !aiThinking && <div className="ai-opening-actions"><button onClick={() => chooseTaraguchiFifthMode("single")}>单点黑5</button><button className="accent" onClick={() => chooseTaraguchiFifthMode("offers")}>给10个打点</button></div>}{aiOpeningStage?.kind === "swap" && aiOpeningStage.chooser === "human" && !aiThinking && <div className="ai-opening-actions"><button onClick={() => chooseOpeningSwap(false)}>{swapKey ? "不交换 · 留白" : "不交换"}</button><button className={swapKey ? undefined : "accent"} onClick={() => chooseOpeningSwap(true)}>{swapKey ? "交换 · 换黑" : "交换"}</button></div>}{aiThinking && <i className="ai-opening-thinking"/>}</section>;
   // 对弈界面有自己的终局面板（结果 / 原因 / 保存 / 复盘 / 再来一局），棋盘自带的那条横幅
   // 在它下面会重复一层（用户会看到两个「本局结束」），所以对局中不给 Board 传 result。
   const boardResultForScreen = tab === "duel" && aiGame ? null : boardResult;

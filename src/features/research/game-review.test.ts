@@ -225,6 +225,7 @@ describe("开局流程不按普通失误判级（用户 09-19）", () => {
     expect(openingProcedureLastMove("tarannikov")).toBe(5);
     expect(openingProcedureLastMove("free")).toBe(0);
     expect(openingProcedureLastMove("swap3")).toBe(0);
+    expect(openingProcedureLastMove("yanyun-swap3")).toBe(3);
     expect(openingProcedureLastMove(undefined)).toBe(0);
   });
 

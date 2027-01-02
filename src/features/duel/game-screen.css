@@ -519,3 +519,11 @@ html[data-theme="dark"] .duel-confirm-actions .danger{background:#3a2a28;border-
   .sheet-body.ai-game-setup { gap: 4px }
   .ai-advanced summary { padding-block: 8px }
 }
+
+.ai-opening-banner:has([data-swap-advice]) {
+  flex-wrap: wrap;
+  .ai-opening-actions { width: 100%; padding: 0 }
+  .ai-opening-actions button { flex: 1 }
+  [data-swap-advice] { font-size: 13px; font-weight: 700; color: var(--green) }
+}
+html[data-platform="tauri"] .duel-info > .ai-opening-banner { order: -1 }
