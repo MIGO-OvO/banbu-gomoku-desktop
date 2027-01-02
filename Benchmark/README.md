@@ -1,5 +1,7 @@
 # Banbu Gomoku Desktop 性能实验
 
+[Rapfi Native 专项筛选](rapfi/README.md) 记录 5700X3D 上的线程扩展、置换表复用、长考、搜索模式、权重和后台预判实测。
+
 第二阶段的 [Rapfi 与 KataGomo 横向实测](cross/REPORT.md) 包含三个规则评级池、八个时限、400 Visits 实耗对照和双引擎并行测试。[复算方法与数据索引](cross/README.md)。
 
 [中文报告](REPORT.md) · [候选档位](profiles.json) · [测试环境与哈希](results/environment.json) · [汇总表](results/summary.json) · [图表](results/figures/)

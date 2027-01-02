@@ -1,0 +1,50 @@
+{
+  "originSha256": "4ffdbcae83233f0d2d61c5a234ad36d631161e12a849a93074ac0c45ab3b35f4",
+  "openings": {
+    "renju": {
+      "row": 0,
+      "family": 0,
+      "moves": [
+        "B H8",
+        "W H9",
+        "B J9",
+        "W K10",
+        "B L8"
+      ],
+      "black": [
+        0.56832,
+        0.441519
+      ]
+    },
+    "freestyle": {
+      "row": 8,
+      "family": 0,
+      "moves": [
+        "B H8",
+        "W H9",
+        "B J9",
+        "W K7",
+        "B F11"
+      ],
+      "black": [
+        0.549834,
+        0.430454
+      ]
+    },
+    "standard": {
+      "row": 644,
+      "family": 20,
+      "moves": [
+        "B H8",
+        "W H9",
+        "B K9",
+        "W G8",
+        "B H7"
+      ],
+      "black": [
+        0.439055,
+        0.604679
+      ]
+    }
+  }
+}
